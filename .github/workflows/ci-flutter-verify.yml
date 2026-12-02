@@ -1,0 +1,75 @@
+name: CI Flutter Analyze and Test
+
+on:
+  push:
+    branches:
+      - 'ci/cache-verify-*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-flutter-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Flutter Analyze & Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: 'stable'
+          cache: true
+      - name: Resolve dependencies
+        run: |
+          flutter config --no-analytics
+          flutter --version
+          flutter pub get --enforce-lockfile
+      - name: Strict analyze touched files
+        run: |
+          flutter analyze \
+            lib/services/source_cache_store.dart \
+            lib/sources/rules/rule_source_definition.dart \
+            lib/sources/source_api.dart \
+            lib/pages/init_page.dart \
+            lib/pages/novel/novel_info_cubit.dart \
+            lib/pages/novel/novel_info_page.dart \
+            lib/pages/novel/reader_cubit.dart \
+            lib/pages/novel/html_reader_cubit.dart \
+            lib/services/read_result_cache.dart \
+            lib/services/reader_chapter_prefetch.dart \
+            lib/services/reader_images.dart \
+            lib/services/wenku8_read_repository.dart \
+            lib/settings/source_settings_page.dart \
+            lib/widgets/apple_glass_chrome.dart \
+            test/source_cache_store_test.dart
+      - name: Source cache test suite
+        run: flutter test -r expanded test/source_cache_store_test.dart
+      - name: v128 detail and cache regression suite
+        run: |
+          flutter test -r expanded \
+            test/detail_loading_and_reveal_test.dart \
+            test/startup_and_reader_transition_test.dart \
+            test/source_read_optimization_test.dart \
+            test/book_navigation_refresh_test.dart \
+            test/reader_chapter_prefetch_test.dart \
+            test/reader_prefetch_integration_test.dart \
+            test/bili_reader_recovery_test.dart \
+            test/wenku8_detail_loading_test.dart \
+            test/reader_images_test.dart \
+            test/multi_source_test.dart \
+            test/book_cover_details_test.dart \
+            test/book_cover_display_test.dart \
+            test/source_website_widgets_test.dart \
+            test/ios_rule_source_engine_test.dart \
+            test/ios_rule_source_import_test.dart
+      - name: Bookshelf and shelf recovery non-BookDetailsView tests
+        run: |
+          flutter test -r expanded test/bookshelf_loading_test.dart --name "Android|folder data|mixed removal|unread count"
+          flutter test -r expanded test/shelf_session_recovery_test.dart --name "Android token|other storage|failed token|detail errors|readable saved"
