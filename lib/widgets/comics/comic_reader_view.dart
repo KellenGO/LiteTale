@@ -529,17 +529,54 @@ class _ComicHoldZoom extends StatefulWidget {
   State<_ComicHoldZoom> createState() => _ComicHoldZoomState();
 }
 
-class _ComicHoldZoomState extends State<_ComicHoldZoom> {
-  static const _scale = 2.5;
+class _ComicHoldZoomState extends State<_ComicHoldZoom>
+    with SingleTickerProviderStateMixin {
+  static const _scale = 2.0;
+  static const _duration = Duration(milliseconds: 220);
+  static const _rest = (scale: 1.0, translation: Offset.zero);
+
+  late final _animation = AnimationController(
+    vsync: this,
+    duration: _duration,
+    value: 1,
+  );
   final _pointers = <int>{};
   Offset? _lastPosition;
-  Offset _translation = Offset.zero;
+  var _from = _rest;
+  var _to = _rest;
+
+  ({double scale, Offset translation}) get _frame {
+    final progress = Curves.easeOutCubic.transform(_animation.value);
+    return (
+      scale: _from.scale + (_to.scale - _from.scale) * progress,
+      translation: Offset.lerp(_from.translation, _to.translation, progress)!,
+    );
+  }
 
   @override
   void didUpdateWidget(covariant _ComicHoldZoom oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.enabled || oldWidget.location != widget.location) {
+    if ((!widget.enabled && oldWidget.enabled) ||
+        oldWidget.location != widget.location) {
       _lastPosition = null;
+      _from = _to = _rest;
+      _animation.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    super.dispose();
+  }
+
+  void _animateTo(({double scale, Offset translation}) target) {
+    _from = _frame;
+    _to = target;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _animation.value = 1;
+    } else {
+      _animation.forward(from: 0);
     }
   }
 
@@ -554,10 +591,11 @@ class _ComicHoldZoomState extends State<_ComicHoldZoom> {
   void _startZoom(LongPressStartDetails details) {
     if (!widget.enabled || _pointers.length != 1) return;
     final position = details.localPosition;
-    setState(() {
-      _lastPosition = position;
-      _translation = _clampToViewport(position * (1 - _scale));
-    });
+    _lastPosition = position;
+    _animateTo((
+      scale: _scale,
+      translation: _clampToViewport(position * (1 - _scale)),
+    ));
   }
 
   void _moveZoom(LongPressMoveUpdateDetails details) {
@@ -566,17 +604,21 @@ class _ComicHoldZoomState extends State<_ComicHoldZoom> {
     final position = details.localPosition;
     setState(() {
       _lastPosition = position;
-      _translation = _clampToViewport(_translation + (position - previous));
+      _to = (
+        scale: _scale,
+        translation: _clampToViewport(_to.translation + (position - previous)),
+      );
     });
   }
 
   void _endZoom() {
-    if (_lastPosition != null) setState(() => _lastPosition = null);
+    if (_lastPosition == null) return;
+    _lastPosition = null;
+    _animateTo(_rest);
   }
 
   @override
   Widget build(BuildContext context) {
-    final zoomed = _lastPosition != null;
     return Listener(
       onPointerDown: (event) {
         _pointers.add(event.pointer);
@@ -594,14 +636,22 @@ class _ComicHoldZoomState extends State<_ComicHoldZoom> {
         onLongPressEnd: widget.enabled ? (_) => _endZoom() : null,
         child: ClipRect(
           // The temporary transform leaves the list position and pinch zoom intact.
-          child: Transform(
-            transform:
-                zoomed
-                    ? (Matrix4.diagonal3Values(_scale, _scale, 1)
-                      ..setTranslationRaw(_translation.dx, _translation.dy, 0))
-                    : Matrix4.identity(),
-            transformHitTests: false,
+          child: AnimatedBuilder(
+            animation: _animation,
             child: widget.child,
+            builder: (context, child) {
+              final frame = _frame;
+              return Transform(
+                transform: Matrix4.diagonal3Values(frame.scale, frame.scale, 1)
+                  ..setTranslationRaw(
+                    frame.translation.dx,
+                    frame.translation.dy,
+                    0,
+                  ),
+                transformHitTests: false,
+                child: child,
+              );
+            },
           ),
         ),
       ),
