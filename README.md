@@ -4,25 +4,23 @@
   <p>基于 Wild 的 Android 与 iOS 轻小说阅读器</p>
 
 [![license](https://img.shields.io/github/license/metaMMY07/LiteTale)](LICENSE)
-[![release](https://img.shields.io/github/v/release/metaMMY07/LiteTale)](https://github.com/metaMMY07/LiteTale/releases)
+[![release](https://img.shields.io/badge/release-v1.2.9-blue)](https://github.com/metaMMY07/LiteTale/releases)
 [![downloads](https://img.shields.io/github/downloads/metaMMY07/LiteTale/total)](https://github.com/metaMMY07/LiteTale/releases)
 </div>
 
-> **开发公告（2026-10-25）**：因本人课业较为繁重，LiteTale 暂缓开发。欢迎使用者继续提出建议，帮助改进软件。
+## 最新正式版 LiteTale 1.2.9（2026-12-05）
 
-## 最新正式版（2026-10-24）
+[Android 手机／平板 APK](https://github.com/metaMMY07/LiteTale/releases/download/v1.2.9/LiteTale-v1.2.9-android-arm64-v8a.apk) · [iPhone／iPad IPA（未签名）](https://github.com/metaMMY07/LiteTale/releases/download/v1.2.9/LiteTale-v1.2.9-ios-unsigned.ipa)
 
-[Android build75：ARM64](https://github.com/metaMMY07/LiteTale/releases/download/v1.0.0-build75/LiteTale-1.0.0-build75-arm64-v8a.apk) · [x86_64](https://github.com/metaMMY07/LiteTale/releases/download/v1.0.0-build75/LiteTale-1.0.0-build75-x86_64.apk) · [iOS build13 IPA（未签名）](https://github.com/metaMMY07/LiteTale/releases/download/v1.0.0-build75/LiteTale-1.0.0-ios-13-unsigned.ipa) · [发布说明](https://github.com/metaMMY07/LiteTale/releases/tag/v1.0.0-build75)
+iOS 安装包需要自行签名后安装。
 
-iOS IPA 需自行签名安装；Android build75 包含哔哩轻小说修复。
+漫画源附件：[baozi.js](https://github.com/metaMMY07/LiteTale/releases/download/v1.2.9/baozi.js) · [jm.js](https://github.com/metaMMY07/LiteTale/releases/download/v1.2.9/jm.js)
 
-## LiteTale 1.0.0
+### 更新内容
 
-LiteTale 1.0.0 提供 Android ARM64 手机／平板版、x86_64 模拟器版和 iOS 版。Android 书架还可管理本地 EPUB 书籍。
-
-[下载 ARM64 手机／平板版 APK](https://github.com/metaMMY07/LiteTale/releases/download/v1.0.0-build75/LiteTale-1.0.0-build75-arm64-v8a.apk) · [下载 x86_64 模拟器版 APK](https://github.com/metaMMY07/LiteTale/releases/download/v1.0.0-build75/LiteTale-1.0.0-build75-x86_64.apk) · [下载 iOS IPA（未签名）](https://github.com/metaMMY07/LiteTale/releases/download/v1.0.0-build75/LiteTale-1.0.0-ios-13-unsigned.ipa) · [查看正式发布说明](https://github.com/metaMMY07/LiteTale/releases/tag/v1.0.0-build75)
-
-完整功能和安装包校验值见 [1.0.0 发布记录](docs/releases/1.0.0.md)。
+- 支持漫画阅读
+- 支持部分漫画链接导入
+- 支持附件中的 baozi 漫画
 
 ### 界面预览
 
@@ -43,14 +41,14 @@ LiteTale 1.0.0 提供 Android ARM64 手机／平板版、x86_64 模拟器版和 
 
 ### 功能
 
-- 在哔哩轻小说、文库8、轻书架与轻小说百科之间切换，也可以导入自定义规则书源；各书源的账号、书架和阅读记录分别保存。
-- Android 支持导入和离线阅读 EPUB 2/3 图文书，并保留常见原书 CSS。
+- 在哔哩轻小说、文库8、轻书架与轻小说百科之间切换，也可以导入自定义规则书源。
+- 支持 EPUB 2/3 图文书：Android 可在应用内离线阅读并保留常见原书 CSS；iOS 可将原书交给 Apple Books 阅读。
 - 支持搜索、书籍详情、目录与阅读；增加哔哩轻小说原站读取和验证恢复入口，并持续改进文库8与轻书架的读取稳定性。
-- iOS 使用系统配色和液态玻璃控件；Android 保留原有 Material You 界面。Android 支持平板横屏双页和仿真翻页，iOS 使用普通翻页。
+- iOS 使用系统配色和液态玻璃控件；Android 保留原有 Material You 界面。
 - 分别导入全局界面字体和阅读字体，支持 TTF／OTF；加密章节继续使用书源所需字体，避免乱码。
 - 书源导入支持 LiteTale JSON 和 Legado JSON 的部分 CSS／JSON 规则；不执行外部脚本。
 
-APK 使用与既有版本相同的 Android Debug 签名，适合直接安装和从同签名版本升级；目前不用于 Google Play 等商店分发。
+APK 使用与既有版本相同的 Android Debug 签名，适合直接安装和从同签名版本升级。
 
 ## 构建
 
@@ -60,12 +58,9 @@ APK 使用与既有版本相同的 Android Debug 签名，适合直接安装和�
 powershell -ExecutionPolicy Bypass -File tools/build_android.ps1
 ```
 
-Android 构建说明见 [ANDROID.md](ANDROID.md)，版本历史见 [CHANGELOG.md](CHANGELOG.md)。
-
 ## 来源与许可
 
 - 本项目基于 [Wild](https://github.com/niuhuan/wild) 修改，Wild 及其衍生代码按 [GNU GPL v3](LICENSE) 发布。
-- Windows 应用图标来自 [celia-sh/Novella](https://github.com/celia-sh/Novella)，按 [GNU AGPL v3](LICENSES/AGPL-3.0.txt) 许可使用。
 - 内置霞鹜新致宋 Plus 字体按字体文件声明的 [IPA Font License v1.0](LICENSES/IPA.txt) 使用。
 - 详细来源和修改范围见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
