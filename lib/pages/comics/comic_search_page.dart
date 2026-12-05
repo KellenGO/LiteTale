@@ -172,7 +172,7 @@ class _ComicSearchPageState extends State<ComicSearchPage> {
               content = const CenteredLoadingIndicator();
             } else if (state.error != null && state.items.isEmpty) {
               content = Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: SourceAccessRecoveryCard(
                     error: state.error,

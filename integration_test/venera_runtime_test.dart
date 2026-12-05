@@ -75,6 +75,35 @@ comic={loadInfo:async(id)=>{
     },
   );
   testWidgets(
+    'network failures return to Dart as concise access issues',
+    (tester) async {
+      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final base = 'http://127.0.0.1:${socket.port}';
+      await socket.close();
+      final runtime = VeneraRuntime(transport: ComicHttpTransport());
+      try {
+        await runtime.load('''class Offline extends ComicSource {
+name='Offline'; key='jm'; version='1.0.0';
+get baseUrl(){return '$base'}
+comic={loadInfo:()=>Network.get(this.baseUrl+'/album?id=example')};
+}''');
+        await expectLater(
+          runtime.call('comic.loadInfo'),
+          throwsA(isA<SourceAccessException>().having(
+            (error) => error.issue,
+            'network issue',
+            isA<SourceAccessIssue>()
+                .having((issue) => issue.kind, 'kind', SourceAccessKind.network)
+                .having((issue) => issue.target, 'origin alone', Uri.parse(base))
+                .having((issue) => issue.message, 'message', contains('切换书源线路')),
+          )),
+        );
+      } finally {
+        await runtime.close();
+      }
+    },
+  );
+  testWidgets(
     'provided Baozi source searches, loads its real DOM contract and follows every chapter page',
     (tester) async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

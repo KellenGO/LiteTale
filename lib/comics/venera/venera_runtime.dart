@@ -161,18 +161,21 @@ return __plain(await f.apply(owner,${jsonEncode(args)}));
     final pending = Future<dynamic>.value(result);
     _pendingCalls.add(pending);
     try {
-      final value = await pending.timeout(const Duration(seconds: 90));
+      final value = await pending.timeout(
+        const Duration(seconds: 90),
+        onTimeout: () => throw TimeoutException('漫画源脚本响应超时，请重试。'),
+      );
       if (path.startsWith('settings.') && path.endsWith('.callback')) {
         _settingsChanged();
         await flush();
       }
       return value;
     } catch (error) {
-      final tag = RegExp(
-        r'LITETALE_ACCESS:(\d+)',
-      ).firstMatch('$error')?.group(1);
+      final message = error is JSError ? error.message : '$error';
+      final tag = RegExp(r'LITETALE_ACCESS:(\d+)').firstMatch(message)?.group(1);
       final issue = tag == null ? null : _accessIssues.remove(tag);
       if (issue != null) throw SourceAccessException(issue);
+      if (error is JSError) throw error.message;
       rethrow;
     } finally {
       _pendingCalls.remove(pending);
@@ -194,16 +197,15 @@ return __plain(await f.apply(owner,${jsonEncode(args)}));
         return _host.convert(m);
       case 'http':
         if (inspectionOnly) throw StateError('导入检查期间不可发起网络请求');
-        return _http(m).catchError((Object error) {
-          if (error is SourceAccessException) {
-            final token = '${++_issueSequence}';
-            _accessIssues[token] = error.issue;
-            if (_accessIssues.length > 64) {
-              _accessIssues.remove(_accessIssues.keys.first);
-            }
-            throw StateError('LITETALE_ACCESS:$token');
+        return _http(m).onError<SourceAccessException>((error, _) {
+          final token = '${++_issueSequence}';
+          _accessIssues[token] = error.issue;
+          if (_accessIssues.length > 64) {
+            _accessIssues.remove(_accessIssues.keys.first);
           }
-          throw error;
+          // Network.sendRequest and fetchBytes already turn this into a JS
+          // rejection. The Dart exception stays on this side of the bridge.
+          return {'error': 'LITETALE_ACCESS:$token'};
         });
       case 'load_data':
         return data['${m['data_key']}'];
@@ -679,6 +681,36 @@ return __plain(await f.apply(owner,${jsonEncode(args)}));
 
     try {
       return await read().timeout(const Duration(seconds: 35));
+    } catch (error) {
+      readScope?.check();
+      final summary = switch (error) {
+        TimeoutException() => '请求 ${uri.host} 超时',
+        SocketException(:final message) =>
+          message.toLowerCase().contains('timed out')
+              ? '连接 ${uri.host} 超时'
+              : '无法连接 ${uri.host}',
+        HandshakeException() => '无法与 ${uri.host} 建立安全连接',
+        _ => null,
+      };
+      if (summary == null) rethrow;
+      final origin = Uri.parse(uri.origin);
+      final guidance =
+          key == 'jm' ? '请检查网络或切换书源线路后重试。' : '请检查网络后重试。';
+      throw SourceAccessException(
+        SourceAccessIssue(
+          kind: SourceAccessKind.network,
+          sourceId: sourceId ?? key,
+          sourceRevision: sourceRevision,
+          accountGeneration: accountGeneration?.call() ?? 0,
+          resource: m['expectImage'] == true
+              ? SourceAccessResource.image
+              : SourceAccessResource.other,
+          target: origin,
+          verificationUri: origin,
+          requestMethod: method,
+          message: '$summary。$guidance',
+        ),
+      );
     } finally {
       removeCancel?.call();
       _httpClients.remove(client);

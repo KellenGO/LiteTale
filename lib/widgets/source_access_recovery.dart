@@ -600,10 +600,15 @@ class _SourceAccessRecoveryCardState extends State<SourceAccessRecoveryCard> {
   Widget build(BuildContext context) {
     final issue = sourceAccessIssueOf(widget.error);
     final theme = Theme.of(context);
-    final message =
-        issue != null ? _describeIssue(issue) : '${widget.error ?? '加载失败'}';
+    final message = switch (widget.error) {
+      _ when issue != null => _describeIssue(issue),
+      TimeoutException(:final message) => message ?? '请求超时，请重试。',
+      final error => '${error ?? '加载失败'}',
+    };
     final canVerifyInApp =
-        issue != null && issue.kind != SourceAccessKind.rateLimited;
+        issue != null &&
+        issue.kind != SourceAccessKind.rateLimited &&
+        issue.kind != SourceAccessKind.network;
 
     final content = Padding(
       padding: EdgeInsets.all(
@@ -624,6 +629,8 @@ class _SourceAccessRecoveryCardState extends State<SourceAccessRecoveryCard> {
             Text(
               message,
               textAlign: TextAlign.center,
+              maxLines: issue == null ? 4 : null,
+              overflow: issue == null ? TextOverflow.ellipsis : null,
               style: theme.textTheme.bodyMedium,
             ),
           ],
