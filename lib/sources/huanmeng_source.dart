@@ -8,6 +8,7 @@ import 'package:wild/src/rust/wenku8/models.dart';
 
 import 'book_source.dart';
 import 'package:wild/services/read_request.dart';
+import 'package:wild/services/source_access.dart';
 import 'rule_book_source.dart' show readerTextFromHtml;
 
 /// The caller owns HTTP, redirect, byte, Cookie and verification policies.
@@ -22,6 +23,16 @@ class HuanmengSourceException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// A typed access failure that remains catchable by the existing Huanmeng
+/// error surfaces while carrying the original request/session metadata.
+class HuanmengAccessException extends HuanmengSourceException
+    implements SourceAccessException {
+  HuanmengAccessException(this.issue) : super(issue.message);
+
+  @override
+  final SourceAccessIssue issue;
 }
 
 class HuanmengBudget {

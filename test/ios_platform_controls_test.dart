@@ -1,3 +1,4 @@
+import 'package:wild/cubits/app_accent_cubit.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,6 +52,21 @@ void main() {
       expect(find.byType(CupertinoSlider), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing);
       expect(find.byType(SegmentedButton<int>), findsNothing);
+      expect(find.byType(AppleGlassSurface), findsNothing);
+      final loginBox = tester.widget<DecoratedBox>(
+        find.ancestor(
+          of: find.text('登录'),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is ShapeDecoration &&
+                (w.decoration as ShapeDecoration).shape is StadiumBorder,
+          ),
+        ).first,
+      );
+      final loginTheme = iosGlassTheme(Brightness.light);
+      expect((loginBox.decoration as ShapeDecoration).color, loginTheme.colorScheme.primary);
+      expect(DefaultTextStyle.of(tester.element(find.text('登录'))).style.color, Colors.white);
       await tester.tap(find.text('登录'));
       await tester.pump();
       expect(submitted, isFalse);
@@ -60,6 +76,96 @@ void main() {
       await tester.pump();
       expect(submitted, isTrue);
       await tester.pump(const Duration(milliseconds: 1100));
+      final customAccent = const Color(0xFF8E5CE6);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('custom-accent-app'),
+          theme: iosGlassTheme(Brightness.light, accent: customAccent),
+          home: Scaffold(
+            body: Builder(
+              builder:
+                  (context) => Column(
+                    children: [
+                      AppButton.filledIcon(
+                        onPressed: () {},
+                        icon: const Icon(CupertinoIcons.book),
+                        label: const Text('填充图标'),
+                      ),
+                      AppButton.tonal(
+                        onPressed: () {},
+                        child: const Text('色调'),
+                      ),
+                      AppButton.outlined(
+                        onPressed: () {},
+                        child: const Text('描边'),
+                      ),
+                      AppButton.elevated(
+                        onPressed: () {},
+                        child: const Text('凸起'),
+                      ),
+                      AppButton.text(
+                        onPressed: () {},
+                        child: const Text('纯文本'),
+                      ),
+                      AppChip(
+                        label: const Text('校园标签'),
+                        backgroundColor:
+                            Theme.of(context).colorScheme.primaryContainer,
+                        labelStyle: TextStyle(
+                          color:
+                              Theme.of(context).colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(AppleGlassSurface), findsNothing);
+      for (final label in ['填充图标', '色调', '描边', '凸起', '校园标签']) {
+        final box = tester.widget<DecoratedBox>(
+          find
+              .ancestor(
+                of: find.text(label),
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is DecoratedBox &&
+                      w.decoration is ShapeDecoration &&
+                      (w.decoration as ShapeDecoration).shape is StadiumBorder,
+                ),
+              )
+              .first,
+        );
+        expect((box.decoration as ShapeDecoration).color, customAccent);
+        expect(
+          DefaultTextStyle.of(tester.element(find.text(label))).style.color,
+          Colors.white,
+        );
+      }
+      expect(
+        tester.widget<Icon>(find.byIcon(CupertinoIcons.book)).color ??
+            IconTheme.of(
+              tester.element(find.byIcon(CupertinoIcons.book)),
+            ).color,
+        Colors.white,
+      );
+      expect(
+        find.ancestor(
+          of: find.text('纯文本'),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is ShapeDecoration &&
+                (w.decoration as ShapeDecoration).shape is StadiumBorder,
+          ),
+        ),
+        findsNothing,
+      );
+      expect(
+        DefaultTextStyle.of(tester.element(find.text('纯文本'))).style.color,
+        customAccent,
+      );
       expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -150,5 +256,34 @@ void main() {
       expect(iosAccentKey('iris'), 'ios-purple');
       expect(iosAccentKey('rose'), 'ios-pink');
     },
+  );
+  testWidgets(
+    'iOS custom accents survive restart without recoloring semantic surfaces',
+    (tester) async {
+      var saved = 'custom:#9A7CE0';
+      final accent = AppAccentCubit(
+        read: () async => saved,
+        write: (v) async => saved = v,
+      );
+      addTearDown(accent.close);
+      await accent.load();
+      expect(accent.state, saved);
+      for (final brightness in Brightness.values) {
+        final theme = iosGlassTheme(
+          brightness,
+          accent: IosSystemColors.accent(accent.state, brightness),
+        );
+        expect(theme.colorScheme.primary, const Color(0xFF9A7CE0));
+        expect(
+          theme.colorScheme.surface,
+          IosSystemColors.color('surface', brightness),
+        );
+        expect(
+          theme.colorScheme.onSurface,
+          IosSystemColors.color('label', brightness),
+        );
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 }

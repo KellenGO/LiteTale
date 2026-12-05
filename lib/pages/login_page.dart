@@ -68,6 +68,7 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
       final authenticated = await Navigator.of(context).push<bool>(
         HorizontalCoverPageRoute<bool>(
+          fullscreenDialog: true,
           builder:
               (_) => Wenku8VerificationPage(
                 apiHost: host,
@@ -273,7 +274,9 @@ class _LoginPageState extends State<LoginPage> {
                             return const SizedBox(
                               width: 200,
                               height: 50,
-                              child: Center(child: CircularProgressIndicator()),
+                              child: Center(
+                                child: AppLoadingIndicator(size: 24),
+                              ),
                             );
                           case CheckcodeStatus.success:
                             if (state.checkcode == null ||
@@ -358,12 +361,12 @@ class _LoginPageState extends State<LoginPage> {
                                     : _onLoginPressed,
                             child:
                                 state.status == AuthStatus.loading
-                                    ? const SizedBox(
-                                      width: 24,
-                                      height: 24,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
+                                    ? Builder(
+                                      builder:
+                                          (context) => AppLoadingIndicator(
+                                            size: 20,
+                                            color: IconTheme.of(context).color,
+                                          ),
                                     )
                                     : const Text('登录'),
                           ),

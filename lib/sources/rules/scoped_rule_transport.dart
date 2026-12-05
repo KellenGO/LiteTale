@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:wild/services/read_request.dart';
 import 'package:wild/services/read_diagnostics.dart';
+import 'package:wild/services/source_access.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -15,13 +16,26 @@ class ScopedRuleSourceTransport implements RuleSourceTransport {
     this.userAgent,
     this.cookiesEnabled = false,
     this.diagnosticSource = 'rule',
-  });
+    String? sourceId,
+    SourceSessionAuthority? sessionAuthority,
+    this.sourceRevision = 0,
+  }) : sourceId = sourceId ?? diagnosticSource,
+       sessionAuthority = sessionAuthority ?? SourceSessionAuthority.instance;
   final Uri origin;
   final String? userAgent;
   final bool cookiesEnabled;
   final String diagnosticSource;
+  final String sourceId;
+  final int sourceRevision;
+  final SourceSessionAuthority sessionAuthority;
   final _cookies = <(String, String), _SessionCookie>{};
   DateTime? _cooldown;
+
+  SourceSessionScope get _sessionScope => SourceSessionScope(
+    sourceId: sourceId,
+    sourceRevision: sourceRevision,
+    accountGeneration: 0,
+  );
 
   @override
   Future<RuleSourceHttpResponse> get(
@@ -53,18 +67,37 @@ class ScopedRuleSourceTransport implements RuleSourceTransport {
         HttpHeaders.acceptHeader,
         'text/html,application/json;q=0.9,*/*;q=0.5',
       );
-      if (userAgent != null) {
-        request.headers.set(HttpHeaders.userAgentHeader, userAgent!);
-      }
-      if (cookiesEnabled) {
-        final now = DateTime.now();
-        _cookies.removeWhere(
-          (_, value) => value.expires?.isBefore(now) == true,
-        );
-        final values =
-            _cookies.values.where((c) => c.matches(uri)).toList()
-              ..sort((a, b) => b.path.length.compareTo(a.path.length));
-        request.cookies.addAll(values.map((c) => Cookie(c.name, c.value)));
+      final verified = sessionAuthority.headersFor(_sessionScope, uri);
+      if (verified != null) {
+        request.headers.set(HttpHeaders.userAgentHeader, verified.userAgent);
+        final cookies = <String, String>{
+          if (cookiesEnabled)
+            for (final cookie in _cookies.values)
+              if (cookie.matches(uri)) cookie.name: cookie.value,
+          for (final cookie in verified.cookies) cookie.name: cookie.value,
+        };
+        if (cookies.isNotEmpty) {
+          request.headers.set(
+            HttpHeaders.cookieHeader,
+            cookies.entries
+                .map((entry) => '${entry.key}=${entry.value}')
+                .join('; '),
+          );
+        }
+      } else {
+        if (userAgent != null) {
+          request.headers.set(HttpHeaders.userAgentHeader, userAgent!);
+        }
+        if (cookiesEnabled) {
+          final now = DateTime.now();
+          _cookies.removeWhere(
+            (_, value) => value.expires?.isBefore(now) == true,
+          );
+          final values =
+              _cookies.values.where((c) => c.matches(uri)).toList()
+                ..sort((a, b) => b.path.length.compareTo(a.path.length));
+          request.cookies.addAll(values.map((c) => Cookie(c.name, c.value)));
+        }
       }
       final response = await ReadDiagnostics.measure(
         diagnosticSource,
@@ -101,6 +134,33 @@ class ScopedRuleSourceTransport implements RuleSourceTransport {
                 : until;
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
+        // Authentication, challenge and rate-limit responses need their
+        // bounded body for classification. A redirect must not consume the
+        // body because the engine validates Location itself.
+        if (response.statusCode >= 400 && response.statusCode != 429) {
+          final builder = BytesBuilder(copy: false);
+          var size = 0;
+          await for (final chunk in response) {
+            scope?.check();
+            if (size >= SourceAccessClassifier.maxProbeBytes) break;
+            final remaining = SourceAccessClassifier.maxProbeBytes - size;
+            builder.add(
+              chunk.length <= remaining
+                  ? chunk
+                  : Uint8List.sublistView(
+                    Uint8List.fromList(chunk),
+                    0,
+                    remaining,
+                  ),
+            );
+            size += chunk.length;
+          }
+          return RuleSourceHttpResponse(
+            statusCode: response.statusCode,
+            headers: headers,
+            bytes: builder.takeBytes(),
+          );
+        }
         await response.listen(null).cancel();
         return RuleSourceHttpResponse(
           statusCode: response.statusCode,

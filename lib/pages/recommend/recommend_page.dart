@@ -20,7 +20,7 @@ class RecommendPage extends StatelessWidget {
         }
 
         if (state is RecommendError) {
-          return RefreshIndicator(
+          return RefreshIndicator.adaptive(
             onRefresh: () => context.read<RecommendCubit>().load(),
             child: ListView(
               children: [
@@ -34,7 +34,7 @@ class RecommendPage extends StatelessWidget {
         }
 
         if (state is RecommendLoaded) {
-          return RefreshIndicator(
+          return RefreshIndicator.adaptive(
             onRefresh: () => context.read<RecommendCubit>().load(),
             child: ListView.builder(
               itemCount: state.blocks.length,

@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:wild/widgets/expressive_loading_indicator.dart';
 
-/// A regular circular spinner using the surrounding surface's theme color.
+/// A platform-adaptive loading indicator with shared semantics and reduced motion.
 class AppLoadingIndicator extends StatelessWidget {
   const AppLoadingIndicator({super.key, this.size, this.color});
 
@@ -14,8 +14,7 @@ class AppLoadingIndicator extends StatelessWidget {
     if (defaultTargetPlatform != TargetPlatform.iOS) {
       return ExpressiveLoadingIndicator(size: size ?? 48, color: color);
     }
-    final extent = size ?? 32;
-    final theme = Theme.of(context);
+    final extent = size ?? 24.0;
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return Semantics(
@@ -24,16 +23,10 @@ class AppLoadingIndicator extends StatelessWidget {
         child: RepaintBoundary(
           child: SizedBox.square(
             dimension: extent,
-            child: CircularProgressIndicator(
-              color:
-                  color ??
-                  theme.progressIndicatorTheme.color ??
-                  theme.colorScheme.primary,
-              strokeWidth: extent <= 24 ? 2 : 2.5,
-              // Keep the regular ring even if a parent opts into new shapes.
-              // ignore: deprecated_member_use
-              year2023: true,
-              value: reduceMotion ? 0.75 : null,
+            child: CupertinoActivityIndicator(
+              color: color,
+              animating: !reduceMotion,
+              radius: extent / 2,
             ),
           ),
         ),

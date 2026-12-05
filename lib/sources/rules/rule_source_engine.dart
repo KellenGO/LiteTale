@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
+import 'package:wild/services/source_access.dart';
 
 import 'rule_source_definition.dart';
 import 'rule_source_models.dart';
@@ -71,8 +72,22 @@ abstract interface class RuleSourceTransport {
 /// Default transport disables automatic redirects and reads the body as a
 /// bounded stream. One client per request means a timeout closes that socket.
 class IoRuleSourceTransport implements RuleSourceTransport {
-  const IoRuleSourceTransport({this.userAgent});
+  const IoRuleSourceTransport({
+    this.userAgent,
+    this.sourceId = 'rule',
+    this.sourceRevision = 0,
+    this.sessionAuthority,
+  });
   final String? userAgent;
+  final String sourceId;
+  final int sourceRevision;
+  final SourceSessionAuthority? sessionAuthority;
+
+  SourceSessionScope get _sessionScope => SourceSessionScope(
+    sourceId: sourceId,
+    sourceRevision: sourceRevision,
+    accountGeneration: 0,
+  );
 
   @override
   Future<RuleSourceHttpResponse> get(
@@ -87,7 +102,15 @@ class IoRuleSourceTransport implements RuleSourceTransport {
             ..followRedirects = false
             ..headers['accept'] = 'text/html,application/json;q=0.9,*/*;q=0.5'
             ..headers['accept-encoding'] = 'gzip';
-      if (userAgent != null) request.headers['user-agent'] = userAgent!;
+      final verified = sessionAuthority?.headersFor(_sessionScope, uri);
+      if (verified != null) {
+        request.headers['user-agent'] = verified.userAgent;
+        if (verified.cookieHeader.isNotEmpty) {
+          request.headers['cookie'] = verified.cookieHeader;
+        }
+      } else if (userAgent != null) {
+        request.headers['user-agent'] = userAgent!;
+      }
       final response = await client.send(request);
       final headers = <String, String>{
         for (final entry in response.headers.entries)
@@ -137,21 +160,36 @@ class RuleSourceEngine {
     this.definition, {
     RuleSourceTransport? transport,
     this.limits = const RuleSourceLimits(),
-  }) : transport =
+    SourceSessionAuthority? sessionAuthority,
+  }) : sessionRevision = definition.hashCode,
+       sessionAuthority = sessionAuthority ?? SourceSessionAuthority.instance,
+       transport =
            transport ??
            (Platform.isIOS && definition.importKey != null
                ? ScopedRuleSourceTransport(
                  origin: definition.baseUrl,
                  userAgent: definition.userAgent,
                  cookiesEnabled: definition.cookieJar,
+                 sourceId: definition.id,
+                 sourceRevision: definition.hashCode,
+                 sessionAuthority:
+                     sessionAuthority ?? SourceSessionAuthority.instance,
                )
-               : IoRuleSourceTransport(userAgent: definition.userAgent)) {
+               : IoRuleSourceTransport(
+                 userAgent: definition.userAgent,
+                 sourceId: definition.id,
+                 sourceRevision: definition.hashCode,
+                 sessionAuthority:
+                     sessionAuthority ?? SourceSessionAuthority.instance,
+               )) {
     limits.validate(definition.id);
   }
 
   final RuleSourceDefinition definition;
   final RuleSourceTransport transport;
   final RuleSourceLimits limits;
+  final int sessionRevision;
+  final SourceSessionAuthority sessionAuthority;
 
   Future<List<RuleSourceBook>> discover() async => (await discoverPage()).items;
 
@@ -531,6 +569,51 @@ class RuleSourceEngine {
         }
         continue;
       }
+      final jsonMode = _operationUsesJson(rule);
+      final access = SourceAccessClassifier.classify(
+        statusCode: response.statusCode,
+        headers: response.headers,
+        resource: SourceAccessResource.other,
+        target: current,
+        verificationUri: definition.baseUrl,
+        body: response.bytes,
+        sourceId: definition.id,
+        expectJson: jsonMode,
+      );
+      if (access != null) {
+        throw RuleSourceAccessException(
+          definition.id,
+          access.copyWith(
+            sourceRevision: sessionRevision,
+            accountGeneration: 0,
+            allowedOrigins: [definition.baseUrl],
+            expectedContent:
+                jsonMode
+                    ? SourceExpectedContent.json
+                    : SourceExpectedContent.html,
+          ),
+        );
+      }
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          !jsonMode &&
+          SourceAccessClassifier.looksLikeLoginForm(response.bytes)) {
+        throw RuleSourceAccessException(
+          definition.id,
+          SourceAccessIssue(
+            kind: SourceAccessKind.loginRequired,
+            sourceId: definition.id,
+            sourceRevision: sessionRevision,
+            resource: SourceAccessResource.other,
+            target: current,
+            verificationUri: definition.baseUrl,
+            statusCode: response.statusCode,
+            allowedOrigins: [definition.baseUrl],
+            expectedContent: SourceExpectedContent.html,
+            message: '原站返回了登录页面，请完成登录后继续。',
+          ),
+        );
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw RuleSourceNetworkException(
           definition.id,
@@ -538,7 +621,6 @@ class RuleSourceEngine {
         );
       }
       final text = await _decodeResponse(response);
-      final jsonMode = _operationUsesJson(rule);
       dynamic root;
       if (jsonMode) {
         try {

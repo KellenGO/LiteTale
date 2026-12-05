@@ -2,17 +2,22 @@ import 'package:wild/theme/material_you.dart';
 import 'dart:io';
 import 'package:wild/theme/ios_system_colors.dart';
 import 'package:wild/services/epub/local_epub_library.dart';
+import 'package:wild/services/source_cache_store.dart';
 import 'package:wild/cubits/app_accent_cubit.dart';
 import 'package:wild/cubits/reader_curl_cubit.dart';
 import 'package:wild/cubits/font_settings_cubit.dart';
+import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/sources/source_api.dart' show loadSourceSelection;
+import 'package:wild/sources/book_source.dart' show supportsLocalEpub;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/widgets/app_launch_screen.dart';
+import 'package:wild/widgets/apple_reader_panel.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/pages/auth_cubit.dart';
 import 'package:wild/pages/novel/font_size_cubit.dart';
+import 'package:wild/pages/novel/font_weight_cubit.dart';
 import 'package:wild/pages/novel/paragraph_spacing_cubit.dart';
 import 'package:wild/pages/novel/line_height_cubit.dart';
 import 'package:wild/pages/novel/theme_cubit.dart';
@@ -41,6 +46,12 @@ class InitPage extends StatefulWidget {
 
 class _InitPageState extends State<InitPage> {
   Future<void> _initializeCubits() async {
+    final launchHold =
+        Platform.isIOS
+            ? WidgetsBinding.instance.endOfFrame.then(
+              (_) => Future<void>.delayed(const Duration(milliseconds: 550)),
+            )
+            : Future<void>.value();
     String root;
     if (Platform.isMacOS || Platform.isLinux || Platform.isWindows) {
       root = await desktopRoot();
@@ -57,6 +68,7 @@ class _InitPageState extends State<InitPage> {
     await loadSourceSelection();
     if (!mounted) return;
     final fontSizeCubit = context.read<FontSizeCubit>();
+    final fontWeightCubit = context.read<FontWeightCubit>();
     final paragraphSpacingCubit = context.read<ParagraphSpacingCubit>();
     final lineHeightCubit = context.read<LineHeightCubit>();
     final themeCubit = context.read<ThemeCubit>();
@@ -69,9 +81,15 @@ class _InitPageState extends State<InitPage> {
 
     // 等待所有 Cubit 初始化完成
     await IosSystemColors.initialize();
+    if (!mounted) return;
     await Future.wait([
-      LocalEpubLibrary.instance.initialize(root).catchError((Object _) {
-        // Local library exposes a retryable error; online reading still starts.
+      if (Platform.isIOS) AppleReaderPanel.available.then<void>((_) {}),
+      if (supportsLocalEpub)
+        LocalEpubLibrary.instance.initialize(root).catchError((Object _) {
+          // Local library exposes a retryable error; online reading still starts.
+        }),
+      SourceCacheStore.instance.initialize(root).catchError((Object _) {
+        // Optional disk cache initialization failure never blocks reading.
       }),
       context.read<FontSettingsCubit>().initialize(root),
       context.read<AppAccentCubit>().load(),
@@ -80,6 +98,7 @@ class _InitPageState extends State<InitPage> {
       context.read<ReadingStatisticsCubit>().initialize(),
       AppLogs.instance.initialize(root),
       fontSizeCubit.loadFontSize(),
+      fontWeightCubit.loadWeight(),
       paragraphSpacingCubit.loadSpacing(),
       lineHeightCubit.loadLineHeight(),
       themeCubit.loadTheme(),
@@ -98,6 +117,8 @@ class _InitPageState extends State<InitPage> {
     AppLogs.instance.level =
         context.read<SettingsPreferencesCubit>().state.logLevel;
 
+    await launchHold;
+    if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
     Navigator.pushReplacementNamed(context, '/home');
   }
 
@@ -131,11 +152,7 @@ class _InitPageState extends State<InitPage> {
                 style: Theme.of(context).textTheme.headlineLarge,
               ),
               const SizedBox(height: 32),
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              const AppLoadingIndicator(size: 24),
             ],
           ),
         ),

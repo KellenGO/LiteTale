@@ -15,6 +15,7 @@ import 'package:wild/cubits/volume_control_cubit.dart';
 import 'package:wild/methods.dart';
 import 'package:wild/pages/novel/bottom_bar_height_cubit.dart';
 import 'package:wild/pages/novel/font_size_cubit.dart';
+import 'package:wild/pages/novel/font_weight_cubit.dart';
 import 'package:wild/pages/novel/left_padding_cubit.dart';
 import 'package:wild/pages/novel/line_height_cubit.dart';
 import 'package:wild/pages/novel/paragraph_spacing_cubit.dart';
@@ -268,6 +269,7 @@ Future<void> reloadSnapshotSettings(
       context.read<ReaderCurlCubit>().load(),
       context.read<ReaderBackgroundCubit>().init(root),
       context.read<FontSizeCubit>().loadFontSize(),
+      context.read<FontWeightCubit>().loadWeight(),
       context.read<LineHeightCubit>().loadLineHeight(),
       context.read<ParagraphSpacingCubit>().loadSpacing(),
       context.read<ThemeCubit>().loadTheme(),

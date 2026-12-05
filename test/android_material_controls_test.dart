@@ -135,6 +135,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('source-option-esj')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(find.text('选择书源'), findsOneWidget);
+      expect(changes, isEmpty);
       await tester.pumpAndSettle();
       expect(changes, [SourceId.esj]);
       expect(find.text('选择书源'), findsNothing);
@@ -163,7 +167,7 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    androidTest('bottom bar retains glass and 78dp actions in $brightness', (
+    androidTest('tonal bottom bar keeps its 78dp actions in $brightness', (
       tester,
     ) async {
       var index = 0;
@@ -209,24 +213,21 @@ void main() {
       final bar = find.byType(FluidNavigationBar);
       expect(
         find.descendant(of: bar, matching: find.byType(BackdropFilter)),
-        findsOneWidget,
+        findsNothing,
       );
-      final surface = tester.widget<DecoratedBox>(
-        find
-            .descendant(
-              of: bar,
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is DecoratedBox &&
-                    widget.decoration is BoxDecoration &&
-                    (widget.decoration as BoxDecoration).color != null,
-              ),
-            )
-            .first,
+      final surface = tester.widget<Material>(
+        find.descendant(
+          of: bar,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Material && widget.shape is StadiumBorder,
+          ),
+        ),
       );
-      final opacity = (surface.decoration as BoxDecoration).color!.a;
-      expect(opacity, greaterThan(0));
-      expect(opacity, lessThan(1));
+      expect(
+        surface.color,
+        materialRaisedSurface(materialYouTheme(brightness).colorScheme),
+      );
+      expect(surface.color!.a, 1);
       for (final label in ['发现', '书架', '历史', '我的']) {
         final action = find.ancestor(
           of: find.text(label),
@@ -278,7 +279,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('分类'));
+      await tester.tap(find.byTooltip('分类'));
       await tester.pumpAndSettle();
       final item = tester.getRect(
         find.byWidgetPredicate(
@@ -319,6 +320,112 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  androidTest(
+    'choices tuck their corners on press and keep labels steady when selected',
+    (tester) async {
+      var selected = <int>{0};
+      await tester.pumpWidget(
+        app(
+          StatefulBuilder(
+            builder:
+                (context, setState) => MaterialChoiceBar<int>(
+                  segments: const [
+                    ButtonSegment(value: 0, label: Text('一')),
+                    ButtonSegment(value: 1, label: Text('二')),
+                  ],
+                  selected: selected,
+                  onSelectionChanged: (next) => setState(() => selected = next),
+                ),
+          ),
+        ),
+      );
+      BorderRadius radiusOf(String label) {
+        final material = tester.widget<Material>(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Material && widget.shape is RoundedRectangleBorder,
+            ),
+          ),
+        );
+        return (material.shape! as RoundedRectangleBorder).borderRadius
+            as BorderRadius;
+      }
+
+      expect(radiusOf('一'), BorderRadius.circular(24));
+      expect(radiusOf('二'), BorderRadius.circular(12));
+      final label = tester.getCenter(find.text('一'));
+      final gesture = await tester.startGesture(label);
+      await tester.pumpAndSettle();
+      expect(radiusOf('一'), BorderRadius.circular(8));
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(radiusOf('一'), BorderRadius.circular(24));
+      await tester.tap(find.text('二'));
+      await tester.pumpAndSettle();
+      expect(radiusOf('二'), BorderRadius.circular(24));
+      expect(radiusOf('一'), BorderRadius.circular(12));
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+      expect(tester.getCenter(find.text('一')), label);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  androidTest('choices jump directly when animations are disabled', (
+    tester,
+  ) async {
+    var selected = <int>{0};
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: materialYouTheme(Brightness.dark),
+        builder:
+            (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder:
+                (context, setState) => MaterialChoiceBar<int>(
+                  segments: const [
+                    ButtonSegment(value: 0, label: Text('一')),
+                    ButtonSegment(value: 1, label: Text('二')),
+                  ],
+                  selected: selected,
+                  onSelectionChanged: (next) => setState(() => selected = next),
+                ),
+          ),
+        ),
+      ),
+    );
+    BorderRadius radiusOf(String label) {
+      final material = tester.widget<Material>(
+        find.ancestor(
+          of: find.text(label),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Material && widget.shape is RoundedRectangleBorder,
+          ),
+        ),
+      );
+      return (material.shape! as RoundedRectangleBorder).borderRadius
+          as BorderRadius;
+    }
+
+    final gesture = await tester.startGesture(tester.getCenter(find.text('一')));
+    await tester.pump();
+    await tester.pump();
+    expect(radiusOf('一'), BorderRadius.circular(8));
+    await gesture.cancel();
+    await tester.pump();
+    expect(radiusOf('一'), BorderRadius.circular(24));
+    await tester.tap(find.text('二'));
+    await tester.pump();
+    expect(radiusOf('二'), BorderRadius.circular(24));
+    expect(radiusOf('一'), BorderRadius.circular(12));
   });
 
   androidTest(

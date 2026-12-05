@@ -12,6 +12,25 @@ import 'bounded_detail_cache_test.dart' as fixtures;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'Huanmeng uses the test2 request baseline: no speculative network reads, foreground cache remains',
+    () async {
+      final original = api.bookSources[SourceId.huanmeng]!;
+      final fake = _Source(SourceId.huanmeng, fixtures.detail());
+      api.bookSources[SourceId.huanmeng] = fake;
+      addTearDown(() => api.bookSources[SourceId.huanmeng] = original);
+      const aid = 'hm:991090', cid = 'hm:991090:11';
+      await api.prefetchReaderChapter(
+        aid: aid,
+        cid: cid,
+        isCurrent: () => true,
+      );
+      expect(fake.chapters, 0);
+      expect((await api.readerChapter(aid: aid, cid: cid)).content, '完整正文');
+      await api.readerChapter(aid: aid, cid: cid);
+      expect(fake.chapters, 1);
+    },
+  );
   for (final entry
       in {
         SourceId.huanmeng: 'hm:991081',

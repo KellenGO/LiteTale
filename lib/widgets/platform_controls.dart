@@ -1,10 +1,12 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:wild/theme/ios_glass_theme.dart' show iosGroupedCardShape;
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/theme/ios_system_colors.dart';
 import 'package:wild/theme/material_you.dart';
 import 'package:wild/widgets/material_choice_controls.dart';
+import 'package:wild/widgets/damped_slider.dart';
 
 enum _ButtonKind { filled, tonal, outlined, text, elevated }
 
@@ -232,31 +234,60 @@ class AppButton extends StatelessWidget {
         children: [icon!, const SizedBox(width: 8), Flexible(child: child)],
       );
     }
-    final button = CupertinoButton(
-      padding:
-          style?.padding?.resolve(states) ??
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      onPressed: onPressed,
-      focusNode: focusNode,
-      autofocus: autofocus,
-      child: DefaultTextStyle.merge(
-        style: TextStyle(
-          color: onPressed == null ? colors.onSurfaceVariant : color,
-          fontSize: 17,
+    final buttonForeground =
+        onPressed == null ? colors.onSurfaceVariant : color;
+    if (_kind == _ButtonKind.text) {
+      return CupertinoButton(
+        padding:
+            style?.padding?.resolve(states) ??
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        onPressed: onPressed,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: buttonForeground, fontSize: 17),
+          child: IconTheme.merge(
+            data: IconThemeData(color: buttonForeground, size: 20),
+            child: content,
+          ),
         ),
-        child: IconTheme.merge(
-          data: IconThemeData(color: color, size: 20),
-          child: content,
+      );
+    }
+    final baseFill = style?.backgroundColor?.resolve(states) ?? colors.primary;
+    final fill =
+        onPressed == null ? baseFill.withValues(alpha: 0.52) : baseFill;
+    final explicitBg = style?.backgroundColor?.resolve(states) != null;
+    final baseInk =
+        explicitBg
+            ? (style?.foregroundColor?.resolve(states) ?? colors.onPrimary)
+            : colors.onPrimary;
+    final ink = onPressed == null ? baseInk.withValues(alpha: 0.65) : baseInk;
+    final resolvedMinHeight =
+        style?.minimumSize?.resolve(states)?.height ?? 44.0;
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: fill, shape: const StadiumBorder()),
+      child: CupertinoButton(
+        padding:
+            style?.padding?.resolve(states) ??
+            const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        minSize: resolvedMinHeight,
+        borderRadius: BorderRadius.circular(999),
+        pressedOpacity: 0.9,
+        onPressed: onPressed,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        child: DefaultTextStyle.merge(
+          style: TextStyle(
+            color: ink,
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+          ),
+          child: IconTheme.merge(
+            data: IconThemeData(color: ink, size: 19),
+            child: content,
+          ),
         ),
       ),
-    );
-    if (_kind == _ButtonKind.text) return button;
-    return AppleGlassSurface(
-      tint:
-          _kind == _ButtonKind.filled || _kind == _ButtonKind.elevated
-              ? colors.primary.withValues(alpha: .12)
-              : null,
-      child: button,
     );
   }
 }
@@ -394,18 +425,26 @@ class AppSlider extends StatelessWidget {
     this.label,
     this.onChangeStart,
     this.onChangeEnd,
+    this.onChangeCancel,
+    this.interactionRevision,
     this.activeColor,
     this.inactiveColor,
+    this.syncOnEnd = true,
   });
   final double value, min, max;
   final int? divisions;
   final String? label;
   final ValueChanged<double>? onChanged, onChangeStart, onChangeEnd;
+  final VoidCallback? onChangeCancel;
+  final Object? interactionRevision;
   final Color? activeColor, inactiveColor;
+  final bool syncOnEnd;
   @override
   Widget build(BuildContext context) =>
       usesAppleGlass
-          ? CupertinoSlider(
+          ? AppleGlassSlider(
+            syncOnEnd: syncOnEnd,
+            animateUpdates: !MediaQuery.disableAnimationsOf(context),
             value: value.clamp(min, max),
             min: min,
             max: max,
@@ -413,9 +452,11 @@ class AppSlider extends StatelessWidget {
             onChanged: onChanged,
             onChangeStart: onChangeStart,
             onChangeEnd: onChangeEnd,
+            onChangeCancel: onChangeCancel,
+            interactionRevision: interactionRevision,
             activeColor: activeColor ?? Theme.of(context).colorScheme.primary,
           )
-          : Slider(
+          : DampedSlider(
             value: value,
             min: min,
             max: max,
@@ -424,6 +465,8 @@ class AppSlider extends StatelessWidget {
             onChanged: onChanged,
             onChangeStart: onChangeStart,
             onChangeEnd: onChangeEnd,
+            onChangeCancel: onChangeCancel,
+            interactionRevision: interactionRevision,
             activeColor: activeColor,
             inactiveColor: inactiveColor,
           );
@@ -926,36 +969,56 @@ class AppChip extends StatelessWidget {
     this.backgroundColor,
     this.padding,
     this.labelStyle,
+    this.capsule = false,
   });
   final Widget label;
   final TextStyle? labelStyle;
   final Widget? avatar;
   final Color? backgroundColor;
   final EdgeInsetsGeometry? padding;
+  final bool capsule;
   @override
-  Widget build(BuildContext context) =>
-      usesAppleGlass
-          ? AppleGlassSurface(
-            child: Padding(
-              padding:
-                  padding ??
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (avatar != null) ...[avatar!, const SizedBox(width: 6)],
-                  DefaultTextStyle.merge(style: labelStyle, child: label),
-                ],
+  Widget build(BuildContext context) {
+    if (!usesAppleGlass) {
+      return Chip(
+        label: label,
+        labelStyle: labelStyle,
+        avatar: avatar,
+        backgroundColor: backgroundColor,
+        padding: padding,
+      );
+    }
+    final colors = Theme.of(context).colorScheme;
+    final usesAccentFill =
+        backgroundColor == null ||
+        backgroundColor == colors.primaryContainer ||
+        backgroundColor == colors.primary;
+    final fill = usesAccentFill ? colors.primary : backgroundColor!;
+    final ink = usesAccentFill ? colors.onPrimary : labelStyle?.color;
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: fill, shape: const StadiumBorder()),
+      child: Padding(
+        padding:
+            padding ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (avatar != null) ...[avatar!, const SizedBox(width: 6)],
+            DefaultTextStyle.merge(
+              style:
+                  ink == null
+                      ? labelStyle
+                      : (labelStyle ?? const TextStyle()).copyWith(color: ink),
+              child: IconTheme.merge(
+                data: IconThemeData(color: ink, size: 16),
+                child: label,
               ),
             ),
-          )
-          : Chip(
-            label: label,
-            labelStyle: labelStyle,
-            avatar: avatar,
-            backgroundColor: backgroundColor,
-            padding: padding,
-          );
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class AppCheckbox extends StatelessWidget {
@@ -980,6 +1043,8 @@ Future<T?> showAppBottomSheet<T>({
   bool enableDrag = true,
   bool? showDragHandle,
   BoxConstraints? constraints,
+  RouteSettings? routeSettings,
+  bool useGlass = true,
 }) {
   if (!usesAppleGlass) {
     return showModalBottomSheet<T>(
@@ -993,12 +1058,14 @@ Future<T?> showAppBottomSheet<T>({
       enableDrag: enableDrag,
       showDragHandle: showDragHandle,
       constraints: constraints,
+      routeSettings: routeSettings,
     );
   }
   return showCupertinoModalPopup<T>(
     context: context,
     useRootNavigator: useRootNavigator,
     barrierDismissible: isDismissible,
+    routeSettings: routeSettings,
     builder:
         (sheetContext) => AnimatedPadding(
           duration: const Duration(milliseconds: 200),
@@ -1016,12 +1083,30 @@ Future<T?> showAppBottomSheet<T>({
                         MediaQuery.sizeOf(sheetContext).height *
                         (isScrollControlled ? .92 : .6),
                   ),
-              child: AppleGlassSurface(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: SafeArea(top: false, child: builder(sheetContext)),
-                ),
-              ),
+              child:
+                  useGlass
+                      ? AppleGlassSurface(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: SafeArea(
+                            top: false,
+                            child: builder(sheetContext),
+                          ),
+                        ),
+                      )
+                      : Material(
+                        color:
+                            backgroundColor ??
+                            Theme.of(
+                              sheetContext,
+                            ).colorScheme.surfaceContainerLowest,
+                        shape: iosGroupedCardShape,
+                        clipBehavior: Clip.antiAlias,
+                        child: SafeArea(
+                          top: false,
+                          child: builder(sheetContext),
+                        ),
+                      ),
             ),
           ),
         ),

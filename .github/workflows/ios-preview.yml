@@ -12,9 +12,12 @@ on:
       - 'assets/**'
       - 'rust/**'
       - 'rust_builder/**'
+      - 'third_party/**'
       - 'pubspec.*'
       - 'tools/prepare_ios_icons.py'
       - 'tools/package_ios_preview.py'
+      - 'tools/prepare_ios_assets.py'
+      - 'tools/prepare_qjs_apple_sources.py'
 
 permissions:
   contents: read
@@ -74,13 +77,16 @@ jobs:
       - name: Check Dart dependencies before native compilation
         run: dart analyze --no-fatal-warnings lib
       - name: Resolve native plugins
+        run: python3 tools/prepare_qjs_apple_sources.py
+      - name: Install native plugins
         working-directory: ios
         run: pod install
       - name: Build unsigned device Release
         run: |
           set -euo pipefail
           mkdir -p build/ios-preview
-          flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" 2>&1 | tee build/ios-preview/build.log
+          python3 tools/prepare_ios_assets.py pubspec.yaml
+          flutter build ios --release --no-codesign --build-number 171 2>&1 | tee build/ios-preview/build.log
       - name: Validate and package the device IPA
         run: |
           set -euo pipefail

@@ -1,11 +1,12 @@
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:flutter/material.dart';
+import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/pages/light_novel_shelf_browser_page.dart';
-import 'package:wild/cubits/api_host_cubit.dart';
 import 'package:wild/services/light_novel_shelf_service.dart';
 import 'package:wild/services/shelf_api_error.dart';
+import 'package:wild/theme/ios_dock_insets.dart';
 import 'package:wild/src/rust/wenku8/models.dart' as w8;
 import 'package:wild/widgets/book_grid_delegate.dart';
 import 'package:wild/widgets/novel_cover_card.dart';
@@ -20,36 +21,43 @@ import 'package:wild/services/huanmeng_api_session.dart';
 import 'package:wild/sources/huanmeng_source.dart';
 import 'package:wild/theme/horizontal_page_transitions.dart';
 import 'package:wild/utils/wenku8_network_error.dart';
-import 'package:wild/widgets/wenku8_verification_page.dart';
-import 'package:wild/settings/source_settings_page.dart';
 import 'package:wild/sources/rule_source_registry.dart';
 import 'package:wild/pages/search_page.dart';
 
 import 'recommend_cubit.dart';
 
 class RecommendPage extends StatelessWidget {
-  const RecommendPage({super.key});
+  const RecommendPage({super.key, @visibleForTesting this.createCubit});
+
+  final RecommendCubit Function()? createCubit;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => RecommendCubit(loadShelf: (_) async => [])..load(),
+      create:
+          (context) =>
+              (createCubit?.call() ??
+                    RecommendCubit(loadShelf: (_) async => []))
+                ..load(),
       child: Scaffold(
         body: BlocBuilder<RecommendCubit, RecommendState>(
           builder: (context, state) {
+            final topBarInset =
+                usesAppleGlass ? MediaQuery.paddingOf(context).top : 0.0;
             if (state is RecommendLoading) {
-              return SourceLoadingIndicator(
-                source: activeSource.value,
-                requestKey: state,
+              return Padding(
+                padding: EdgeInsets.only(top: topBarInset),
+                child: SourceLoadingIndicator(
+                  source: activeSource.value,
+                  requestKey: state,
+                ),
               );
             }
             if (state is RecommendError) {
               final isWenku8 = activeSource.value == SourceId.wenku8;
-              final showSiteEntry =
-                  isWenku8 && shouldOfferWenku8SiteVerification(state.message);
               return Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
+                  padding: EdgeInsets.fromLTRB(24, 24 + topBarInset, 24, 24),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 520),
                     child: Column(
@@ -65,7 +73,9 @@ class RecommendPage extends StatelessWidget {
                         const SizedBox(height: 16),
                         Text(
                           isWenku8
-                              ? wenku8HomeErrorMessage(state.message)
+                              ? wenku8HomeErrorMessage(
+                                state.cause ?? state.message,
+                              )
                               : state.cause is ShelfApiException ||
                                   state.cause is BiliApiException ||
                                   state.cause is BiliSiteException ||
@@ -79,47 +89,13 @@ class RecommendPage extends StatelessWidget {
                           style: Theme.of(context).textTheme.bodyLarge,
                         ),
                         const SizedBox(height: 20),
-                        SourceWebsiteLink(source: activeSource.value),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 12,
-                          runSpacing: 8,
-                          children: [
-                            AppButton.filledIcon(
-                              onPressed:
-                                  () => context.read<RecommendCubit>().load(
-                                    forceRefresh: true,
-                                  ),
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: const Text('重试首页'),
-                            ),
-                            if (showSiteEntry)
-                              AppButton.outlinedIcon(
-                                onPressed: () => _openWenku8Site(context),
-                                icon: const Icon(Icons.open_in_browser_rounded),
-                                label: const Text('打开文库8验证 / 登录'),
+                        SourceErrorActions(
+                          source: activeSource.value,
+                          readError: state.cause,
+                          onReload:
+                              () => context.read<RecommendCubit>().load(
+                                forceRefresh: true,
                               ),
-                            BiliRecoveryButton(
-                              error: state.cause,
-                              source: activeSource.value,
-                              onRecovered:
-                                  () => context.read<RecommendCubit>().load(
-                                    forceRefresh: true,
-                                  ),
-                            ),
-                            AppButton.outlinedIcon(
-                              onPressed:
-                                  () => Navigator.push(
-                                    context,
-                                    HorizontalCoverPageRoute(
-                                      builder:
-                                          (_) => const SourceSettingsPage(),
-                                    ),
-                                  ),
-                              icon: const Icon(Icons.auto_stories_outlined),
-                              label: const Text('选择其他书源'),
-                            ),
-                          ],
                         ),
                       ],
                     ),
@@ -146,7 +122,8 @@ class RecommendPage extends StatelessWidget {
                       ),
                 );
               }
-              return RefreshIndicator(
+              return RefreshIndicator.adaptive(
+                edgeOffset: topBarInset,
                 onRefresh:
                     () =>
                         context.read<RecommendCubit>().load(forceRefresh: true),
@@ -181,7 +158,12 @@ class SearchOnlySourceNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(16),
+    padding: EdgeInsets.fromLTRB(
+      16,
+      16 + (usesAppleGlass ? MediaQuery.paddingOf(context).top : 0),
+      16,
+      16,
+    ),
     child: AppleGlassCard(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -202,21 +184,6 @@ class SearchOnlySourceNotice extends StatelessWidget {
       ),
     ),
   );
-}
-
-Future<void> _openWenku8Site(BuildContext context) async {
-  if (activeSource.value != SourceId.wenku8) return;
-  final apiHost = context.read<ApiHostCubit>().state;
-  final blocks = await Navigator.of(context).push<List<w8.HomeBlock>>(
-    HorizontalCoverPageRoute<List<w8.HomeBlock>>(
-      builder: (_) => Wenku8VerificationPage(apiHost: apiHost),
-    ),
-  );
-  if (blocks != null &&
-      context.mounted &&
-      activeSource.value == SourceId.wenku8) {
-    context.read<RecommendCubit>().showWenku8WebViewFallback(blocks);
-  }
 }
 
 /// One viewport keeps offscreen covers out of layout and image decoding.
@@ -243,6 +210,7 @@ class RecommendationFeed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dockInset = IosDockInsets.bottomOf(context);
     void nearEnd(ScrollMetrics metrics) {
       if (hasMore &&
           !loadingMore &&
@@ -267,6 +235,10 @@ class RecommendationFeed extends StatelessWidget {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
+            if (usesAppleGlass && MediaQuery.paddingOf(context).top > 0)
+              SliverToBoxAdapter(
+                child: SizedBox(height: MediaQuery.paddingOf(context).top),
+              ),
             if (isWenku8WebViewFallback)
               SliverToBoxAdapter(
                 child: Padding(
@@ -316,13 +288,7 @@ class RecommendationFeed extends StatelessWidget {
                                 centered: false,
                               )
                               : const Center(
-                                child: SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                ),
+                                child: AppLoadingIndicator(size: 24),
                               )
                           : Center(
                             child: Column(
@@ -352,6 +318,8 @@ class RecommendationFeed extends StatelessWidget {
                           ),
                 ),
               ),
+            if (dockInset > 0)
+              SliverToBoxAdapter(child: SizedBox(height: dockInset)),
           ],
         ),
       ),

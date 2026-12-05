@@ -61,7 +61,7 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
         }
 
         if (state is ArticlelistLoaded) {
-          return RefreshIndicator(
+          return RefreshIndicator.adaptive(
             onRefresh:
                 () =>
                     context.read<ArticlelistCubit>().loadNovels(refresh: true),
@@ -82,7 +82,7 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
                           return const Center(
                             child: Padding(
                               padding: EdgeInsets.all(16.0),
-                              child: CircularProgressIndicator(),
+                              child: AppLoadingIndicator(size: 24),
                             ),
                           );
                         }

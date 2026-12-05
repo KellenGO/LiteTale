@@ -2,6 +2,7 @@ import 'package:wild/widgets/platform_controls.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/pages/auth_cubit.dart';
@@ -11,10 +12,14 @@ import 'package:wild/settings/source_settings_page.dart';
 import 'package:wild/pages/novel/theme_cubit.dart';
 import 'package:wild/theme/material_you.dart';
 import 'package:wild/theme/horizontal_page_transitions.dart';
+import 'package:wild/theme/ios_dock_insets.dart';
+import 'package:wild/utils/wenku8_network_error.dart';
 import 'package:wild/widgets/book_grid_delegate.dart';
+import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/novel_cover_card.dart';
 import 'package:wild/widgets/theme_reveal_host.dart';
 import 'package:wild/widgets/discovery_tab.dart';
+import 'package:wild/widgets/source_settings.dart';
 import 'package:wild/widgets/source_website.dart';
 
 import '../../src/rust/api/database.dart';
@@ -24,7 +29,9 @@ import 'recommend_page.dart';
 import '../search_page.dart';
 
 class IndexPage extends StatefulWidget {
-  const IndexPage({super.key});
+  const IndexPage({super.key, this.sourceScope});
+
+  final String? sourceScope;
 
   @override
   State<IndexPage> createState() => _IndexPageState();
@@ -39,16 +46,21 @@ class _IndexPageState extends State<IndexPage>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
-    _tabController.addListener(_tabsChanged);
   }
 
-  void _tabsChanged() {
-    if (mounted && usesAppleGlass) setState(() {});
+  @override
+  void didUpdateWidget(covariant IndexPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.sourceScope != oldWidget.sourceScope) {
+      _tabController.index = 0;
+    }
   }
 
-  void _openSources() => Navigator.push(
-    context,
-    HorizontalCoverPageRoute(builder: (_) => const SourceSettingsPage()),
+  void _pickSource() => unawaited(
+    pickAndSelectDiscoverySource(
+      context,
+      selectedValue: activeSource.value.name,
+    ),
   );
 
   @override
@@ -105,14 +117,14 @@ class _IndexPageState extends State<IndexPage>
       indicator:
           usesMaterialYou
               ? BoxDecoration(
-                color: colors.secondaryContainer,
+                color: colors.primary,
                 borderRadius: BorderRadius.circular(24),
               )
               : null,
       indicatorSize: usesMaterialYou ? TabBarIndicatorSize.tab : null,
       indicatorPadding:
           usesMaterialYou ? const EdgeInsets.all(4) : EdgeInsets.zero,
-      labelColor: usesMaterialYou ? colors.onSecondaryContainer : null,
+      labelColor: usesMaterialYou ? colors.onPrimary : null,
       unselectedLabelColor: usesMaterialYou ? colors.onSurfaceVariant : null,
       labelStyle:
           usesMaterialYou
@@ -132,8 +144,8 @@ class _IndexPageState extends State<IndexPage>
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
       child: Material(
-        color: materialSurface(colors, colors.surfaceContainerHigh, .08),
-        borderRadius: BorderRadius.circular(28),
+        color: materialRaisedSurface(colors),
+        shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: tabs,
       ),
@@ -145,189 +157,294 @@ class _IndexPageState extends State<IndexPage>
     final signedIn = context.select<AuthCubit, bool>(
       (auth) => auth.state.status == AuthStatus.authenticated,
     );
-    return Scaffold(
-      appBar:
-          usesAppleGlass
-              ? PreferredSize(
-                preferredSize: const Size.fromHeight(108),
-                child: SafeArea(
-                  bottom: false,
-                  child: Column(
-                    children: [
-                      AppleGlassToolbar(
-                        source: activeSource.value.label,
-                        onSource: _openSources,
-                        onTheme: _switchTheme,
-                        onSearch: () => Navigator.pushNamed(context, '/search'),
-                      ),
-                      AppleGlassSegments(
-                        index: _tabController.index,
-                        thirdLabel:
-                            activeSource.value == SourceId.huanmeng
-                                ? '完结'
-                                : '排行',
-                        lastLabel:
-                            activeSource.value == SourceId.wenku8 ? '完结' : '全部',
-                        onSelect: _tabController.animateTo,
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  ),
-                ),
-              )
-              : AppBar(
-                leadingWidth:
-                    MediaQuery.sizeOf(context).width.clamp(0, 400) * .42,
-                leading: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
-                  child: Tooltip(
-                    message: '切换书源：${activeSource.value.label}',
-                    child: AppButton.tonalIcon(
-                      key: const ValueKey('discovery-source-switch'),
-                      onPressed: _openSources,
-                      icon: const Icon(Icons.local_library_outlined, size: 20),
-                      label: Text(
-                        activeSource.value.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ),
-                title: Text(usesMaterialYou ? '发现' : '轻小说文库'),
-                actions: [
-                  if (usesMaterialYou)
-                    AppIconButton(
-                      key: _themeButtonKey,
-                      icon: Icon(
-                        Theme.of(context).brightness == Brightness.dark
-                            ? Icons.light_mode_rounded
-                            : Icons.dark_mode_rounded,
-                      ),
-                      tooltip:
-                          Theme.of(context).brightness == Brightness.dark
-                              ? '切换浅色模式'
-                              : '切换深色模式',
-                      onPressed: _switchTheme,
-                    )
-                  else
-                    AppIconButton(
-                      icon: const Icon(Icons.search_rounded),
-                      tooltip: '搜索',
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          HorizontalCoverPageRoute(
-                            builder: (context) => const SearchPage(),
-                          ),
-                        );
-                      },
-                    ),
-                ],
-                bottom: PreferredSize(
-                  preferredSize: Size.fromHeight(usesMaterialYou ? 132 : 48),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (usesMaterialYou)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                          child: Semantics(
-                            button: true,
-                            label:
-                                activeSource.value == SourceId.bili
-                                    ? '搜索书名'
-                                    : activeSource.value == SourceId.lnovel
-                                    ? '按目录查找繁体书名'
-                                    : '搜索书名、作者',
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(32),
-                              onTap:
-                                  () => Navigator.pushNamed(context, '/search'),
-                              child: IgnorePointer(
-                                child: SearchBar(
-                                  hintText:
-                                      activeSource.value == SourceId.bili
-                                          ? '搜索书名'
-                                          : sourceUsesCatalogSearch(
-                                            activeSource.value,
-                                          )
-                                          ? '按目录查找书名'
-                                          : '搜索书名、作者',
-                                  leading: const Icon(Icons.search_rounded),
-                                  trailing: const [
-                                    Icon(Icons.auto_stories_rounded),
-                                  ],
-                                  elevation: const WidgetStatePropertyAll(0),
-                                ),
+    return ListenableBuilder(
+      listenable: Listenable.merge([_tabController, activeSource, sourceRevision]),
+      builder:
+          (context, _) => IosTopBarScaffold(
+            appBar:
+                usesAppleGlass
+                    ? PreferredSize(
+                      preferredSize: const Size.fromHeight(108),
+                      child: SafeArea(
+                        bottom: false,
+                        child: Column(
+                          children: [
+                            AppleGlassToolbar(
+                              source: activeSource.value.label,
+                              sourceSelected: activeSource.value.name,
+                              sourceItems: sourcePickerMenuItems(
+                                includeComics: true,
                               ),
+                              onSelectSource:
+                                  (name) => unawaited(
+                                    selectDiscoverySourceEntry(context, name),
+                                  ),
+                              onTheme: _switchTheme,
+                              onSearch:
+                                  () => Navigator.pushNamed(context, '/search'),
+                            ),
+                            AppleGlassSegments(
+                              index: _tabController.index,
+                              thirdLabel:
+                                  activeSource.value == SourceId.huanmeng
+                                      ? '完结'
+                                      : '排行',
+                              lastLabel:
+                                  activeSource.value == SourceId.wenku8
+                                      ? '完结'
+                                      : '全部',
+                              onSelect: _tabController.animateTo,
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        ),
+                      ),
+                    )
+                    : AppBar(
+                      leadingWidth:
+                          MediaQuery.sizeOf(context).width.clamp(0, 400) * .42,
+                      leading: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
+                        child: Tooltip(
+                          message: '切换书源：${activeSource.value.label}',
+                          child: AppButton.tonalIcon(
+                            key: const ValueKey('discovery-source-switch'),
+                            onPressed: _pickSource,
+                            style:
+                                usesMaterialYou
+                                    ? FilledButton.styleFrom(
+                                      backgroundColor:
+                                          Theme.of(
+                                            context,
+                                          ).colorScheme.primaryContainer,
+                                      foregroundColor:
+                                          Theme.of(
+                                            context,
+                                          ).colorScheme.onPrimaryContainer,
+                                    )
+                                    : null,
+                            icon: const Icon(
+                              Icons.local_library_outlined,
+                              size: 20,
+                            ),
+                            label: Text(
+                              activeSource.value.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ),
-                      _buildDiscoveryTabs(context),
-                    ],
-                  ),
-                ),
-              ),
-      body:
-          activeSource.value == SourceId.wenku8 && !signedIn
-              ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.auto_stories_outlined, size: 48),
-                      const SizedBox(height: 16),
-                      const Text('欢迎使用 LiteTale'),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '选择书源后即可开始；需要账号的书源可在同一页面登录。',
-                        textAlign: TextAlign.center,
                       ),
-                      const SizedBox(height: 16),
-                      AppButton.tonal(
-                        onPressed:
-                            () => Navigator.push(
-                              context,
-                              HorizontalCoverPageRoute(
-                                builder: (_) => const SourceSettingsPage(),
-                              ),
+                      title: Text(usesMaterialYou ? '发现' : '轻小说文库'),
+                      actions: [
+                        if (usesMaterialYou)
+                          IconButton(
+                            key: _themeButtonKey,
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceContainer,
+                              foregroundColor:
+                                  Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                             ),
-                        child: const Text('选择书源'),
+                            icon: Icon(
+                              Theme.of(context).brightness == Brightness.dark
+                                  ? Icons.light_mode_rounded
+                                  : Icons.dark_mode_rounded,
+                            ),
+                            tooltip:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? '切换浅色模式'
+                                    : '切换深色模式',
+                            onPressed: _switchTheme,
+                          )
+                        else
+                          AppIconButton(
+                            icon: const Icon(Icons.search_rounded),
+                            tooltip: '搜索',
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                HorizontalCoverPageRoute(
+                                  builder: (context) => const SearchPage(),
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                      bottom: PreferredSize(
+                        preferredSize: Size.fromHeight(
+                          usesMaterialYou ? 132 : 48,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (usesMaterialYou)
+                              Builder(
+                                builder: (context) {
+                                  final theme = Theme.of(context);
+                                  final colors = theme.colorScheme;
+                                  final dark =
+                                      theme.brightness == Brightness.dark;
+                                  return Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      20,
+                                      4,
+                                      20,
+                                      12,
+                                    ),
+                                    child: Semantics(
+                                      button: true,
+                                      label:
+                                          activeSource.value == SourceId.bili
+                                              ? '搜索书名'
+                                              : activeSource.value ==
+                                                  SourceId.lnovel
+                                              ? '按目录查找繁体书名'
+                                              : '搜索书名、作者',
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(32),
+                                        onTap:
+                                            () => Navigator.pushNamed(
+                                              context,
+                                              '/search',
+                                            ),
+                                        child: IgnorePointer(
+                                          child: SearchBar(
+                                            hintText:
+                                                activeSource.value ==
+                                                        SourceId.bili
+                                                    ? '搜索书名'
+                                                    : sourceUsesCatalogSearch(
+                                                      activeSource.value,
+                                                    )
+                                                    ? '按目录查找书名'
+                                                    : '搜索书名、作者',
+                                            leading: Icon(
+                                              Icons.search_rounded,
+                                              color: colors.primary,
+                                            ),
+                                            backgroundColor: WidgetStatePropertyAll(
+                                              dark
+                                                  ? colors
+                                                      .surfaceContainerHighest
+                                                  : colors
+                                                      .surfaceContainerLowest,
+                                            ),
+                                            side: WidgetStatePropertyAll(
+                                              BorderSide(
+                                                color: colors.outlineVariant
+                                                    .withValues(
+                                                      alpha: dark ? .36 : .65,
+                                                    ),
+                                              ),
+                                            ),
+                                            textStyle: WidgetStatePropertyAll(
+                                              TextStyle(
+                                                color: colors.onSurface,
+                                              ),
+                                            ),
+                                            hintStyle: WidgetStatePropertyAll(
+                                              TextStyle(
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                            ),
+                                            elevation:
+                                                const WidgetStatePropertyAll(0),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            _buildDiscoveryTabs(context),
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-              )
-              : AnimatedBuilder(
-                animation: Listenable.merge([activeSource, sourceRevision]),
-                builder:
-                    (context, _) => TabBarView(
-                      key: ValueKey((activeSource.value, sourceRevision.value)),
-                      controller: _tabController,
-                      children:
-                          activeSource.value == SourceId.wenku8
-                              ? const [
-                                DiscoveryTab(child: RecommendPage()),
-                                DiscoveryTab(child: CategoryPage()),
-                                DiscoveryTab(child: ToplistPage()),
-                                DiscoveryTab(child: ArticlelistPage()),
-                              ]
-                              : const [
-                                DiscoveryTab(child: RecommendPage()),
-                                DiscoveryTab(
-                                  child: ShelfCatalogPage(mode: 'category'),
-                                ),
-                                DiscoveryTab(
-                                  child: ShelfCatalogPage(mode: 'rank'),
-                                ),
-                                DiscoveryTab(
-                                  child: ShelfCatalogPage(mode: 'all'),
-                                ),
-                              ],
                     ),
-              ),
+            body:
+                activeSource.value == SourceId.wenku8 && !signedIn
+                    ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.auto_stories_outlined, size: 48),
+                            const SizedBox(height: 16),
+                            const Text('欢迎使用 LiteTale'),
+                            const SizedBox(height: 8),
+                            const Text(
+                              '选择书源后即可开始；需要账号的书源可在同一页面登录。',
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 16),
+                            AppButton.tonal(
+                              onPressed:
+                                  () => Navigator.push(
+                                    context,
+                                    HorizontalCoverPageRoute(
+                                      builder:
+                                          (_) => const SourceSettingsPage(),
+                                    ),
+                                  ),
+                              child: const Text('选择书源'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                    : AnimatedBuilder(
+                      animation: Listenable.merge([
+                        activeSource,
+                        sourceRevision,
+                      ]),
+                      builder:
+                          (context, _) => TabBarView(
+                            key: ValueKey((
+                              activeSource.value,
+                              sourceRevision.value,
+                            )),
+                            controller: _tabController,
+                            children:
+                                activeSource.value == SourceId.wenku8
+                                    ? [
+                                      const DiscoveryTab(
+                                        child: RecommendPage(),
+                                      ),
+                                      DiscoveryTab(child: const CategoryPage()),
+                                      DiscoveryTab(child: const ToplistPage()),
+                                      DiscoveryTab(
+                                        child: const ArticlelistPage(),
+                                      ),
+                                    ]
+                                    : [
+                                      const DiscoveryTab(
+                                        child: RecommendPage(),
+                                      ),
+                                      DiscoveryTab(
+                                        child: const ShelfCatalogPage(
+                                          mode: 'category',
+                                        ),
+                                      ),
+                                      DiscoveryTab(
+                                        child: const ShelfCatalogPage(
+                                          mode: 'rank',
+                                        ),
+                                      ),
+                                      DiscoveryTab(
+                                        child: const ShelfCatalogPage(
+                                          mode: 'all',
+                                        ),
+                                      ),
+                                    ],
+                          ),
+                    ),
+          ),
     );
   }
 }
@@ -359,7 +476,7 @@ class _ToplistPageState extends State<ToplistPage> {
   String _selectedSort = 'lastupdate';
   PageStatsNovelCover? _currentPage;
   bool _isLoading = false;
-  String? _errorMessage;
+  Object? _error;
   static const _keySort = 'toplist_page_sort';
   int _request = 0;
 
@@ -370,21 +487,26 @@ class _ToplistPageState extends State<ToplistPage> {
   }
 
   Future<void> _loadSavedState() async {
+    final revision = sourceRevision.value;
+    final request = _request;
     try {
-      final savedSort = await loadProperty(key: _keySort);
-      if (!mounted) return;
-      if (savedSort.isNotEmpty) {
-        setState(() {
-          _selectedSort = savedSort;
-        });
-        _loadToplist(refresh: true);
-      } else {
-        _loadToplist(refresh: true);
+      final savedSort = await loadProperty(
+        key: _keySort,
+      ).timeout(const Duration(seconds: 2));
+      if (!mounted || revision != sourceRevision.value || request != _request) {
+        return;
       }
-    } catch (e) {
-      // 如果加载失败，使用默认值
-      if (!mounted) return;
-      _loadToplist(refresh: true);
+      if (_sortOptions.any((option) => option.$2 == savedSort)) {
+        _selectedSort = savedSort;
+      }
+    } catch (_) {
+      // A missing preference must not prevent the first list from loading.
+    }
+    if (mounted &&
+        revision == sourceRevision.value &&
+        request == _request &&
+        activeSource.value == SourceId.wenku8) {
+      await _loadToplist(refresh: true);
     }
   }
 
@@ -408,9 +530,9 @@ class _ToplistPageState extends State<ToplistPage> {
         activeSource.value == SourceId.wenku8;
     setState(() {
       _isLoading = true;
+      _error = null;
       if (refresh) {
         _currentPage = null;
-        _errorMessage = null;
       }
     });
 
@@ -431,13 +553,12 @@ class _ToplistPageState extends State<ToplistPage> {
           );
         }
         _isLoading = false;
-        _errorMessage = null;
       });
     } catch (e) {
       if (!current()) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = e.toString();
+        _error = e;
       });
     }
   }
@@ -464,7 +585,7 @@ class _ToplistPageState extends State<ToplistPage> {
               if (_selectedSort == value) return;
               setState(() {
                 _selectedSort = value;
-                _errorMessage = null;
+                _error = null;
               });
               _loadToplist(refresh: true);
               _saveState();
@@ -488,7 +609,7 @@ class _ToplistPageState extends State<ToplistPage> {
                             if (selected) {
                               setState(() {
                                 _selectedSort = value;
-                                _errorMessage = null;
+                                _error = null;
                               });
                               _loadToplist(refresh: true);
                               _saveState();
@@ -503,58 +624,35 @@ class _ToplistPageState extends State<ToplistPage> {
         // Novel grid or error state
         Expanded(
           child:
-              _errorMessage != null
-                  ? RefreshIndicator(
-                    onRefresh: () => _loadToplist(refresh: true),
-                    child: ListView(
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        SizedBox(
-                          height: MediaQuery.of(context).size.height - 100,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.error_outline_rounded,
-                                size: 48,
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                '加载失败 (下拉刷新)',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                _errorMessage!,
-                                style: Theme.of(context).textTheme.bodyMedium,
-                                textAlign: TextAlign.start,
-                              ),
-                              const SourceWebsiteLink(source: SourceId.wenku8),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+              _error != null && _currentPage == null
+                  ? _Wenku8CatalogError(
+                    error: _error!,
+                    onRetry: () => _loadToplist(refresh: true),
                   )
                   : _currentPage == null
                   ? SourceLoadingIndicator(
                     source: SourceId.wenku8,
                     requestKey: _request,
                   )
+                  : _currentPage!.records.isEmpty
+                  ? const Center(child: Text('暂无排行书目'))
                   : NotificationListener<ScrollNotification>(
                     onNotification: (notification) {
                       if (notification is ScrollEndNotification &&
                           notification.metrics.pixels >=
                               notification.metrics.maxScrollExtent - 200 &&
                           !_isLoading &&
+                          _error == null &&
                           _currentPage!.currentPage < _currentPage!.maxPage) {
                         _loadToplist();
                       }
                       return true;
                     },
                     child: GridView.builder(
-                      padding: const EdgeInsets.all(8),
+                      padding: IosDockInsets.scrollPadding(
+                        context,
+                        const EdgeInsets.all(8),
+                      ),
                       gridDelegate: const BookGridDelegate(
                         childAspectRatio: 207 / 307,
                         crossAxisSpacing: 8,
@@ -567,6 +665,13 @@ class _ToplistPageState extends State<ToplistPage> {
                               : 0),
                       itemBuilder: (context, index) {
                         if (index >= _currentPage!.records.length) {
+                          if (_error case final error?) {
+                            return _Wenku8CatalogError(
+                              error: error,
+                              onRetry: _loadToplist,
+                              inline: true,
+                            );
+                          }
                           if (_isLoading) {
                             return SourceLoadingIndicator(
                               source: SourceId.wenku8,
@@ -577,7 +682,7 @@ class _ToplistPageState extends State<ToplistPage> {
                           return const Center(
                             child: Padding(
                               padding: EdgeInsets.all(16.0),
-                              child: CircularProgressIndicator(),
+                              child: AppLoadingIndicator(size: 24),
                             ),
                           );
                         }
@@ -602,7 +707,7 @@ class ArticlelistPage extends StatefulWidget {
 class _ArticlelistPageState extends State<ArticlelistPage> {
   PageStatsNovelCover? _currentPage;
   bool _isLoading = false;
-  String? _errorMessage;
+  Object? _error;
   int _request = 0;
 
   @override
@@ -622,9 +727,9 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
         activeSource.value == SourceId.wenku8;
     setState(() {
       _isLoading = true;
+      _error = null;
       if (refresh) {
         _currentPage = null;
-        _errorMessage = null;
       }
     });
 
@@ -645,13 +750,12 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
           );
         }
         _isLoading = false;
-        _errorMessage = null;
       });
     } catch (e) {
       if (!current()) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = e.toString();
+        _error = e;
       });
     }
   }
@@ -664,55 +768,32 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
 
   @override
   Widget build(BuildContext context) {
-    return _errorMessage != null
-        ? RefreshIndicator(
-          onRefresh: () => _loadArticlelist(refresh: true),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              SizedBox(
-                height: MediaQuery.of(context).size.height - 100,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.error_outline_rounded,
-                      size: 48,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      '加载失败 (下拉刷新)',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _errorMessage!,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                      textAlign: TextAlign.start,
-                    ),
-                    const SourceWebsiteLink(source: SourceId.wenku8),
-                  ],
-                ),
-              ),
-            ],
-          ),
+    return _error != null && _currentPage == null
+        ? _Wenku8CatalogError(
+          error: _error!,
+          onRetry: () => _loadArticlelist(refresh: true),
         )
         : _currentPage == null
         ? SourceLoadingIndicator(source: SourceId.wenku8, requestKey: _request)
+        : _currentPage!.records.isEmpty
+        ? const Center(child: Text('暂无完结书目'))
         : NotificationListener<ScrollNotification>(
           onNotification: (notification) {
             if (notification is ScrollEndNotification &&
                 notification.metrics.pixels >=
                     notification.metrics.maxScrollExtent - 200 &&
                 !_isLoading &&
+                _error == null &&
                 _currentPage!.currentPage < _currentPage!.maxPage) {
               _loadArticlelist();
             }
             return true;
           },
           child: GridView.builder(
-            padding: const EdgeInsets.all(8),
+            padding: IosDockInsets.scrollPadding(
+              context,
+              const EdgeInsets.all(8),
+            ),
             gridDelegate: const BookGridDelegate(
               childAspectRatio: 207 / 307,
               crossAxisSpacing: 8,
@@ -723,6 +804,13 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
                 (_currentPage!.currentPage < _currentPage!.maxPage ? 1 : 0),
             itemBuilder: (context, index) {
               if (index >= _currentPage!.records.length) {
+                if (_error case final error?) {
+                  return _Wenku8CatalogError(
+                    error: error,
+                    onRetry: _loadArticlelist,
+                    inline: true,
+                  );
+                }
                 if (_isLoading) {
                   return SourceLoadingIndicator(
                     source: SourceId.wenku8,
@@ -733,7 +821,7 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
                 return const Center(
                   child: Padding(
                     padding: EdgeInsets.all(16.0),
-                    child: CircularProgressIndicator(),
+                    child: AppLoadingIndicator(size: 24),
                   ),
                 );
               }
@@ -742,5 +830,43 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
             },
           ),
         );
+  }
+}
+
+class _Wenku8CatalogError extends StatelessWidget {
+  const _Wenku8CatalogError({
+    required this.error,
+    required this.onRetry,
+    this.inline = false,
+  });
+
+  final Object error;
+  final Future<void> Function() onRetry;
+  final bool inline;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding:
+          inline
+              ? const EdgeInsets.all(4)
+              : IosDockInsets.scrollPadding(context, const EdgeInsets.all(16)),
+      children: [
+        Text(wenku8ReadErrorMessage(error), textAlign: TextAlign.center),
+        const SizedBox(height: 16),
+        Center(
+          child: SourceErrorActions(
+            source: SourceId.wenku8,
+            readError: error,
+            onReload: onRetry,
+            showAddress: !inline,
+          ),
+        ),
+      ],
+    );
+    return inline
+        ? content
+        : RefreshIndicator.adaptive(onRefresh: onRetry, child: content);
   }
 }

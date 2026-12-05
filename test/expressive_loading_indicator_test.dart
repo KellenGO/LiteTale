@@ -1,10 +1,12 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wild/theme/ios_glass_theme.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 
 Future<Uint8List> indicatorPixels(WidgetTester tester) async {
@@ -38,6 +40,60 @@ Future<void> saveIndicatorPreview(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets(
+    'iOS uses system neutral CupertinoActivityIndicator at explicit sizes without ring stroke',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: iosGlassTheme(Brightness.light),
+          home: const Scaffold(
+            body: Column(
+              children: [AppLoadingIndicator(), AppLoadingIndicator(size: 24)],
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      final indicators =
+          tester
+              .widgetList<CupertinoActivityIndicator>(
+                find.byType(CupertinoActivityIndicator),
+              )
+              .toList();
+      expect(indicators.map((indicator) => indicator.radius), [12.0, 12.0]);
+      expect(indicators.map((indicator) => indicator.color), [null, null]);
+      expect(indicators.every((indicator) => indicator.animating), isTrue);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'iOS CupertinoActivityIndicator stops animating under reduced motion',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: iosGlassTheme(Brightness.light),
+          home: Builder(
+            builder:
+                (context) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                  child: const Scaffold(
+                    body: AppLoadingIndicator(size: 18),
+                  ),
+                ),
+          ),
+        ),
+      );
+      final indicator = tester.widget<CupertinoActivityIndicator>(
+        find.byType(CupertinoActivityIndicator),
+      );
+      expect(indicator.radius, 9.0);
+      expect(indicator.animating, isFalse);
+      expect(indicator.color, isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   testWidgets('ordinary spinner rotates inside its own paint boundary', (
     tester,
   ) async {

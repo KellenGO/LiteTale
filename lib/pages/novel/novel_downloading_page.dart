@@ -1,10 +1,10 @@
 import 'package:wild/widgets/platform_controls.dart';
-import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/sources/book_source.dart';
 import 'package:wild/sources/source_api.dart' as w8;
 import 'package:wild/src/rust/wenku8/models.dart';
-import 'package:wild/widgets/cached_image.dart';
+import 'package:wild/widgets/book_cover_image.dart';
 
 class NovelDownloadingPage extends StatefulWidget {
   final String novelId;
@@ -122,14 +122,14 @@ class _NovelDownloadingPageState extends State<NovelDownloadingPage> {
       body: Column(
         children: [
           // 小说信息卡片
-          AppleGlassCard(
+          IosSolidCard(
             margin: const EdgeInsets.all(16),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CachedImage(
+                  BookCoverImage(
                     url: widget.novelInfo.imgUrl,
                     source: sourceOf(widget.novelId),
                     width: 80,
@@ -180,7 +180,7 @@ class _NovelDownloadingPageState extends State<NovelDownloadingPage> {
               itemCount: widget.volumes.length,
               itemBuilder: (context, volumeIndex) {
                 final volume = widget.volumes[volumeIndex];
-                return AppleGlassCard(
+                return IosSolidCard(
                   margin: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 8,

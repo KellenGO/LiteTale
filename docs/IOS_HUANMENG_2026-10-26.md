@@ -21,3 +21,13 @@
 本机记录位于 `build/qa/ios-huanmeng-2026-10-26/`；云端构建提交、原生验收和最终IPA摘要在该目录的交付记录中补充。IPA仍为未签名设备包，使用原Apple账号及Bundle ID `io.github.metammy07.litetale` 侧载，以保留应用数据。
 
 接口来源与Android现场研究见 [幻梦公开项目调研](research/HUANMENG_PUBLIC_SOURCE_2026-10-25.md)。本次不承诺原站所有下架或受限书籍均可读取。
+
+## 最终交付
+
+- 构建提交 `7e009a59ed2f531ed51313f0244f5a6271493a83`，仍使用专用构建分支。本地 `feat/expressive-sources` 和原暂存区保持，未修改主分支或创建正式发布。
+- [设备Release构建18](https://github.com/metaMMY07/LiteTale/actions/runs/40267956516)成功。[iOS模拟器验证17](https://github.com/metaMMY07/LiteTale/actions/runs/40267956460)8项全部通过，包括生产Huanmeng适配器的真实联网链路、原有协议检查、文件导入、Books交接、玻璃控件与主题等原生验证。
+- iPhone 17 / iOS 26模拟器实际读取目标《败北女角太多了》的234章目录及411字符首章，首页与续页返回不同书目，搜索返回目标ID。结果截图已人工查看；没有把旧离线WebKit夹具记作真实接口成功。未进行iPhone/iPad实体设备测试。
+- 工作区全量827通过、10项可选联网跳过；实际上传源码快照815通过、9项可选跳过。完整快照Dart检查无错误，保留历史警告/提示。首次构建因快照漏了旧书源兼容依赖而失败，已补齐源码身份、适配器和共享控件依赖，并增加原生编译前检查。原始JSON夹具固定字节，避免换行转换破坏其摘要合同。
+- 最终文件 `build/releases/1.1.0-ios-huanmeng-18/LiteTale-1.1.0-ios-18-unsigned.ipa`，34,292,624字节，SHA-256 `12b0951cf18b768f885a447fea929583dc152b76222e6fa29841de65db58cc57`。云端和Windows复核ZIP完整性、版本1.1.0/build18、设备arm64、iPhone/iPad家族及Bundle ID；AOT可执行文件确有新iOS客户端和当前API配置。
+
+安装后在“书源与账号”选择“幻梦轻小说”；带“导入”标记的同名项仍为旧规则。安装与验证清单同IPA放在上述目录。实体设备继续由用户签名侧载验收。

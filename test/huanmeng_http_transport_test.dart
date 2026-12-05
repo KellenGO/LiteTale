@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/services/huanmeng_http_transport.dart';
+import 'package:wild/services/source_access.dart';
 import 'package:wild/sources/huanmeng_source.dart';
 import 'package:wild/sources/rules/rule_source_engine.dart';
 import 'package:wild/services/read_request.dart';
@@ -230,6 +231,95 @@ void main() {
       expect(raw.calls, 0);
     },
   );
+
+  test(
+    'HTTP challenge, login, bare denial and rate limit carry typed metadata',
+    () async {
+      Future<HuanmengAccessException> capture(
+        RuleSourceHttpResponse response,
+      ) async {
+        final http = HuanmengHttpTransport(
+          transport: Transport((_) async => response),
+          spacing: Duration.zero,
+        );
+        try {
+          await http.read(target('1'));
+        } on HuanmengAccessException catch (error) {
+          return error;
+        }
+        fail('expected HuanmengAccessException');
+      }
+
+      final challenge = await capture(
+        response(
+          403,
+          headers: const {'cf-mitigated': 'challenge'},
+          body: '<html><title>Just a moment...</title></html>',
+        ),
+      );
+      expect(challenge, isA<SourceAccessException>());
+      expect(challenge.issue.kind, SourceAccessKind.verificationRequired);
+      expect(challenge.issue.sourceId, 'huanmeng');
+      expect(challenge.issue.target, target('1'));
+      expect(
+        challenge.issue.allowedOrigins.single.origin,
+        HuanmengSource.origin.origin,
+      );
+      expect(challenge.issue.expectedContent, SourceExpectedContent.json);
+      expect(challenge.issue.probeTimeout, const Duration(seconds: 9));
+      expect(challenge.issue.probeMaxBytes, 2 * 1024 * 1024);
+
+      final htmlChallenge = await capture(
+        response(200, body: '<html><title>Just a moment...</title></html>'),
+      );
+      expect(htmlChallenge.issue.kind, SourceAccessKind.verificationRequired);
+
+      final login = await capture(response(401, body: '{"code":401}'));
+      expect(login.issue.kind, SourceAccessKind.loginRequired);
+
+      final loginPage = await capture(
+        response(
+          200,
+          body: '<form><input name="password"></form>',
+          headers: const {'content-type': 'text/html'},
+        ),
+      );
+      expect(loginPage.issue.kind, SourceAccessKind.loginRequired);
+
+      final bare = await capture(response(403, body: '{"error":"forbidden"}'));
+      expect(bare.issue.kind, SourceAccessKind.hardDenied);
+      expect(bare.issue.isRecoverable, isFalse);
+
+      final limited = await capture(
+        response(429, headers: const {'retry-after': '120'}),
+      );
+      expect(limited.issue.kind, SourceAccessKind.rateLimited);
+      expect(limited.issue.retryAfter, const Duration(seconds: 120));
+    },
+  );
+
+  test('JSON business 403/429 is typed instead of a generic string', () async {
+    for (final entry in [
+      (code: 403, kind: SourceAccessKind.hardDenied),
+      (code: 429, kind: SourceAccessKind.rateLimited),
+    ]) {
+      final http = HuanmengHttpTransport(
+        transport: Transport(
+          (_) async =>
+              response(200, body: '{"code":${entry.code},"message":"limited"}'),
+        ),
+        spacing: Duration.zero,
+      );
+      try {
+        await http.read(target('1'));
+        fail('expected typed business failure');
+      } on HuanmengAccessException catch (error) {
+        expect(error.issue.kind, entry.kind);
+        expect(error.issue.target, target('1'));
+        expect(error.issue.sourceId, 'huanmeng');
+      }
+    }
+  });
 
   test(
     'HTML challenge and HTTP failures never become empty JSON success',

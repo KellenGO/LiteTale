@@ -26,6 +26,7 @@ class RuleSourceDefinition {
     this.userAgent,
     this.cookieJar = false,
     this.importKey,
+    this.nativeAdapter,
   });
 
   final String id;
@@ -41,8 +42,20 @@ class RuleSourceDefinition {
   final String? userAgent;
   final bool cookieJar;
   final String? importKey;
+  final String? nativeAdapter;
 
   RuleSourceCapabilities get capabilities {
+    if (nativeAdapter == 'pixiv-novel') {
+      return const RuleSourceCapabilities(
+        discover: true,
+        search: true,
+        detail: true,
+        catalog: true,
+        content: true,
+        cover: true,
+        images: true,
+      );
+    }
     final cover = [
       discoverRule,
       searchRule,
@@ -84,6 +97,7 @@ class RuleSourceDefinition {
         if (userAgent != null) 'userAgent': userAgent,
         if (cookieJar) 'cookieJar': true,
         if (importKey != null) 'importKey': importKey,
+        if (nativeAdapter != null) 'nativeAdapter': nativeAdapter,
       },
       'rules': {
         if (discoverRule != null) 'discover': _operationToJson(discoverRule!),
@@ -94,6 +108,38 @@ class RuleSourceDefinition {
       },
     };
   }
+
+  /// Compares effective rules and request settings, apart from local identity
+  /// and name. Field order in a JSON export does not constitute a rule update.
+  bool sameImportDefinition(RuleSourceDefinition other) =>
+      baseUrl == other.baseUrl &&
+      version == other.version &&
+      charset == other.charset &&
+      userAgent == other.userAgent &&
+      cookieJar == other.cookieJar &&
+      nativeAdapter == other.nativeAdapter &&
+      _canonicalJson(toJson()['rules']) ==
+          _canonicalJson(other.toJson()['rules']);
+
+  /// Stable digest of effective extraction rules and transport settings
+  /// (ignoring local display name), used to isolate cached details/chapters
+  /// when a rule source is replaced.
+  String get ruleFingerprint => sha256
+      .convert(
+        utf8.encode(
+          _canonicalJson({
+            'baseUrl': baseUrl.toString(),
+            'version': version,
+            'charset': charset,
+            'userAgent': userAgent,
+            'cookieJar': cookieJar,
+            'nativeAdapter': nativeAdapter,
+            'rules': toJson()['rules'],
+          }),
+        ),
+      )
+      .toString()
+      .substring(0, 16);
 
   RuleSourceDefinition withIdentity({String? id, String? name}) {
     final savedId = id ?? this.id;
@@ -118,6 +164,7 @@ class RuleSourceDefinition {
       userAgent: userAgent,
       cookieJar: cookieJar,
       importKey: importKey,
+      nativeAdapter: nativeAdapter,
     );
   }
 
@@ -150,6 +197,7 @@ class RuleSourceDefinition {
       'userAgent',
       'cookieJar',
       'importKey',
+      'nativeAdapter',
     }, 'source');
     final id = _requiredString(source, 'id', 'source');
     if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$').hasMatch(id)) {
@@ -181,6 +229,12 @@ class RuleSourceDefinition {
         throw RuleSourceSchemaException(id, '书源导入身份必须与站点同源。');
       }
     }
+    final nativeAdapter = source['nativeAdapter'];
+    if (nativeAdapter != null &&
+        (nativeAdapter != 'pixiv-novel' ||
+            baseUrl.origin != 'https://www.pixiv.net')) {
+      throw RuleSourceUnsupportedException(id, '不支持的原生书源适配器或站点。');
+    }
     final rawCharset = source['charset'];
     if (rawCharset != null && rawCharset is! String) {
       throw RuleSourceSchemaException(id, 'source.charset 必须是字符串。');
@@ -200,7 +254,7 @@ class RuleSourceDefinition {
       'catalog',
       'content',
     }, 'rules');
-    if (rules.isEmpty) {
+    if (rules.isEmpty && nativeAdapter == null) {
       throw RuleSourceSchemaException(id, 'rules 至少需要声明一项能力规则。');
     }
     return RuleSourceDefinition._(
@@ -217,6 +271,7 @@ class RuleSourceDefinition {
       userAgent: userAgent as String?,
       cookieJar: cookieJar == true,
       importKey: importKey as String?,
+      nativeAdapter: nativeAdapter as String?,
     );
   }
 
@@ -224,6 +279,36 @@ class RuleSourceDefinition {
   /// Login, arbitrary headers, JS, XPath, selector pipelines and encryption
   /// rules are refused so conversion cannot silently produce empty results.
   factory RuleSourceDefinition.fromLegadoJson(Map<String, dynamic> legado) {
+    final pixivUri = Uri.tryParse('${legado['bookSourceUrl']}');
+    if ('${legado['bookSourceType'] ?? 0}' == '0' &&
+        pixivUri?.scheme == 'https' &&
+        pixivUri?.host == 'www.pixiv.net' &&
+        pixivUri?.userInfo.isEmpty == true &&
+        const {'', '/', '/novel', '/novel/'}.contains(pixivUri?.path)) {
+      final key = pixivUri!.toString();
+      return RuleSourceDefinition.fromJson({
+        'schema': _schemaName,
+        'schemaVersion': _schemaVersion,
+        'source': {
+          'id':
+              'pixiv_novel_${sha256.convert(utf8.encode(key)).toString().substring(0, 16)}',
+          'name': '${legado['bookSourceName'] ?? 'Pixiv 小说'}',
+          'version': '${legado['lastUpdateTime'] ?? '1'}',
+          'baseUrl': 'https://www.pixiv.net/',
+          'importKey': key,
+          'nativeAdapter': 'pixiv-novel',
+          'cookieJar': true,
+        },
+        'rules': <String, dynamic>{},
+      });
+    }
+    final type = legado['bookSourceType'];
+    if (type != null && type != 0) {
+      throw const RuleSourceUnsupportedException(
+        'legado',
+        '当前仅支持文字书源（bookSourceType=0）。',
+      );
+    }
     _rejectLegadoExecutableOrCredentialFeatures(legado);
     final rawBase = legado['bookSourceUrl'];
     if (rawBase is! String || rawBase.trim().isEmpty) {
@@ -408,9 +493,13 @@ class RuleSourceDefinition {
       if (catalog != null) 'catalog': catalog,
       if (content != null) 'content': content,
     };
+    // Keep historical root-address ids, but distinguish two rules using
+    // different full addresses on the same site.
+    final identityUrl =
+        sourceUri.path == '/' ? sourceUri.origin : sourceUri.toString();
     final stableId =
         explicitId ??
-        'legado_${sha256.convert(utf8.encode('${sourceUri.origin}|$name|${_canonicalJson(convertedRules)}')).toString().substring(0, 16)}';
+        'legado_${sha256.convert(utf8.encode('$identityUrl|$name|${_canonicalJson(convertedRules)}')).toString().substring(0, 16)}';
     final converted = <String, dynamic>{
       'schema': _schemaName,
       'schemaVersion': _schemaVersion,
