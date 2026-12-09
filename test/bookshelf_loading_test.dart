@@ -207,12 +207,15 @@ void main() {
     'combined shelf opens the original identity and shows only known counts',
     (tester) async {
       final prevSource = activeSource.value;
+      final prevShelf = api.bookshelfSelectedSource.value;
       final prevComicMode = ComicWorkspaceController.instance.comicModeActive.value;
       addTearDown(() {
         activeSource.value = prevSource;
+        api.bookshelfSelectedSource.value = prevShelf;
         ComicWorkspaceController.instance.setComicMode(prevComicMode);
       });
       activeSource.value = SourceId.wenku8;
+      api.bookshelfSelectedSource.value = 'all';
       ComicWorkspaceController.instance.setComicMode(false);
 
       final cubit = BookshelfCubit(
@@ -244,12 +247,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _pickShelfSource(
-        tester,
-        currentLabel: SourceId.wenku8.label,
-        targetValue: 'all',
-        targetLabel: '全部书源',
-      );
       final cardType = usesAppleGlass ? BookshelfTile : NovelCard;
       final first = find.widgetWithText(cardType, '百科书目');
       final second = find.widgetWithText(cardType, '幻梦书目');
@@ -275,7 +272,8 @@ void main() {
       );
       expect(first, findsOneWidget);
       expect(second, findsNothing);
-      expect(activeSource.value, SourceId.lnovel);
+      expect(api.bookshelfSelectedSource.value, SourceId.lnovel.name);
+      expect(activeSource.value, SourceId.wenku8);
       await tester.tap(first);
       await tester.pumpAndSettle();
       expect(find.text('lnv:1'), findsOneWidget);
@@ -290,12 +288,15 @@ void main() {
     'shelf scopes can create folders, move books, reorder and remove folders',
     (tester) async {
       final prevSource = activeSource.value;
+      final prevShelf = api.bookshelfSelectedSource.value;
       final prevComicMode = ComicWorkspaceController.instance.comicModeActive.value;
       addTearDown(() {
         activeSource.value = prevSource;
+        api.bookshelfSelectedSource.value = prevShelf;
         ComicWorkspaceController.instance.setComicMode(prevComicMode);
       });
       activeSource.value = SourceId.wenku8;
+      api.bookshelfSelectedSource.value = 'all';
       ComicWorkspaceController.instance.setComicMode(false);
 
       tester.view.physicalSize = const Size(390, 844);
@@ -327,12 +328,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _pickShelfSource(
-        tester,
-        currentLabel: SourceId.wenku8.label,
-        targetValue: 'all',
-        targetLabel: '全部书源',
-      );
 
       if (usesAppleGlass) {
         expect(
@@ -437,12 +432,15 @@ void main() {
     'Android shelf scrolls beside the capsule and lifts the last row above it',
     (tester) async {
       final prevSource = activeSource.value;
+      final prevShelf = api.bookshelfSelectedSource.value;
       final prevComicMode = ComicWorkspaceController.instance.comicModeActive.value;
       addTearDown(() {
         activeSource.value = prevSource;
+        api.bookshelfSelectedSource.value = prevShelf;
         ComicWorkspaceController.instance.setComicMode(prevComicMode);
       });
       activeSource.value = SourceId.lnovel;
+      api.bookshelfSelectedSource.value = SourceId.lnovel.name;
       ComicWorkspaceController.instance.setComicMode(false);
       tester.view.physicalSize = const Size(960, 640);
       tester.view.devicePixelRatio = 1;

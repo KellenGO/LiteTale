@@ -74,9 +74,41 @@ void _pruneOpenedSources(ComicSourceRegistry registry) {
   }
 }
 
+void _clearRemovedComicSourceSelection(String identity) {
+  final sourceValue = 'comics:$identity';
+  final controller = ComicWorkspaceController.instance;
+  if (controller.selectedSource.value == sourceValue) {
+    controller.setComicMode(false);
+    controller.selectedSource.value = comicDiscoverySourceValue;
+    unawaited(novel_api.persistActiveSourceValue(activeSource.value.name));
+  }
+  if (novel_api.bookshelfSelectedSource.value == sourceValue) {
+    unawaited(novel_api.selectBookshelfSource('all'));
+  }
+  if (novel_api.historySelectedSource.value == sourceValue) {
+    unawaited(novel_api.selectHistorySource('all'));
+  }
+}
+
 void installComicSourceIntegration() {
   final registry = ComicSourceRegistry.instance;
   final controller = ComicWorkspaceController.instance;
+
+  Future<void> withImportedLibraryFile(
+    String sourceValue,
+    Future<void> Function(ComicLibraryService service) action,
+  ) async {
+    final identity =
+        sourceValue.startsWith('comics:')
+            ? sourceValue.substring(7)
+            : sourceValue;
+    final folder = await registry.directory;
+    final libraryFile = File('${folder.parent.path}/library_$identity.json');
+    if (!await libraryFile.exists()) return;
+    final service = ComicLibraryService(FileComicLibraryStore(libraryFile));
+    await service.ensureLoaded();
+    await action(service);
+  }
   controller.sourceRepositoryOpener = (value) async {
     await registry.ensureLoaded();
     final source =
@@ -147,12 +179,93 @@ void installComicSourceIntegration() {
       await opened.repository.removeBookmark(comicId);
       return;
     }
+    await withImportedLibraryFile(
+      sourceValue,
+      (service) => service.removeBookmark(comicId),
+    );
+  };
+  controller.importedHistoryLoader = () async {
+    await registry.ensureLoaded();
+    if (registry.entries.isEmpty) return const <AllComicHistoryEntry>[];
     final folder = await registry.directory;
-    final libraryFile = File('${folder.parent.path}/library_$identity.json');
-    if (!await libraryFile.exists()) return;
-    final service = ComicLibraryService(FileComicLibraryStore(libraryFile));
-    await service.ensureLoaded();
-    await service.removeBookmark(comicId);
+    final entries = <AllComicHistoryEntry>[];
+    for (final source in registry.entries) {
+      final opened = _openedSources[source.identity];
+      if (opened != null && opened.entry.digest == source.digest) {
+        for (final progress in opened.repository.history) {
+          entries.add(
+            AllComicHistoryEntry(
+              sourceValue: 'comics:${source.identity}',
+              sourceLabel: source.name,
+              progress: progress,
+              repository: opened.repository,
+            ),
+          );
+        }
+        continue;
+      }
+      final libraryFile = File(
+        '${folder.parent.path}/library_${source.identity}.json',
+      );
+      if (!await libraryFile.exists()) continue;
+      final service = ComicLibraryService(FileComicLibraryStore(libraryFile));
+      await service.ensureLoaded();
+      for (final progress in service.history) {
+        entries.add(
+          AllComicHistoryEntry(
+            sourceValue: 'comics:${source.identity}',
+            sourceLabel: source.name,
+            progress: progress,
+          ),
+        );
+      }
+    }
+    return entries;
+  };
+  controller.importedHistoryRemover = (sourceValue, comicId) async {
+    final identity =
+        sourceValue.startsWith('comics:')
+            ? sourceValue.substring(7)
+            : sourceValue;
+    final opened = _openedSources[identity];
+    if (opened != null) {
+      await opened.repository.removeHistory(comicId);
+      return;
+    }
+    await withImportedLibraryFile(
+      sourceValue,
+      (service) => service.removeHistory(comicId),
+    );
+  };
+  controller.importedHistoryClearer = (sourceValue) async {
+    if (sourceValue == 'all') {
+      await registry.ensureLoaded();
+      for (final source in registry.entries) {
+        final opened = _openedSources[source.identity];
+        if (opened != null) {
+          await opened.repository.clearHistory();
+          continue;
+        }
+        await withImportedLibraryFile(
+          'comics:${source.identity}',
+          (service) => service.clearHistory(),
+        );
+      }
+      return;
+    }
+    final identity =
+        sourceValue.startsWith('comics:')
+            ? sourceValue.substring(7)
+            : sourceValue;
+    final opened = _openedSources[identity];
+    if (opened != null) {
+      await opened.repository.clearHistory();
+      return;
+    }
+    await withImportedLibraryFile(
+      sourceValue,
+      (service) => service.clearHistory(),
+    );
   };
   _registryListener ??= () {
     _pruneOpenedSources(registry);
@@ -1083,12 +1196,7 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
         _openedSources.remove(source.identity);
         _invalidateAndRetireSource(source.identity, stale);
       }
-      final controller = ComicWorkspaceController.instance;
-      if (controller.selectedSource.value == 'comics:${source.identity}') {
-        controller.setComicMode(false);
-        controller.selectedSource.value = comicDiscoverySourceValue;
-        unawaited(novel_api.persistActiveSourceValue(activeSource.value.name));
-      }
+      _clearRemovedComicSourceSelection(source.identity);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('已移除「${source.name}」，书架与阅读历史已保留')),
@@ -1503,13 +1611,7 @@ class _ImportedComicSourceSettingsPageState
         _openedSources.remove(widget.source.entry.identity);
         _invalidateAndRetireSource(widget.source.entry.identity, stale);
       }
-      final controller = ComicWorkspaceController.instance;
-      if (controller.selectedSource.value ==
-          'comics:${widget.source.entry.identity}') {
-        controller.setComicMode(false);
-        controller.selectedSource.value = comicDiscoverySourceValue;
-        unawaited(novel_api.persistActiveSourceValue(activeSource.value.name));
-      }
+      _clearRemovedComicSourceSelection(widget.source.entry.identity);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

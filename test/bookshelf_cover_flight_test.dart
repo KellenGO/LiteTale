@@ -6,7 +6,8 @@ import 'package:wild/pages/home/bookshelf_page.dart';
 import 'package:wild/cubits/comics/comic_repository_scope.dart';
 import 'package:wild/services/reader_images.dart';
 import 'package:wild/sources/book_source.dart';
-import 'package:wild/sources/source_api.dart' show LocalShelfEntry;
+import 'package:wild/sources/source_api.dart'
+    show LocalShelfEntry, bookshelfSelectedSource;
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/ios_glass_theme.dart';
 import 'package:wild/theme/material_you.dart';
@@ -27,12 +28,15 @@ void main() {
       'shelf cover flight uses the tapped card image on $platform',
       (tester) async {
         final prevSource = activeSource.value;
+        final prevShelf = bookshelfSelectedSource.value;
         final prevComicMode = ComicWorkspaceController.instance.comicModeActive.value;
         addTearDown(() {
           activeSource.value = prevSource;
+          bookshelfSelectedSource.value = prevShelf;
           ComicWorkspaceController.instance.setComicMode(prevComicMode);
         });
         activeSource.value = SourceId.lnovel;
+        bookshelfSelectedSource.value = SourceId.lnovel.name;
         ComicWorkspaceController.instance.setComicMode(false);
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1;

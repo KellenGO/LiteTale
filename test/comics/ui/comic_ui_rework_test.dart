@@ -37,6 +37,7 @@ import 'package:wild/pages/novel/theme_cubit.dart';
 import 'package:wild/pages/novel/top_bar_height_cubit.dart';
 import 'package:wild/pages/update_cubit.dart';
 import 'package:wild/settings/settings_preferences.dart';
+import 'package:wild/sources/source_api.dart' show historySelectedSource;
 import 'package:wild/theme/ios_glass_theme.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/widgets/apple_reader_panel.dart';
@@ -435,6 +436,9 @@ void main() {
           updatedAt: DateTime(2026, 12, 4, 15, 30),
         ),
       );
+      final prevHistorySource = historySelectedSource.value;
+      addTearDown(() => historySelectedSource.value = prevHistorySource);
+      historySelectedSource.value = 'comics:copy';
       ComicWorkspaceController.instance.attachRepository(
         repo,
         attachDefaultPresenter: false,

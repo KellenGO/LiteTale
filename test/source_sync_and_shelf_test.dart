@@ -36,7 +36,7 @@ import 'package:wild/widgets/source_settings.dart';
 
 class _InMemorySourceRustApi extends Fake implements RustLibApi {
   final Map<String, String> properties = {};
-  final Map<SourceId, List<ReadingHistory>> historiesBySource = {};
+  final List<ReadingHistory> allHistories = [];
 
   @override
   Future<String> crateApiWenku8GetApiHost() async => 'https://www.wenku8.net';
@@ -57,11 +57,18 @@ class _InMemorySourceRustApi extends Fake implements RustLibApi {
   Future<List<ReadingHistory>> crateApiWenku8ListReadingHistory({
     required int offset,
     required int limit,
-  }) async => historiesBySource[SourceId.wenku8] ?? const [];
+  }) async => allHistories.skip(offset).take(limit).toList();
+
+  @override
+  Future<void> crateApiWenku8DeleteHistoryByNovelId({
+    required String novelId,
+  }) async {
+    allHistories.removeWhere((h) => h.novelId == novelId);
+  }
 
   @override
   Future<void> crateApiWenku8DeleteAllHistory() async {
-    historiesBySource[SourceId.wenku8] = const [];
+    allHistories.clear();
   }
 }
 
@@ -261,6 +268,8 @@ void main() {
   late ComicDiscoverySourceHandler? prevComicHandler;
   late ComicDiscoverySourceProvider? prevComicProvider;
   late SourceId prevActiveSource;
+  late String prevBookshelfSource;
+  late String prevHistorySource;
   late bool prevComicMode;
   late String prevSelectedComic;
   late Map<SourceId, BookSource> prevBookSources;
@@ -272,11 +281,13 @@ void main() {
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('litetale_sync_test_');
     rustApi.properties.clear();
-    rustApi.historiesBySource.clear();
+    rustApi.allHistories.clear();
 
     prevComicHandler = comicDiscoverySourceHandler;
     prevComicProvider = comicDiscoverySourceProvider;
     prevActiveSource = activeSource.value;
+    prevBookshelfSource = api.bookshelfSelectedSource.value;
+    prevHistorySource = api.historySelectedSource.value;
     prevComicMode = ComicWorkspaceController.instance.comicModeActive.value;
     prevSelectedComic = ComicWorkspaceController.instance.selectedSource.value;
     prevBookSources = Map<SourceId, BookSource>.of(api.bookSources);
@@ -302,10 +313,15 @@ void main() {
       ..clear()
       ..addAll(prevBookSources);
     activeSource.value = prevActiveSource;
+    api.bookshelfSelectedSource.value = prevBookshelfSource;
+    api.historySelectedSource.value = prevHistorySource;
     final controller = ComicWorkspaceController.instance;
     controller.sourceRepositoryOpener = null;
     controller.importedBookmarksLoader = null;
     controller.importedBookmarkRemover = null;
+    controller.importedHistoryLoader = null;
+    controller.importedHistoryRemover = null;
+    controller.importedHistoryClearer = null;
     controller.setComicMode(prevComicMode);
     controller.selectedSource.value = prevSelectedComic;
     await controller.dispose();
@@ -323,7 +339,7 @@ void main() {
 
   group('active source persistence across novel and comic sources', () {
     test(
-      'loadSourceSelection restores comics:copy, imported comic sources, and falls back when removed',
+      'loadSourceSelection independently restores Discover, Bookshelf, and History across novel, comic, and removed sources',
       () async {
         final registry = ComicSourceRegistry.instance;
         final pixivJson = jsonEncode([
@@ -337,25 +353,33 @@ void main() {
         final imported = await registry.importText(pixivJson);
         final pixivValue = 'comics:${imported.single.identity}';
 
-        // 1) Built-in CopyManga persistence
-        rustApi.properties['litetale.active_source'] = 'comics:copy';
+        // 1) Independent novel + built-in comic + imported comic persistence
+        rustApi.properties['litetale.active_source'] = SourceId.huanmeng.name;
+        rustApi.properties['litetale.bookshelf_source'] = 'comics:copy';
+        rustApi.properties['litetale.history_source'] = pixivValue;
         await api.loadSourceSelection();
-        expect(ComicWorkspaceController.instance.comicModeActive.value, isTrue);
-        expect(
-          ComicWorkspaceController.instance.selectedSource.value,
-          'comics:copy',
-        );
+        expect(ComicWorkspaceController.instance.comicModeActive.value, isFalse);
+        expect(activeSource.value, SourceId.huanmeng);
+        expect(api.bookshelfSelectedSource.value, 'comics:copy');
+        expect(api.historySelectedSource.value, pixivValue);
 
-        // 2) Imported comic source persistence when installed
+        // 2) Imported comic source on Discover + novel on Bookshelf + 'all' on History
         rustApi.properties['litetale.active_source'] = pixivValue;
+        rustApi.properties['litetale.bookshelf_source'] = SourceId.bili.name;
+        rustApi.properties['litetale.history_source'] = 'all';
         await api.loadSourceSelection();
         expect(ComicWorkspaceController.instance.comicModeActive.value, isTrue);
         expect(
           ComicWorkspaceController.instance.selectedSource.value,
           pixivValue,
         );
+        expect(api.bookshelfSelectedSource.value, SourceId.bili.name);
+        expect(api.historySelectedSource.value, 'all');
 
-        // 3) Removed imported comic source falls back cleanly to comics:copy
+        // 3) Removed imported comic source falls back safely per tab
+        rustApi.properties['litetale.active_source'] = pixivValue;
+        rustApi.properties['litetale.bookshelf_source'] = pixivValue;
+        rustApi.properties['litetale.history_source'] = pixivValue;
         await registry.remove(imported.single);
         await api.loadSourceSelection();
         expect(ComicWorkspaceController.instance.comicModeActive.value, isTrue);
@@ -363,15 +387,21 @@ void main() {
           ComicWorkspaceController.instance.selectedSource.value,
           'comics:copy',
         );
+        expect(api.bookshelfSelectedSource.value, 'all');
+        expect(api.historySelectedSource.value, 'all');
 
-        // 4) Novel source disables comic mode
-        rustApi.properties['litetale.active_source'] = SourceId.lnovel.name;
+        // 4) Built-in comic on Discover + wenku8 on History + 'all' on Bookshelf
+        rustApi.properties['litetale.active_source'] = 'comics:copy';
+        rustApi.properties['litetale.bookshelf_source'] = 'all';
+        rustApi.properties['litetale.history_source'] = SourceId.wenku8.name;
         await api.loadSourceSelection();
+        expect(ComicWorkspaceController.instance.comicModeActive.value, isTrue);
         expect(
-          ComicWorkspaceController.instance.comicModeActive.value,
-          isFalse,
+          ComicWorkspaceController.instance.selectedSource.value,
+          'comics:copy',
         );
-        expect(activeSource.value, SourceId.lnovel);
+        expect(api.bookshelfSelectedSource.value, 'all');
+        expect(api.historySelectedSource.value, SourceId.wenku8.name);
       },
     );
 
@@ -379,6 +409,7 @@ void main() {
       'switching bili -> comics:copy -> bili persists bili again and failed comic open does not persist',
       (tester) async {
         activeSource.value = SourceId.bili;
+        api.bookshelfSelectedSource.value = SourceId.bili.name;
         ComicWorkspaceController.instance.setComicMode(false);
         final repo = (await tester.runAsync(() => _buildMockComicRepo()))!;
         ComicWorkspaceController.instance.attachRepository(
@@ -440,7 +471,7 @@ void main() {
 
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets(
-      'Discover, Bookshelf, and History sync active novel/comic source on $platform',
+      'Discover, Bookshelf, and History keep independent persisted selections, filter dropdowns to recorded sources, and support all-sources History on $platform',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1;
@@ -450,12 +481,30 @@ void main() {
           api.bookSources[id] = _FakeDiscoveryBookSource(id);
         }
         activeSource.value = SourceId.huanmeng;
+        api.bookshelfSelectedSource.value = SourceId.bili.name;
+        api.historySelectedSource.value = 'all';
         ComicWorkspaceController.instance.setComicMode(false);
         await tester.runAsync(() async {
           await ComicSourceRegistry.instance.ensureLoaded();
           await ComicWorkspaceController.instance.ensureSettingsLoaded();
           installComicSourceIntegration();
         });
+
+        rustApi.allHistories.add(
+          const ReadingHistory(
+            novelId: 'bili:1',
+            novelName: '无职转生',
+            volumeId: 'v-1',
+            volumeName: '第一卷',
+            chapterId: 'c-1',
+            chapterTitle: '第一话',
+            lastReadAt: 1733188310000,
+            progressPage: 1,
+            progress: 0,
+            cover: '',
+            author: '不讲理',
+          ),
+        );
 
         final copyRepo = await _buildMockComicRepo(
           bookmarks: const [
@@ -544,14 +593,59 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          // Switch to Bookshelf tab: top-left stays synced to 幻梦轻小说 (not 全部书源)
+          // Switch to Bookshelf: stays on its own remembered source (哔哩轻小说),
+          // NOT Discover's 幻梦轻小说.
           await tester.tap(find.text('书架'));
           await tester.pumpAndSettle();
-          expect(find.text('幻梦轻小说'), findsOneWidget);
-          expect(find.text('败北女角太多了'), findsOneWidget);
-          expect(find.text('无职转生'), findsNothing);
+          expect(find.text('无职转生'), findsOneWidget);
+          expect(find.text('败北女角太多了'), findsNothing);
+          expect(activeSource.value, SourceId.huanmeng);
 
-          // Switch to History tab: top-left source switcher exists and shows 幻梦轻小说
+          // Bookshelf dropdown lists ONLY sources with books (excludes 文库8 / 轻小说百科)
+          final shelfTrigger =
+              platform == TargetPlatform.iOS
+                  ? find.byKey(
+                    const ValueKey('bookshelf-source-filter-capsule'),
+                  )
+                  : find.descendant(
+                    of: find.byType(AppBar),
+                    matching: find.text('哔哩轻小说'),
+                  );
+          await tester.tap(shelfTrigger);
+          await tester.pumpAndSettle();
+          expect(find.text('文库8'), findsNothing);
+          expect(find.text('轻小说百科'), findsNothing);
+          expect(find.text('全部书源'), findsOneWidget);
+          expect(find.text('幻梦轻小说'), findsOneWidget);
+          expect(find.text('拷贝漫画（漫画）'), findsOneWidget);
+
+          // Select 拷贝漫画 in Bookshelf: Discover remains 幻梦轻小说 & non-comicMode!
+          final popupCopy = find.byWidgetPredicate(
+            (w) => w is CheckedPopupMenuItem<String> && w.value == 'comics:copy',
+          );
+          if (popupCopy.evaluate().isNotEmpty) {
+            await tester.tap(popupCopy);
+          } else {
+            await tester.tap(
+              find.widgetWithText(AppRadioListTile<int>, '拷贝漫画（漫画）'),
+            );
+          }
+          await tester.pumpAndSettle();
+
+          expect(activeSource.value, SourceId.huanmeng);
+          expect(
+            ComicWorkspaceController.instance.comicModeActive.value,
+            isFalse,
+          );
+          expect(
+            rustApi.properties['litetale.bookshelf_source'],
+            'comics:copy',
+          );
+          expect(find.text('蓝箱'), findsOneWidget);
+          // Single-comic mode hides redundant '拷贝漫画' label below cover; only top-left shows it.
+          expect(find.text('拷贝漫画'), findsOneWidget);
+
+          // Switch to History tab: starts on '全部书源' showing BOTH novel & comic history
           await tester.tap(find.text('历史'));
           await tester.pumpAndSettle();
           final historySwitch = find.byKey(
@@ -561,23 +655,38 @@ void main() {
           expect(
             find.descendant(
               of: historySwitch,
-              matching: find.text('幻梦轻小说'),
+              matching: find.text('全部书源'),
             ),
             findsOneWidget,
           );
-
-          // Switch directly inside History tab to 拷贝漫画
-          await _selectFromMenuOrSheet(
-            tester,
-            trigger: historySwitch,
-            value: 'comics:copy',
-            label: '拷贝漫画（漫画）',
-          );
+          expect(find.text('无职转生'), findsOneWidget);
+          expect(find.text('来源：哔哩轻小说'), findsOneWidget);
+          expect(find.text('蓝箱'), findsOneWidget);
+          expect(find.text('来源：拷贝漫画'), findsOneWidget);
           expect(
-            ComicWorkspaceController.instance.comicModeActive.value,
-            isTrue,
+            find.textContaining('第230话 · 第 20 / 22 页', findRichText: true),
+            findsOneWidget,
           );
-          expect(rustApi.properties['litetale.active_source'], 'comics:copy');
+
+          // History dropdown lists ONLY sources with history records (bili + copy, NOT huanmeng/wenku8/lnovel)
+          await tester.tap(historySwitch);
+          await tester.pumpAndSettle();
+          expect(find.text('文库8'), findsNothing);
+          expect(find.text('轻小说百科'), findsNothing);
+          expect(find.text('幻梦轻小说'), findsNothing);
+          final popupHistoryCopy = find.byWidgetPredicate(
+            (w) => w is CheckedPopupMenuItem<String> && w.value == 'comics:copy',
+          );
+          if (popupHistoryCopy.evaluate().isNotEmpty) {
+            await tester.tap(popupHistoryCopy);
+          } else {
+            await tester.tap(
+              find.widgetWithText(AppRadioListTile<int>, '拷贝漫画（漫画）'),
+            );
+          }
+          await tester.pumpAndSettle();
+
+          expect(rustApi.properties['litetale.history_source'], 'comics:copy');
           expect(
             find.descendant(
               of: historySwitch,
@@ -585,77 +694,15 @@ void main() {
             ),
             findsOneWidget,
           );
-          expect(
-            find.textContaining('第230话 · 第 20 / 22 页', findRichText: true),
-            findsOneWidget,
-          );
-
-          // Switching back to Bookshelf keeps 拷贝漫画 synced
-          await tester.tap(find.text('书架'));
-          await tester.pumpAndSettle();
-          expect(find.text('拷贝漫画'), findsWidgets);
           expect(find.text('蓝箱'), findsOneWidget);
-
-          // Selecting 全部书源 on Bookshelf shows BOTH novels and comics without
-          // overwriting comicModeActive / persisted active source.
-          final shelfTrigger =
-              platform == TargetPlatform.iOS
-                  ? find.byKey(
-                    const ValueKey('bookshelf-source-filter-capsule'),
-                  )
-                  : find.descendant(
-                    of: find.byType(AppBar),
-                    matching: find.text('拷贝漫画'),
-                  );
-          await _selectFromMenuOrSheet(
-            tester,
-            trigger: shelfTrigger,
-            value: 'all',
-            label: '全部书源',
-          );
-          expect(
-            ComicWorkspaceController.instance.comicModeActive.value,
-            isTrue,
-          );
-          expect(find.text('无职转生'), findsOneWidget);
-          expect(find.text('败北女角太多了'), findsOneWidget);
-          expect(find.text('蓝箱'), findsOneWidget);
-          expect(find.text('拷贝漫画'), findsWidgets);
-
-          // Selecting 哔哩轻小说 on Bookshelf syncs activeSource and History
-          final allTrigger =
-              platform == TargetPlatform.iOS
-                  ? find.byKey(
-                    const ValueKey('bookshelf-source-filter-capsule'),
-                  )
-                  : find.descendant(
-                    of: find.byType(AppBar),
-                    matching: find.text('全部书源'),
-                  );
-          await _selectFromMenuOrSheet(
-            tester,
-            trigger: allTrigger,
-            value: SourceId.bili.name,
-            label: SourceId.bili.label,
-          );
-          expect(activeSource.value, SourceId.bili);
+          expect(find.text('无职转生'), findsNothing);
+          // Discover & Bookshelf stayed unchanged
+          expect(activeSource.value, SourceId.huanmeng);
           expect(
             ComicWorkspaceController.instance.comicModeActive.value,
             isFalse,
           );
-          expect(
-            rustApi.properties['litetale.active_source'],
-            SourceId.bili.name,
-          );
-          await tester.tap(find.text('历史'));
-          await tester.pumpAndSettle();
-          expect(
-            find.descendant(
-              of: historySwitch,
-              matching: find.text('哔哩轻小说'),
-            ),
-            findsOneWidget,
-          );
+          expect(api.bookshelfSelectedSource.value, 'comics:copy');
         }, _OfflineHttpOverrides());
       },
       variant: TargetPlatformVariant.only(platform),
@@ -671,6 +718,7 @@ void main() {
         addTearDown(tester.view.reset);
 
         activeSource.value = SourceId.bili;
+        api.bookshelfSelectedSource.value = SourceId.bili.name;
         ComicWorkspaceController.instance.setComicMode(false);
         await tester.runAsync(() async {
           await ComicSourceRegistry.instance.ensureLoaded();
@@ -787,13 +835,14 @@ void main() {
         expect(copyRepo.bookmarks, isEmpty);
         expect(find.text('蓝箱'), findsNothing);
         expect(find.text('无职转生'), findsOneWidget);
+        expect(find.text('蓝箱'), findsNothing);
       },
       variant: TargetPlatformVariant.only(platform),
     );
   }
 
   testWidgets(
-    'ComicBookshelfView displays source label below title without bottom-right book badge',
+    'ComicBookshelfView hides source label by default and shows it only when showSource is true',
     (tester) async {
       final copyRepo = await _buildMockComicRepo(
         bookmarks: const [
@@ -811,6 +860,20 @@ void main() {
         MaterialApp(
           theme: iosGlassTheme(Brightness.light),
           home: Scaffold(body: ComicBookshelfView(repository: copyRepo)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('蓝箱'), findsOneWidget);
+      expect(find.text('拷贝漫画'), findsNothing);
+      expect(find.byType(ShelfIcon), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: iosGlassTheme(Brightness.light),
+          home: Scaffold(
+            body: ComicBookshelfView(repository: copyRepo, showSource: true),
+          ),
         ),
       );
       await tester.pumpAndSettle();

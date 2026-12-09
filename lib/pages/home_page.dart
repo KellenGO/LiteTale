@@ -70,9 +70,7 @@ class _HomePageState extends State<HomePage> {
     return [
       discoveryPage,
       const BookshelfPage(),
-      usesAppleGlass
-          ? HistoryPage(sourceScope: sourceKey)
-          : HistoryPage(key: ValueKey('history:$sourceKey')),
+      const HistoryPage(),
       MorePage(key: usesAppleGlass ? null : ValueKey(activeSource.value)),
     ];
   }
@@ -167,7 +165,10 @@ class _HomePageState extends State<HomePage> {
     shelf.setWenku8Enabled(enabled);
     unawaited(shelf.loadLocalShelves());
     if (enabled &&
-        (activeSource.value == SourceId.wenku8 || _currentIndex == 1) &&
+        (activeSource.value == SourceId.wenku8 ||
+            bookshelfSelectedSource.value == SourceId.wenku8.name ||
+            bookshelfSelectedSource.value == 'all' ||
+            _currentIndex == 1) &&
         shelf.state.status == BookshelfStatus.initial) {
       unawaited(shelf.loadBookcases());
     }
@@ -181,7 +182,6 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     setState(() => _tabPages = _createTabPages());
     _loadBookshelf();
-    _historyCubit.load();
     _autoSign();
   }
 
