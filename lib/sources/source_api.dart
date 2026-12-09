@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:wild/comics/venera/comic_source_registry.dart';
+import 'package:wild/cubits/comics/comic_repository_scope.dart';
 import 'package:wild/services/wenku8_browser.dart';
 import 'package:wild/utils/wenku8_query.dart';
 import 'package:wild/src/rust/api/wenku8.dart' as w8;
@@ -666,7 +668,17 @@ final _chapterFonts = <String, String?>{};
 String coverForBook(String aid) =>
     _detailCache.peek((aid, readerSessionGeneration(aid)))?.info.imgUrl ?? '';
 String? chapterFont(String aid, String cid) => _chapterFonts['$aid/$cid'];
-Future<void> _writes = Future.value();
+Future<void>? _writes;
+
+Future<void> persistActiveSourceValue(String value) async {
+  try {
+    await _serial(() async {
+      await db.saveProperty(key: 'litetale.active_source', value: value);
+    });
+  } catch (_) {
+    // Ignore when Rust DB is uninitialized in isolated widget/unit tests.
+  }
+}
 
 Future<void> loadSourceSelection() async {
   if (!_wenkuInvalidationAttached) {
@@ -682,10 +694,32 @@ Future<void> loadSourceSelection() async {
   }
   _refreshRuleSources();
   final saved = await db.loadProperty(key: 'litetale.active_source');
-  activeSource.value = SourceId.values.firstWhere(
-    (s) => s.name == saved && availableSources.contains(s),
-    orElse: () => SourceId.wenku8,
-  );
+  if (saved.startsWith('comics:')) {
+    if (!availableSources.contains(activeSource.value)) {
+      activeSource.value = SourceId.wenku8;
+    }
+    var target = 'comics:copy';
+    if (saved != 'comics:copy') {
+      try {
+        await ComicSourceRegistry.instance.ensureLoaded();
+        if (ComicSourceRegistry.instance.entries.any(
+          (entry) => 'comics:${entry.identity}' == saved,
+        )) {
+          target = saved;
+        }
+      } catch (_) {
+        // Fall back to built-in CopyManga when registry storage is unavailable.
+      }
+    }
+    ComicWorkspaceController.instance.selectedSource.value = target;
+    ComicWorkspaceController.instance.setComicMode(true);
+  } else {
+    activeSource.value = SourceId.values.firstWhere(
+      (s) => s.name == saved && availableSources.contains(s),
+      orElse: () => SourceId.wenku8,
+    );
+    ComicWorkspaceController.instance.setComicMode(false);
+  }
   try {
     await ShelfSession.instance.load();
   } catch (_) {
@@ -1225,8 +1259,16 @@ Future<List<Map<String, dynamic>>> _jsonList(String key) async {
 }
 
 Future<void> _serial(Future<void> Function() work) {
-  final next = _writes.then((_) => work());
-  _writes = next.catchError((Object _) {});
+  final previous = _writes;
+  final next =
+      previous == null
+          ? Future<void>.sync(work)
+          : previous.then((_) => work());
+  late final Future<void> tail;
+  tail = next.catchError((Object _) {}).whenComplete(() {
+    if (identical(_writes, tail)) _writes = null;
+  });
+  _writes = tail;
   return next;
 }
 

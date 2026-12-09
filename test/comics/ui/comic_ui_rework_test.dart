@@ -453,8 +453,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('阅读历史'), findsOneWidget);
-      expect(find.text('拷贝漫画'), findsNothing);
+      final historySwitch = find.byKey(const ValueKey('history-source-switch'));
+      expect(historySwitch, findsOneWidget);
+      expect(
+        find.descendant(of: historySwitch, matching: find.text('拷贝漫画')),
+        findsOneWidget,
+      );
       expect(find.text('ESJ Zone'), findsNothing);
+      expect(
+        tester.widget<AppBar>(find.byType(AppBar)).bottom,
+        isNull,
+      );
       expect(find.byType(IosSolidCard), findsOneWidget);
       expect(find.text('星辰之歌'), findsOneWidget);
       expect(find.text('来源：拷贝漫画'), findsOneWidget);

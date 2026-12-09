@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/pages/home/bookshelf_cubit.dart';
 import 'package:wild/pages/home/bookshelf_page.dart';
+import 'package:wild/cubits/comics/comic_repository_scope.dart';
 import 'package:wild/services/reader_images.dart';
 import 'package:wild/sources/book_source.dart';
 import 'package:wild/sources/source_api.dart' show LocalShelfEntry;
@@ -25,6 +26,14 @@ void main() {
     testWidgets(
       'shelf cover flight uses the tapped card image on $platform',
       (tester) async {
+        final prevSource = activeSource.value;
+        final prevComicMode = ComicWorkspaceController.instance.comicModeActive.value;
+        addTearDown(() {
+          activeSource.value = prevSource;
+          ComicWorkspaceController.instance.setComicMode(prevComicMode);
+        });
+        activeSource.value = SourceId.lnovel;
+        ComicWorkspaceController.instance.setComicMode(false);
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);

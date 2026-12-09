@@ -53,8 +53,13 @@ class ComicBookshelfView extends StatelessWidget {
               sliver: SliverGrid(
                 delegate: SliverChildBuilderDelegate((context, index) {
                   final item = local[index].comic;
+                  final sourceLabel =
+                      repository.config.site.displayName.isNotEmpty
+                          ? repository.config.site.displayName
+                          : item.site.displayName;
                   return ComicCoverCard(
                     comic: item,
+                    subtitle: sourceLabel,
                     onTap:
                         (heroTag) => openComicDetail(
                           context,

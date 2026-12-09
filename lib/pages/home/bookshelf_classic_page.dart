@@ -15,41 +15,167 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
     );
   }
 
-  SourceId? _sourceFilter;
-  bool _showingComics = ComicWorkspaceController.instance.comicModeActive.value;
+  bool _allSourcesMode = false;
+  SourceId? _localOnlyFilter;
+  List<AllComicShelfEntry> _allComicEntries = const [];
+  int _comicLoadRequest = 0;
   bool _openingBook = false;
   bool _movingSelection = false;
 
   @override
   void initState() {
     super.initState();
-    ComicWorkspaceController.instance.comicModeActive.addListener(
-      _syncComicMode,
-    );
+    final comics = ComicWorkspaceController.instance;
+    activeSource.addListener(_syncActiveSource);
+    comics.comicModeActive.addListener(_syncActiveSource);
+    comics.selectedSource.addListener(_syncActiveSource);
+    sourceRevision.addListener(_onSourceOrLibraryChanged);
+    comics.libraryRevision.addListener(_onSourceOrLibraryChanged);
+    comics.repositoryRevision.addListener(_onSourceOrLibraryChanged);
   }
 
   @override
   void dispose() {
-    ComicWorkspaceController.instance.comicModeActive.removeListener(
-      _syncComicMode,
-    );
+    final comics = ComicWorkspaceController.instance;
+    activeSource.removeListener(_syncActiveSource);
+    comics.comicModeActive.removeListener(_syncActiveSource);
+    comics.selectedSource.removeListener(_syncActiveSource);
+    sourceRevision.removeListener(_onSourceOrLibraryChanged);
+    comics.libraryRevision.removeListener(_onSourceOrLibraryChanged);
+    comics.repositoryRevision.removeListener(_onSourceOrLibraryChanged);
     super.dispose();
   }
 
-  void _syncComicMode() {
+  void _syncActiveSource() {
     if (!mounted) return;
-    final active = ComicWorkspaceController.instance.comicModeActive.value;
-    if (_showingComics == active) return;
-    setState(() => _showingComics = active);
+    if (_openingBook && _allSourcesMode) return;
+    setState(() {
+      _allSourcesMode = false;
+      _localOnlyFilter = null;
+    });
+  }
+
+  void _onSourceOrLibraryChanged() {
+    if (!mounted) return;
+    if (_allSourcesMode) {
+      unawaited(_loadAllComics());
+      return;
+    }
+    setState(() {});
+  }
+
+  Future<void> _loadAllComics() async {
+    final req = ++_comicLoadRequest;
+    final loaded = await ComicWorkspaceController.instance.loadAllBookmarks();
+    if (!mounted || req != _comicLoadRequest || !_allSourcesMode) return;
+    setState(() => _allComicEntries = loaded);
+  }
+
+  void _onPickSource(BookshelfCubit cubit, String value) {
+    if (cubit.state.isSelecting) cubit.toggleSelectMode();
+    if (value == 'all') {
+      setState(() {
+        _allSourcesMode = true;
+        _allComicEntries =
+            ComicWorkspaceController.instance.peekOpenBookmarks();
+        _localOnlyFilter = null;
+      });
+      unawaited(_loadAllComics());
+      return;
+    }
+    if (isComicDiscoverySourceValue(value) ||
+        availableSources.any((s) => s.name == value)) {
+      setState(() {
+        _allSourcesMode = false;
+        _localOnlyFilter = null;
+      });
+      unawaited(selectDiscoverySourceEntry(context, value));
+      return;
+    }
+    SourceId? localSource;
+    for (final entry in cubit.state.localBooks.keys) {
+      if (entry.name == value) {
+        localSource = entry;
+        break;
+      }
+    }
+    if (localSource == null) return;
+    setState(() {
+      _allSourcesMode = false;
+      _localOnlyFilter = localSource;
+    });
+  }
+
+  Future<void> _openComic(AllComicShelfEntry entry) async {
+    if (_openingBook) return;
+    _openingBook = true;
+    final route = ModalRoute.of(context);
+    try {
+      final repo =
+          entry.repository ??
+          await openComicRepositoryForSource(context, entry.sourceValue);
+      if (repo == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('该漫画源已移除，请重新导入后查看')));
+        }
+        return;
+      }
+      if (!mounted || route?.isCurrent == false) return;
+      await openComicDetail(
+        context,
+        repository: repo,
+        comic: entry.bookmark.comic,
+      );
+      if (mounted && _allSourcesMode) {
+        unawaited(_loadAllComics());
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('暂时无法打开这本漫画，请重试。')));
+      }
+    } finally {
+      _openingBook = false;
+    }
   }
 
   Widget _buildMainScaffold(BuildContext context, BookshelfState state) {
     final cubit = context.read<BookshelfCubit>();
-    final sources = _shelfSources(state);
-    final source = sources.contains(_sourceFilter) ? _sourceFilter : null;
-    final wenku8Only = !_showingComics && source == SourceId.wenku8;
+    final comics = ComicWorkspaceController.instance;
+    final isAllSources = _allSourcesMode;
+    final showingComics =
+        !isAllSources &&
+        _localOnlyFilter == null &&
+        comics.comicModeActive.value;
+    final selectedComic = comics.selectedSource.value;
+    final SourceId? source =
+        (isAllSources || showingComics)
+            ? null
+            : (_localOnlyFilter ?? activeSource.value);
+    final entries = _shelfSourceEntries(state, includeComics: true);
+    final selectedValue =
+        isAllSources
+            ? 'all'
+            : showingComics
+            ? selectedComic
+            : (source?.name ?? 'all');
+    final selectedLabel =
+        isAllSources
+            ? '全部书源'
+            : showingComics
+            ? discoverySourceShortLabel(
+              selectedComic,
+              items: [
+                for (final e in entries) {'value': e.value, 'label': e.label},
+              ],
+            )
+            : (source?.label ?? '全部书源');
+    final wenku8Only = !showingComics && !isAllSources && source == SourceId.wenku8;
     final showWenku8 =
-        !_showingComics && state.wenku8Enabled && (source == null || wenku8Only);
+        !showingComics && state.wenku8Enabled && (source == null || wenku8Only);
     final selecting = wenku8Only && state.isSelecting;
     final books = <LocalShelfEntry>[
       if (showWenku8)
@@ -61,35 +187,27 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
       for (final entry in state.localBooks.entries)
         if (source == null || source == entry.key) ...entry.value,
     ];
+    final comicEntries =
+        isAllSources ? _allComicEntries : const <AllComicShelfEntry>[];
+    final totalItems = books.length + comicEntries.length;
 
     Future<void> refresh() async {
       await Future.wait([
         if (showWenku8) cubit.loadBookcases(),
         if (!wenku8Only) cubit.loadLocalShelves(refresh: true),
+        if (isAllSources) _loadAllComics(),
       ]);
       await cubit.refreshUnreadCounts();
     }
 
     final filters = _ShelfSourcePicker(
-      sources: sources,
-      source: source,
-      showingComics: _showingComics,
-      onSelectComics: () {
-        if (cubit.state.isSelecting) cubit.toggleSelectMode();
-        ComicWorkspaceController.instance.setComicMode(true);
-        setState(() => _showingComics = true);
-      },
-      onSelected: (value) {
-        if (cubit.state.isSelecting) cubit.toggleSelectMode();
-        ComicWorkspaceController.instance.setComicMode(false);
-        setState(() {
-          _showingComics = false;
-          _sourceFilter = value;
-        });
-      },
+      entries: entries,
+      selectedValue: selectedValue,
+      selectedLabel: selectedLabel,
+      onSelected: (value) => _onPickSource(cubit, value),
     );
     final groups =
-        !_showingComics && wenku8Only && state.bookcases.isNotEmpty
+        !showingComics && wenku8Only && state.bookcases.isNotEmpty
             ? _shelfGroupChips(
               labels: state.bookcases.map((group) => group.title).toList(),
               index: state.bookcases.indexWhere(
@@ -99,8 +217,8 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
                   (index) => cubit.selectBookcase(state.bookcases[index].id),
             )
             : null;
-    final isRefreshing = !_showingComics && showWenku8 && state.isRefreshing;
-    final hasBooks = books.isNotEmpty;
+    final isRefreshing = !showingComics && showWenku8 && state.isRefreshing;
+    final hasBooks = totalItems > 0;
     final padding = IosDockInsets.scrollPadding(
       context,
       const EdgeInsets.all(8),
@@ -110,7 +228,7 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
       appBar: AppBar(
         title: const Text('我的书架'),
         actions: [
-          if (supportsLocalEpub && !selecting)
+          if (supportsLocalEpub && !selecting && !showingComics)
             _shelfLocalLibraryButton(context),
           if (selecting) ...[
             AppIconButton(
@@ -158,8 +276,11 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
         ),
       ),
       body:
-          _showingComics
+          showingComics
               ? ComicRepositoryBuilder(
+                key: ValueKey(
+                  'classic-bookshelf-comics:$selectedComic:${comics.repositoryRevision.value}',
+                ),
                 builder: (_, repo) => ComicBookshelfView(repository: repo),
               )
               : Column(
@@ -199,7 +320,7 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
                     : RefreshIndicator.adaptive(
                       onRefresh: refresh,
                       child: CustomScrollView(
-                        key: PageStorageKey(source?.name ?? 'all-bookshelves'),
+                        key: PageStorageKey(selectedValue),
                         physics: const AlwaysScrollableScrollPhysics(),
                         slivers: [
                           if (showWenku8 &&
@@ -237,6 +358,16 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
                                   context,
                                   index,
                                 ) {
+                                  if (index >= books.length) {
+                                    final comicEntry =
+                                        comicEntries[index - books.length];
+                                    return ComicCoverCard(
+                                      key: ValueKey(comicEntry.key),
+                                      comic: comicEntry.bookmark.comic,
+                                      subtitle: comicEntry.sourceLabel,
+                                      onTap: (_) => _openComic(comicEntry),
+                                    );
+                                  }
                                   final entry = books[index];
                                   final item = entry.book;
                                   final cover = _shelfCover(entry);
@@ -273,7 +404,7 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
                                             }
                                             : null,
                                   );
-                                }, childCount: books.length),
+                                }, childCount: totalItems),
                               ),
                             ),
                         ],

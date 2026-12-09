@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:wild/widgets/book_cover_image.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/widgets/platform_controls.dart';
@@ -21,6 +23,7 @@ import 'package:wild/cubits/comics/comic_repository_scope.dart';
 import 'package:wild/pages/comics/comic_library_tabs.dart';
 import 'package:wild/services/reading_progress.dart';
 import 'package:wild/models/book_detail_hint.dart';
+import 'package:wild/widgets/source_settings.dart';
 
 import 'history_cubit.dart';
 
@@ -58,12 +61,36 @@ class _HistoryPageState extends State<HistoryPage> {
             ? _HistoryTabSegment.localEpub
             : _HistoryTabSegment.novel;
 
-    return ValueListenableBuilder<bool>(
-      valueListenable: ComicWorkspaceController.instance.comicModeActive,
-      builder: (context, comicMode, _) {
+    final comics = ComicWorkspaceController.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        activeSource,
+        sourceRevision,
+        comics.comicModeActive,
+        comics.selectedSource,
+        comics.repositoryRevision,
+      ]),
+      builder: (context, _) {
+        final comicMode = comics.comicModeActive.value;
+        final selectedComic = comics.selectedSource.value;
+        final items = sourcePickerMenuItems(includeComics: true);
+        final selectedValue =
+            comicMode ? selectedComic : activeSource.value.name;
+        final sourceLabel =
+            comicMode
+                ? discoverySourceShortLabel(selectedComic, items: items)
+                : activeSource.value.label;
+
+        void onSelectSource(String value) {
+          if (cubit.localOnly && value != SourceId.localEpub.name) {
+            cubit.showLocal(false);
+          }
+          unawaited(selectDiscoverySourceEntry(context, value));
+        }
+
         Future<void> clearHistory() async {
           final targetLabel =
-              comicMode ? '拷贝漫画' : cubit.historySource.label;
+              comicMode ? sourceLabel : cubit.historySource.label;
           final confirm = await showAdaptiveDialog<bool>(
             context: context,
             builder:
@@ -84,10 +111,9 @@ class _HistoryPageState extends State<HistoryPage> {
           );
           if (confirm == true) {
             if (comicMode) {
-              final repo =
-                  await ComicWorkspaceController.instance.ensureRepository();
+              final repo = await comics.ensureRepository();
               await repo.clearHistory();
-              ComicWorkspaceController.instance.notifyLibraryChanged();
+              comics.notifyLibraryChanged();
             } else {
               await w8.deleteAllHistory(source: cubit.historySource);
               if (context.mounted) context.read<HistoryCubit>().load();
@@ -95,9 +121,88 @@ class _HistoryPageState extends State<HistoryPage> {
           }
         }
 
+        final iosLeadingWidth =
+            apple
+                ? AppleGlassSourceGeometry.widthFor(
+                      MediaQuery.sizeOf(context).width,
+                    ) +
+                    AppleGlassSourceGeometry.leadingInset
+                : null;
+        final androidLeadingWidth =
+            apple
+                ? null
+                : MediaQuery.sizeOf(context).width.clamp(0, 400) * .42;
+
         return IosTopBarScaffold(
           appBar: AppBar(
             title: Text('阅读历史', style: apple ? iosHomeTitleStyle : null),
+            centerTitle: apple,
+            automaticallyImplyLeading: false,
+            leadingWidth: apple ? iosLeadingWidth : androidLeadingWidth,
+            leading:
+                apple
+                    ? Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: AppleGlassSourceGeometry.leadingInset,
+                      ),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: AppleGlassMenu(
+                          key: const ValueKey('history-source-switch'),
+                          label: sourceLabel,
+                          width: AppleGlassSourceGeometry.widthFor(
+                            MediaQuery.sizeOf(context).width,
+                          ),
+                          symbol: 'books.vertical',
+                          sourceStyle: true,
+                          selected: selectedValue,
+                          items: items,
+                          semanticsLabel:
+                              '切换历史书源，当前${comicMode ? "漫画" : "小说"}：$sourceLabel',
+                          onSelect: onSelectSource,
+                        ),
+                      ),
+                    )
+                    : Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
+                      child: Tooltip(
+                        message: '切换书源：$sourceLabel',
+                        child: AppButton.tonalIcon(
+                          key: const ValueKey('history-source-switch'),
+                          onPressed: () async {
+                            final picked = await showDiscoverySourcePickerSheet(
+                              context,
+                              selectedValue: selectedValue,
+                            );
+                            if (picked != null && context.mounted) {
+                              onSelectSource(picked);
+                            }
+                          },
+                          style:
+                              usesMaterialYou
+                                  ? FilledButton.styleFrom(
+                                    backgroundColor:
+                                        Theme.of(
+                                          context,
+                                        ).colorScheme.primaryContainer,
+                                    foregroundColor:
+                                        Theme.of(
+                                          context,
+                                        ).colorScheme.onPrimaryContainer,
+                                  )
+                                  : null,
+                          icon: const Icon(
+                            Icons.local_library_outlined,
+                            size: 20,
+                          ),
+                          label: Text(
+                            sourceLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
             actions: [
               if (apple)
                 Padding(
@@ -154,6 +259,9 @@ class _HistoryPageState extends State<HistoryPage> {
           body:
               comicMode
                   ? ComicRepositoryBuilder(
+                    key: ValueKey(
+                      'comic-history:$selectedComic:${comics.repositoryRevision.value}',
+                    ),
                     builder: (_, repo) => ComicHistoryView(repository: repo),
                   )
                   : BlocBuilder<HistoryCubit, HistoryState>(

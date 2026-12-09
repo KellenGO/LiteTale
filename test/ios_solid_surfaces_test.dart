@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/cubits/api_host_cubit.dart';
+import 'package:wild/cubits/comics/comic_repository_scope.dart';
 import 'package:wild/pages/auth_cubit.dart';
 import 'package:wild/pages/home/about_page.dart';
 import 'package:wild/pages/home/bookshelf_cubit.dart';
@@ -24,6 +25,7 @@ import 'package:wild/settings/settings_widgets.dart';
 import 'package:wild/settings/source_settings_page.dart';
 import 'package:wild/sources/book_source.dart';
 import 'package:wild/src/rust/api/wenku8.dart' show ReadingHistory;
+import 'package:wild/src/rust/frb_generated.dart';
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/horizontal_page_transitions.dart';
 import 'package:wild/theme/ios_glass_theme.dart';
@@ -1758,6 +1760,17 @@ void main() {
   testWidgets(
     'bookshelf source filter matches the neutral Discover glass capsule and still filters sources',
     (tester) async {
+      final prevSource = activeSource.value;
+      final prevComicMode = ComicWorkspaceController.instance.comicModeActive.value;
+      addTearDown(() {
+        activeSource.value = prevSource;
+        ComicWorkspaceController.instance.setComicMode(prevComicMode);
+      });
+      activeSource.value = SourceId.wenku8;
+      ComicWorkspaceController.instance.setComicMode(false);
+      RustLib.initMock(api: _FakeSourceDb());
+      addTearDown(RustLib.dispose);
+
       final semantics = tester.ensureSemantics();
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -1843,7 +1856,7 @@ void main() {
             Size(AppleGlassSourceGeometry.widthFor(390), 44),
           );
           expect(tester.getTopLeft(capsuleFinder).dx, 8);
-          expect(menu.selected, 'all');
+          expect(menu.selected, SourceId.wenku8.name);
           expect(
             find.descendant(of: find.byType(AppBar), matching: capsuleFinder),
             findsOneWidget,
@@ -1889,7 +1902,7 @@ void main() {
           );
           final filterLabel = find.descendant(
             of: capsuleFinder,
-            matching: find.text('全部书源'),
+            matching: find.text(SourceId.wenku8.label),
           );
           final line = tester.renderObject<RenderParagraph>(filterLabel);
           expect(line.didExceedMaxLines, isFalse);
@@ -1907,12 +1920,41 @@ void main() {
             isTrue,
             reason: config.name,
           );
-          expect(semNode.label, '书架筛选，当前全部书源', reason: config.name);
+          expect(
+            semNode.label,
+            '书架筛选，当前${SourceId.wenku8.label}',
+            reason: config.name,
+          );
 
           // The native menu has a checked-popup fallback on non-iOS test hosts.
           await tester.tap(capsuleFinder);
           await tester.pumpAndSettle();
-          expect(find.text(SourceId.wenku8.label), findsWidgets);
+          expect(find.text('全部书源'), findsWidgets);
+          await tester.tap(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is CheckedPopupMenuItem<String> &&
+                  widget.value == 'all',
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(
+              of: capsuleFinder,
+              matching: find.text('全部书源'),
+            ),
+            findsOneWidget,
+            reason: config.name,
+          );
+          expect(
+            tester.getSemantics(fallbackPill).label,
+            '书架筛选，当前全部书源',
+            reason: config.name,
+          );
+
+          await tester.tap(capsuleFinder);
+          await tester.pumpAndSettle();
           await tester.tap(
             find.byWidgetPredicate(
               (widget) =>
@@ -2361,7 +2403,20 @@ void main() {
         await tester.pump();
 
         expect(find.text('阅读历史'), findsOneWidget, reason: source.name);
-        expect(find.text(source.label), findsNothing, reason: source.name);
+        final historySwitch = find.byKey(const ValueKey('history-source-switch'));
+        expect(
+          find.descendant(of: find.byType(AppBar), matching: historySwitch),
+          findsOneWidget,
+          reason: source.name,
+        );
+        expect(
+          find.descendant(
+            of: historySwitch,
+            matching: find.text(source.label),
+          ),
+          findsOneWidget,
+          reason: source.name,
+        );
         expect(
           find.byType(CupertinoSlidingSegmentedControl<dynamic>),
           findsNothing,
@@ -2384,4 +2439,12 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+}
+
+class _FakeSourceDb extends Fake implements RustLibApi {
+  @override
+  Future<void> crateApiDatabaseSaveProperty({
+    required String key,
+    required String value,
+  }) async {}
 }

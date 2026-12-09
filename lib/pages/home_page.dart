@@ -56,8 +56,11 @@ class _HomePageState extends State<HomePage> {
                           selectDiscoverySourceEntry(context, name),
                         ),
                     onOpenNovelSources:
-                        () => ComicWorkspaceController.instance.setComicMode(
-                          false,
+                        () => unawaited(
+                          selectDiscoverySourceEntry(
+                            context,
+                            activeSource.value.name,
+                          ),
                         ),
                   ),
             )

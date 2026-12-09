@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
@@ -12,7 +13,8 @@ import 'package:wild/comics/venera/comic_source_registry.dart';
 import 'package:wild/comics/venera/pixiv_comic_api.dart';
 import 'package:wild/cubits/comics/comic_repository_scope.dart';
 import 'package:wild/settings/settings_widgets.dart';
-import 'package:wild/sources/book_source.dart' show sourceRevision;
+import 'package:wild/sources/book_source.dart' show activeSource, sourceRevision;
+import 'package:wild/sources/source_api.dart' as novel_api;
 import 'package:wild/theme/horizontal_page_transitions.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
@@ -74,6 +76,84 @@ void _pruneOpenedSources(ComicSourceRegistry registry) {
 
 void installComicSourceIntegration() {
   final registry = ComicSourceRegistry.instance;
+  final controller = ComicWorkspaceController.instance;
+  controller.sourceRepositoryOpener = (value) async {
+    await registry.ensureLoaded();
+    final source =
+        registry.entries
+            .where((s) => 'comics:${s.identity}' == value)
+            .firstOrNull;
+    if (source == null) return null;
+    final cached = _openedSources[source.identity];
+    if (cached?.entry.digest == source.digest) return cached!.repository;
+    final pending = _openingSources[source.identity];
+    if (pending != null && pending.digest == source.digest) {
+      return (await pending.future).repository;
+    }
+    late final Future<OpenComicSource> future;
+    future = _openImportedComicSourceNow(source).whenComplete(() {
+      if (identical(_openingSources[source.identity]?.future, future)) {
+        _openingSources.remove(source.identity);
+      }
+    });
+    _openingSources[source.identity] = (digest: source.digest, future: future);
+    return (await future).repository;
+  };
+  controller.importedBookmarksLoader = () async {
+    await registry.ensureLoaded();
+    if (registry.entries.isEmpty) return const <AllComicShelfEntry>[];
+    final folder = await registry.directory;
+    final entries = <AllComicShelfEntry>[];
+    for (final source in registry.entries) {
+      final opened = _openedSources[source.identity];
+      if (opened != null && opened.entry.digest == source.digest) {
+        for (final bookmark in opened.repository.bookmarks) {
+          entries.add(
+            AllComicShelfEntry(
+              sourceValue: 'comics:${source.identity}',
+              sourceLabel: source.name,
+              bookmark: bookmark,
+              repository: opened.repository,
+            ),
+          );
+        }
+        continue;
+      }
+      final libraryFile = File(
+        '${folder.parent.path}/library_${source.identity}.json',
+      );
+      if (!await libraryFile.exists()) continue;
+      final service = ComicLibraryService(FileComicLibraryStore(libraryFile));
+      await service.ensureLoaded();
+      for (final bookmark in service.bookmarks) {
+        entries.add(
+          AllComicShelfEntry(
+            sourceValue: 'comics:${source.identity}',
+            sourceLabel: source.name,
+            bookmark: bookmark,
+          ),
+        );
+      }
+    }
+    return entries;
+  };
+  controller.importedBookmarkRemover = (sourceValue, comicId) async {
+    final identity =
+        sourceValue.startsWith('comics:')
+            ? sourceValue.substring(7)
+            : sourceValue;
+    final opened = _openedSources[identity];
+    if (opened != null) {
+      await opened.repository.removeBookmark(comicId);
+      return;
+    }
+    final folder = await registry.directory;
+    final libraryFile = File('${folder.parent.path}/library_$identity.json');
+    if (!await libraryFile.exists()) return;
+    final service = ComicLibraryService(FileComicLibraryStore(libraryFile));
+    await service.ensureLoaded();
+    await service.removeBookmark(comicId);
+  };
   _registryListener ??= () {
     _pruneOpenedSources(registry);
     sourceRevision.value++;
@@ -202,6 +282,25 @@ Future<OpenComicSource> _openImportedComicSourceNow(
   }
   _openedSources[source.identity] = result;
   return result;
+}
+
+Future<ComicRepository?> openComicRepositoryForSource(
+  BuildContext context,
+  String sourceValue,
+) async {
+  if (sourceValue == comicDiscoverySourceValue) {
+    return ComicWorkspaceController.instance.ensureCopyRepository();
+  }
+  final registry = ComicSourceRegistry.instance;
+  await registry.ensureLoaded();
+  if (!context.mounted) return null;
+  final entry =
+      registry.entries
+          .where((s) => 'comics:${s.identity}' == sourceValue)
+          .firstOrNull;
+  if (entry == null) return null;
+  final opened = await openImportedComicSource(context, entry);
+  return opened.repository;
 }
 
 /// Opens the imported source settings page matching [repository] without routing
@@ -988,6 +1087,7 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
       if (controller.selectedSource.value == 'comics:${source.identity}') {
         controller.setComicMode(false);
         controller.selectedSource.value = comicDiscoverySourceValue;
+        unawaited(novel_api.persistActiveSourceValue(activeSource.value.name));
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1408,6 +1508,7 @@ class _ImportedComicSourceSettingsPageState
           'comics:${widget.source.entry.identity}') {
         controller.setComicMode(false);
         controller.selectedSource.value = comicDiscoverySourceValue;
+        unawaited(novel_api.persistActiveSourceValue(activeSource.value.name));
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
