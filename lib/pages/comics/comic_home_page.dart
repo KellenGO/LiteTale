@@ -15,6 +15,7 @@ import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/widgets/book_grid_delegate.dart';
 import 'package:wild/widgets/comics/comic_cover_card.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/reader_controls.dart';
@@ -213,7 +214,7 @@ class _ComicHomePageState extends State<ComicHomePage>
     final sourceLabel = discoverySourceShortLabel(
       widget.sourceSelected,
       items: widget.sourceItems,
-      fallback: '拷贝漫画',
+      fallback: context.ui('拷贝漫画'),
     );
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -258,7 +259,7 @@ class _ComicHomePageState extends State<ComicHomePage>
                   leading: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
                     child: Tooltip(
-                      message: '切换书源：$sourceLabel',
+                      message: context.uiFormat('切换书源：{0}', [sourceLabel]),
                       child: AppButton.tonalIcon(
                         key: const ValueKey('discovery-source-switch'),
                         onPressed:
@@ -576,12 +577,16 @@ class _ComicRecommendTab extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 12, bottom: 8),
                     child: Row(
                       children: [
-                        Text(
-                          context.ui('专题推荐'),
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
+                        Expanded(
+                          child: Text(
+                            context.ui('专题推荐'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         TextButton(
                           onPressed: onOpenTopics,
                           child: Text(context.ui('全部专题')),
@@ -590,35 +595,18 @@ class _ComicRecommendTab extends StatelessWidget {
                     ),
                   ),
                   for (final topic in feed.topics.take(4))
-                    Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: SizedBox(
-                          width: 56,
-                          height: 44,
-                          child: ComicCoverImage(
-                            url: topic.coverUrl,
-                            borderRadius: BorderRadius.circular(
-                              usesMaterialYou ? materialCompactRadius : 8,
-                            ),
+                    _ComicTopicCard(
+                      topic: topic,
+                      thumbWidth: 56,
+                      thumbHeight: 44,
+                      maxBriefLines: 1,
+                      bottomMargin: 8,
+                      onTap:
+                          () => openComicTopicDetail(
+                            context,
+                            repository: repository,
+                            topic: topic,
                           ),
-                        ),
-                        title: Text(topic.title),
-                        subtitle:
-                            topic.brief.isNotEmpty
-                                ? Text(
-                                  topic.brief,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                )
-                                : null,
-                        onTap:
-                            () => openComicTopicDetail(
-                              context,
-                              repository: repository,
-                              topic: topic,
-                            ),
-                      ),
                     ),
                 ],
                 if (!hasLegacy)
@@ -660,15 +648,20 @@ class _ComicHorizontalSection extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(
             children: [
-              Text(
-                title,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-              const Spacer(),
-              if (onMore != null)
+              if (onMore != null) ...[
+                const SizedBox(width: 8),
                 TextButton(onPressed: onMore, child: Text(context.ui('更多'))),
+              ],
             ],
           ),
         ),
@@ -762,7 +755,7 @@ class _ComicCategoryTabState extends State<_ComicCategoryTab> {
           if (activeOrderLabel.isEmpty && options.orders.isNotEmpty) {
             activeOrderLabel = options.orders.first.label;
           }
-          var activeThemeLabel = '全部题材';
+          var activeThemeLabel = context.ui('全部题材');
           if (state.selectedTheme != null) {
             for (final theme in options.themes) {
               if (theme.pathWord == state.selectedTheme) {
@@ -821,7 +814,7 @@ class _ComicCategoryTabState extends State<_ComicCategoryTab> {
                             items: [
                               for (final sort in options.orders)
                                 {
-                                  'group': '排序',
+                                  'group': context.ui('排序'),
                                   'label': sort.label,
                                   'value': sort.id,
                                 },
@@ -837,14 +830,14 @@ class _ComicCategoryTabState extends State<_ComicCategoryTab> {
                           symbol: 'line.3.horizontal.decrease',
                           width: themeWidth,
                           items: [
-                            const {
-                              'group': '题材',
-                              'label': '全部题材',
+                            {
+                              'group': context.ui('题材'),
+                              'label': context.ui('全部题材'),
                               'value': _allThemeValue,
                             },
                             for (final theme in options.themes)
                               {
-                                'group': '题材',
+                                'group': context.ui('题材'),
                                 'label': theme.name,
                                 'value': theme.pathWord,
                               },
@@ -993,67 +986,113 @@ class _ComicCategoryTabState extends State<_ComicCategoryTab> {
                           ),
                         ),
                       )
-                      : CustomScrollView(
-                        controller: _scrollController,
-                        slivers: [
-                          SliverPadding(
-                            padding: const EdgeInsets.all(12),
-                            sliver: SliverGrid(
-                              delegate: SliverChildBuilderDelegate((
-                                context,
-                                index,
-                              ) {
-                                final comic = state.items[index];
-                                return ComicCoverCard(
-                                  comic: comic,
-                                  config: widget.repository.config,
-                                  onTap:
-                                      (heroTag) => openComicDetail(
-                                        context,
-                                        repository: widget.repository,
-                                        comic: comic,
-                                        heroTag: heroTag,
-                                      ),
-                                  onTapFlight:
-                                      (flight, heroTag) => openComicDetail(
-                                        context,
-                                        repository: widget.repository,
-                                        comic: comic,
-                                        heroTag: heroTag,
-                                        coverFlight: flight,
-                                      ),
-                                );
-                              }, childCount: state.items.length),
-                              gridDelegate: const BookGridDelegate(
-                                preferredCardWidth: 160,
-                                crossAxisSpacing: 10,
-                                mainAxisSpacing: 12,
+                      : RefreshIndicator.adaptive(
+                        onRefresh: () => cubit.load(reset: true),
+                        child: CustomScrollView(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          slivers: [
+                            if (state.items.isEmpty)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 48,
+                                    horizontal: 24,
+                                  ),
+                                  child: AppEmptyState(
+                                    icon: Icons.explore_outlined,
+                                    message: context.ui('暂无漫画'),
+                                  ),
+                                ),
+                              )
+                            else ...[
+                              SliverPadding(
+                                padding: const EdgeInsets.all(12),
+                                sliver: SliverGrid(
+                                  delegate: SliverChildBuilderDelegate((
+                                    context,
+                                    index,
+                                  ) {
+                                    final comic = state.items[index];
+                                    return ComicCoverCard(
+                                      comic: comic,
+                                      config: widget.repository.config,
+                                      onTap:
+                                          (heroTag) => openComicDetail(
+                                            context,
+                                            repository: widget.repository,
+                                            comic: comic,
+                                            heroTag: heroTag,
+                                          ),
+                                      onTapFlight:
+                                          (flight, heroTag) => openComicDetail(
+                                            context,
+                                            repository: widget.repository,
+                                            comic: comic,
+                                            heroTag: heroTag,
+                                            coverFlight: flight,
+                                          ),
+                                    );
+                                  }, childCount: state.items.length),
+                                  gridDelegate: const BookGridDelegate(
+                                    preferredCardWidth: 160,
+                                    crossAxisSpacing: 10,
+                                    mainAxisSpacing: 12,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                top: 8,
-                                bottom: 24 + IosDockInsets.bottomOf(context),
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: EdgeInsets.only(
+                                    top: 8,
+                                    bottom:
+                                        24 + IosDockInsets.bottomOf(context),
+                                  ),
+                                  child:
+                                      state.error != null
+                                          ? Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                            ),
+                                            child: SourceAccessRecoveryCard(
+                                              error: state.error,
+                                              broker:
+                                                  widget
+                                                      .repository
+                                                      .verification,
+                                              compact: true,
+                                              onRetry:
+                                                  () =>
+                                                      cubit.load(reset: false),
+                                            ),
+                                          )
+                                          : Center(
+                                            child:
+                                                state.loadingMore
+                                                    ? const AppLoadingIndicator(
+                                                      size: 28,
+                                                    )
+                                                    : state.hasMore
+                                                    ? OutlinedButton(
+                                                      onPressed:
+                                                          () => unawaited(
+                                                            cubit.load(
+                                                              reset: false,
+                                                            ),
+                                                          ),
+                                                      child: Text(
+                                                        context.ui('加载更多'),
+                                                      ),
+                                                    )
+                                                    : Text(
+                                                      context.ui('没有更多内容'),
+                                                    ),
+                                          ),
+                                ),
                               ),
-                              child: Center(
-                                child:
-                                    state.loadingMore
-                                        ? const AppLoadingIndicator(size: 28)
-                                        : state.hasMore
-                                        ? OutlinedButton(
-                                          onPressed:
-                                              () => unawaited(
-                                                cubit.load(reset: false),
-                                              ),
-                                          child: Text(context.ui('加载更多')),
-                                        )
-                                        : Text(context.ui('没有更多内容')),
-                              ),
-                            ),
-                          ),
-                        ],
+                            ],
+                          ],
+                        ),
                       ),
             ),
           ],
@@ -1063,12 +1102,91 @@ class _ComicCategoryTabState extends State<_ComicCategoryTab> {
   }
 }
 
-class _ComicRankTab extends StatelessWidget {
+class _ComicTopicCard extends StatelessWidget {
+  const _ComicTopicCard({
+    required this.topic,
+    required this.onTap,
+    this.thumbWidth = 60,
+    this.thumbHeight = 46,
+    this.maxBriefLines = 2,
+    this.bottomMargin = 10,
+  });
+
+  final ComicTopic topic;
+  final VoidCallback onTap;
+  final double thumbWidth;
+  final double thumbHeight;
+  final int maxBriefLines;
+  final double bottomMargin;
+
+  @override
+  Widget build(BuildContext context) {
+    final apple = usesAppleGlass;
+    final tile = ListTile(
+      leading: SizedBox(
+        width: thumbWidth,
+        height: thumbHeight,
+        child: ComicCoverImage(
+          url: topic.coverUrl,
+          borderRadius: BorderRadius.circular(
+            usesMaterialYou ? materialCompactRadius : 8,
+          ),
+        ),
+      ),
+      title: Text(topic.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle:
+          topic.brief.isNotEmpty
+              ? Text(
+                topic.brief,
+                maxLines: maxBriefLines,
+                overflow: TextOverflow.ellipsis,
+              )
+              : null,
+      onTap: onTap,
+    );
+    if (apple) {
+      return IosSolidCard(
+        margin: EdgeInsets.only(bottom: bottomMargin),
+        child: tile,
+      );
+    }
+    return Card(margin: EdgeInsets.only(bottom: bottomMargin), child: tile);
+  }
+}
+
+class _ComicRankTab extends StatefulWidget {
   const _ComicRankTab({required this.repository});
   final ComicRepository repository;
 
+  @override
+  State<_ComicRankTab> createState() => _ComicRankTabState();
+}
+
+class _ComicRankTabState extends State<_ComicRankTab> {
   static const _dateEntries = [('day', '日榜'), ('week', '周榜'), ('month', '月榜')];
   static const _audienceEntries = [('male', '男频'), ('female', '女频')];
+
+  final _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 280) {
+      unawaited(context.read<ComicRankCubit>().load(reset: false));
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1076,20 +1194,22 @@ class _ComicRankTab extends StatelessWidget {
     return BlocBuilder<ComicRankCubit, ComicRankState>(
       builder: (context, state) {
         final cubit = context.read<ComicRankCubit>();
-        final dateLabel =
-            _dateEntries
-                .firstWhere(
-                  (e) => e.$1 == state.dateType,
-                  orElse: () => _dateEntries.first,
-                )
-                .$2;
-        final audienceLabel =
-            _audienceEntries
-                .firstWhere(
-                  (e) => e.$1 == state.audienceType,
-                  orElse: () => _audienceEntries.first,
-                )
-                .$2;
+        final dateLabel = context.ui(
+          _dateEntries
+              .firstWhere(
+                (e) => e.$1 == state.dateType,
+                orElse: () => _dateEntries.first,
+              )
+              .$2,
+        );
+        final audienceLabel = context.ui(
+          _audienceEntries
+              .firstWhere(
+                (e) => e.$1 == state.audienceType,
+                orElse: () => _audienceEntries.first,
+              )
+              .$2,
+        );
         final Widget filterBar;
         if (apple) {
           filterBar = Padding(
@@ -1117,8 +1237,8 @@ class _ComicRankTab extends StatelessWidget {
                         items: [
                           for (final entry in _dateEntries)
                             {
-                              'group': '榜单周期',
-                              'label': entry.$2,
+                              'group': context.ui('榜单周期'),
+                              'label': context.ui(entry.$2),
                               'value': entry.$1,
                             },
                         ],
@@ -1135,8 +1255,8 @@ class _ComicRankTab extends StatelessWidget {
                         items: [
                           for (final entry in _audienceEntries)
                             {
-                              'group': '受众频道',
-                              'label': entry.$2,
+                              'group': context.ui('受众频道'),
+                              'label': context.ui(entry.$2),
                               'value': entry.$1,
                             },
                         ],
@@ -1162,7 +1282,7 @@ class _ComicRankTab extends StatelessWidget {
                 items: [
                   for (final entry in _dateEntries)
                     ComicFilterOption(
-                      label: entry.$2,
+                      label: context.ui(entry.$2),
                       value: 'date:${entry.$1}',
                       selected: state.dateType == entry.$1,
                     ),
@@ -1173,7 +1293,7 @@ class _ComicRankTab extends StatelessWidget {
                 items: [
                   for (final entry in _audienceEntries)
                     ComicFilterOption(
-                      label: entry.$2,
+                      label: context.ui(entry.$2),
                       value: 'audience:${entry.$1}',
                       selected: state.audienceType == entry.$1,
                     ),
@@ -1202,72 +1322,117 @@ class _ComicRankTab extends StatelessWidget {
                           padding: const EdgeInsets.all(24),
                           child: SourceAccessRecoveryCard(
                             error: state.error,
-                            broker: repository.verification,
+                            broker: widget.repository.verification,
                             onRetry: () => cubit.load(reset: true),
                           ),
                         ),
                       )
-                      : CustomScrollView(
-                        slivers: [
-                          SliverPadding(
-                            padding: const EdgeInsets.all(12),
-                            sliver: SliverGrid(
-                              delegate: SliverChildBuilderDelegate((
-                                context,
-                                index,
-                              ) {
-                                final comic = state.items[index];
-                                return ComicCoverCard(
-                                  comic: comic,
-                                  config: repository.config,
-                                  badge: '#${index + 1}',
-                                  onTap:
-                                      (heroTag) => openComicDetail(
-                                        context,
-                                        repository: repository,
-                                        comic: comic,
-                                        heroTag: heroTag,
-                                      ),
-                                  onTapFlight:
-                                      (flight, heroTag) => openComicDetail(
-                                        context,
-                                        repository: repository,
-                                        comic: comic,
-                                        heroTag: heroTag,
-                                        coverFlight: flight,
-                                      ),
-                                );
-                              }, childCount: state.items.length),
-                              gridDelegate: const BookGridDelegate(
-                                preferredCardWidth: 160,
-                                crossAxisSpacing: 10,
-                                mainAxisSpacing: 12,
+                      : RefreshIndicator.adaptive(
+                        onRefresh: () => cubit.load(reset: true),
+                        child: CustomScrollView(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          slivers: [
+                            if (state.items.isEmpty)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 48,
+                                    horizontal: 24,
+                                  ),
+                                  child: AppEmptyState(
+                                    icon: Icons.leaderboard_outlined,
+                                    message: context.ui('暂无漫画'),
+                                  ),
+                                ),
+                              )
+                            else ...[
+                              SliverPadding(
+                                padding: const EdgeInsets.all(12),
+                                sliver: SliverGrid(
+                                  delegate: SliverChildBuilderDelegate((
+                                    context,
+                                    index,
+                                  ) {
+                                    final comic = state.items[index];
+                                    return ComicCoverCard(
+                                      comic: comic,
+                                      config: widget.repository.config,
+                                      badge: '#${index + 1}',
+                                      onTap:
+                                          (heroTag) => openComicDetail(
+                                            context,
+                                            repository: widget.repository,
+                                            comic: comic,
+                                            heroTag: heroTag,
+                                          ),
+                                      onTapFlight:
+                                          (flight, heroTag) => openComicDetail(
+                                            context,
+                                            repository: widget.repository,
+                                            comic: comic,
+                                            heroTag: heroTag,
+                                            coverFlight: flight,
+                                          ),
+                                    );
+                                  }, childCount: state.items.length),
+                                  gridDelegate: const BookGridDelegate(
+                                    preferredCardWidth: 160,
+                                    crossAxisSpacing: 10,
+                                    mainAxisSpacing: 12,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                top: 8,
-                                bottom: 24 + IosDockInsets.bottomOf(context),
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: EdgeInsets.only(
+                                    top: 8,
+                                    bottom:
+                                        24 + IosDockInsets.bottomOf(context),
+                                  ),
+                                  child:
+                                      state.error != null
+                                          ? Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                            ),
+                                            child: SourceAccessRecoveryCard(
+                                              error: state.error,
+                                              broker:
+                                                  widget
+                                                      .repository
+                                                      .verification,
+                                              compact: true,
+                                              onRetry:
+                                                  () =>
+                                                      cubit.load(reset: false),
+                                            ),
+                                          )
+                                          : Center(
+                                            child:
+                                                state.loadingMore
+                                                    ? const AppLoadingIndicator(
+                                                      size: 28,
+                                                    )
+                                                    : state.hasMore
+                                                    ? OutlinedButton(
+                                                      onPressed:
+                                                          () => unawaited(
+                                                            cubit.load(
+                                                              reset: false,
+                                                            ),
+                                                          ),
+                                                      child: Text(
+                                                        context.ui('加载更多'),
+                                                      ),
+                                                    )
+                                                    : Text(context.ui('到底了')),
+                                          ),
+                                ),
                               ),
-                              child: Center(
-                                child:
-                                    state.loadingMore
-                                        ? const AppLoadingIndicator(size: 28)
-                                        : state.hasMore
-                                        ? OutlinedButton(
-                                          onPressed:
-                                              () => unawaited(
-                                                cubit.load(reset: false),
-                                              ),
-                                          child: Text(context.ui('加载更多')),
-                                        )
-                                        : Text(context.ui('到底了')),
-                              ),
-                            ),
-                          ),
-                        ],
+                            ],
+                          ],
+                        ),
                       ),
             ),
           ],
@@ -1341,55 +1506,66 @@ class _ComicTopicsTabState extends State<_ComicTopicsTab> {
         ),
       );
     }
-    return ListView.builder(
-      padding: EdgeInsets.fromLTRB(
-        14,
-        10,
-        14,
-        24 + IosDockInsets.bottomOf(context),
-      ),
-      itemCount: _topics.length + (_hasMore ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index == _topics.length) {
-          return Center(
-            child: OutlinedButton(
-              onPressed: _loading ? null : () => unawaited(_load()),
-              child: Text(
-                _loading ? context.ui('加载中...') : context.ui('加载更多专题'),
+    if (_topics.isEmpty) {
+      return RefreshIndicator.adaptive(
+        onRefresh: () => _load(reset: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(bottom: IosDockInsets.bottomOf(context)),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+              child: AppEmptyState(
+                icon: Icons.collections_bookmark_outlined,
+                message: context.ui('暂无专题'),
               ),
             ),
-          );
-        }
-        final topic = _topics[index];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 10),
-          child: ListTile(
-            leading: SizedBox(
-              width: 60,
-              height: 46,
-              child: ComicCoverImage(
-                url: topic.coverUrl,
-                borderRadius: BorderRadius.circular(8),
+          ],
+        ),
+      );
+    }
+    return RefreshIndicator.adaptive(
+      onRefresh: () => _load(reset: true),
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          14,
+          10,
+          14,
+          24 + IosDockInsets.bottomOf(context),
+        ),
+        itemCount: _topics.length + (_error != null || _hasMore ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == _topics.length) {
+            if (_error != null) {
+              return SourceAccessRecoveryCard(
+                error: _error,
+                broker: widget.repository.verification,
+                compact: true,
+                onRetry: _load,
+              );
+            }
+            return Center(
+              child: OutlinedButton(
+                onPressed: _loading ? null : () => unawaited(_load()),
+                child: Text(
+                  _loading ? context.ui('加载中...') : context.ui('加载更多专题'),
+                ),
               ),
-            ),
-            title: Text(topic.title),
-            subtitle:
-                topic.brief.isNotEmpty
-                    ? Text(
-                      topic.brief,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    )
-                    : null,
+            );
+          }
+          final topic = _topics[index];
+          return _ComicTopicCard(
+            topic: topic,
             onTap:
                 () => openComicTopicDetail(
                   context,
                   repository: widget.repository,
                   topic: topic,
                 ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -1423,7 +1599,7 @@ class ComicCategoryPage extends StatelessWidget {
           )..init(),
       child: IosTopBarScaffold(
         appBar: AppBar(
-          title: Text(title),
+          title: Text(context.ui(title)),
           automaticallyImplyLeading: !apple,
           leadingWidth: apple ? 60 : null,
           leading:
@@ -1551,68 +1727,99 @@ class _ComicPagedGridPageState extends State<_ComicPagedGridPage> {
                 ),
               )
               : _items.isEmpty
-              ? Center(child: Text(context.ui('暂无漫画')))
-              : CustomScrollView(
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.all(12),
-                    sliver: SliverGrid(
-                      delegate: SliverChildBuilderDelegate((context, index) {
-                        final comic = _items[index];
-                        return ComicCoverCard(
-                          comic: comic,
-                          config: widget.repository.config,
-                          onTap:
-                              (heroTag) => openComicDetail(
-                                context,
-                                repository: widget.repository,
-                                comic: comic,
-                                heroTag: heroTag,
-                              ),
-                          onTapFlight:
-                              (flight, heroTag) => openComicDetail(
-                                context,
-                                repository: widget.repository,
-                                comic: comic,
-                                heroTag: heroTag,
-                                coverFlight: flight,
-                              ),
-                        );
-                      }, childCount: _items.length),
-                      gridDelegate: const BookGridDelegate(
-                        preferredCardWidth: 160,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 12,
-                      ),
-                    ),
-                  ),
-                  if (_error != null)
-                    SliverToBoxAdapter(
-                      child: SourceAccessRecoveryCard(
-                        error: _error,
-                        broker: widget.repository.verification,
-                        compact: true,
-                        onRetry: _load,
-                      ),
-                    )
-                  else if (_hasMore)
+              ? RefreshIndicator.adaptive(
+                onRefresh: () => _load(reset: true),
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: OutlinedButton(
-                            onPressed:
-                                _loading ? null : () => unawaited(_load()),
-                            child: Text(
-                              _loading
-                                  ? context.ui('加载中...')
-                                  : context.ui('加载更多'),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 48,
+                          horizontal: 24,
+                        ),
+                        child: AppEmptyState(
+                          icon: Icons.explore_outlined,
+                          message: context.ui('暂无漫画'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+              : RefreshIndicator.adaptive(
+                onRefresh: () => _load(reset: true),
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.all(12),
+                      sliver: SliverGrid(
+                        delegate: SliverChildBuilderDelegate((context, index) {
+                          final comic = _items[index];
+                          return ComicCoverCard(
+                            comic: comic,
+                            config: widget.repository.config,
+                            onTap:
+                                (heroTag) => openComicDetail(
+                                  context,
+                                  repository: widget.repository,
+                                  comic: comic,
+                                  heroTag: heroTag,
+                                ),
+                            onTapFlight:
+                                (flight, heroTag) => openComicDetail(
+                                  context,
+                                  repository: widget.repository,
+                                  comic: comic,
+                                  heroTag: heroTag,
+                                  coverFlight: flight,
+                                ),
+                          );
+                        }, childCount: _items.length),
+                        gridDelegate: const BookGridDelegate(
+                          preferredCardWidth: 160,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 12,
+                        ),
+                      ),
+                    ),
+                    if (_error != null)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            bottom: 16 + IosDockInsets.bottomOf(context),
+                          ),
+                          child: SourceAccessRecoveryCard(
+                            error: _error,
+                            broker: widget.repository.verification,
+                            compact: true,
+                            onRetry: _load,
+                          ),
+                        ),
+                      )
+                    else if (_hasMore)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            top: 16,
+                            bottom: 16 + IosDockInsets.bottomOf(context),
+                          ),
+                          child: Center(
+                            child: OutlinedButton(
+                              onPressed:
+                                  _loading ? null : () => unawaited(_load()),
+                              child: Text(
+                                _loading
+                                    ? context.ui('加载中...')
+                                    : context.ui('加载更多'),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
     );
   }

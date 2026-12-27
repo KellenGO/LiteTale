@@ -123,7 +123,6 @@ class _SourceInputDialogState extends State<_SourceInputDialog> {
   Widget build(BuildContext context) => ValueListenableBuilder<TextEditingValue>(
     valueListenable: _controller,
     builder: (context, value, _) {
-      final hasText = value.text.trim().isNotEmpty;
       return AlertDialog.adaptive(
         title: Text(widget.title),
         scrollable: true,
@@ -162,7 +161,7 @@ class _SourceInputDialogState extends State<_SourceInputDialog> {
             child: Text(context.ui('取消')),
           ),
           AppButton.filled(
-            onPressed: hasText ? _submit : null,
+            onPressed: _submit,
             child: Text(context.ui('确定')),
           ),
         ],

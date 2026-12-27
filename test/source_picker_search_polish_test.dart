@@ -90,6 +90,10 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(
+        find.byKey(const ValueKey('discovery-source-search-toggle')),
+        findsNothing,
+      );
+      expect(
         find.byKey(const ValueKey('discovery-source-search')),
         findsNothing,
       );
@@ -124,6 +128,17 @@ void main() {
           ),
         );
         await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+
+        final toggle = find.byKey(
+          const ValueKey('discovery-source-search-toggle'),
+        );
+        expect(toggle, findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('discovery-source-search')),
+          findsNothing,
+        );
+        await tester.tap(toggle);
         await tester.pumpAndSettle();
 
         final search = find.byKey(const ValueKey('discovery-source-search'));

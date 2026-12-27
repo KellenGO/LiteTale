@@ -75,41 +75,33 @@ void main() {
         await tester.tap(find.text('open'));
         await tester.pumpAndSettle();
 
-        // Confirm starts disabled while empty.
-        final confirmButton = tester.widget<FilledButton>(
-          find.byWidgetPredicate((w) => w is FilledButton),
-        );
-        expect(confirmButton.onPressed, isNull);
+        // Tapping confirm while empty keeps the dialog open without returning.
+        await tester.tap(find.byWidgetPredicate((w) => w is FilledButton));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsOneWidget);
+        expect(result, isNull);
 
-        // Paste fills trimmed URL and enables confirm.
+        // Paste fills trimmed URL.
         await tester.tap(find.byKey(const ValueKey('source-input-paste')));
         await tester.pumpAndSettle();
         expect(
           tester.widget<TextField>(find.byType(TextField)).controller?.text,
           'https://example.com/s.json',
         );
-        expect(
-          tester
-              .widget<FilledButton>(
-                find.byWidgetPredicate((w) => w is FilledButton),
-              )
-              .onPressed,
-          isNotNull,
-        );
 
-        // Clear resets field and disables confirm again.
+        // Clear resets field and tapping confirm still keeps the dialog open.
         await tester.tap(find.byKey(const ValueKey('source-input-clear')));
         await tester.pumpAndSettle();
         expect(
-          tester
-              .widget<FilledButton>(
-                find.byWidgetPredicate((w) => w is FilledButton),
-              )
-              .onPressed,
-          isNull,
+          tester.widget<TextField>(find.byType(TextField)).controller?.text,
+          isEmpty,
         );
+        await tester.tap(find.byWidgetPredicate((w) => w is FilledButton));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsOneWidget);
+        expect(result, isNull);
 
-        // Paste again and confirm.
+        // Paste again and confirm closes dialog with trimmed URL.
         await tester.tap(find.byKey(const ValueKey('source-input-paste')));
         await tester.pumpAndSettle();
         await tester.tap(find.byWidgetPredicate((w) => w is FilledButton));

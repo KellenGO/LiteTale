@@ -482,6 +482,7 @@ const messages = <String, (String, String)>{
   "文件夹为空": ("Empty folder", "資料夾為空"),
   "文件夹名称": ("Folder name", "資料夾名稱"),
   "文字阅读": ("Text", "文字閱讀"),
+  "文库8": ("Wenku8", "文庫8"),
   "文库8原站分组": ("Wenku8 group", "文庫8原站分組"),
   "文库8的在线书架保存在其服务器；登录账号、密码、会话和离线下载不写入快照。文件格式为 LiteTale .litetale，不能直接导入其他应用的 .lnr 文件。": (
     "Wenku8 stores your shelf on its server. Accounts, passwords, sessions and offline downloads are excluded. Backups use .litetale files. Other apps’ .lnr files cannot be imported directly.",
@@ -541,6 +542,7 @@ const messages = <String, (String, String)>{
   "暂无完结书目": ("No completed books", "暫無完結書目"),
   "暂无排行书目": ("No rankings yet", "暫無排行書目"),
   "暂无推荐内容": ("No recommendations yet", "暫無推薦內容"),
+  "暂无专题": ("No topics yet", "暫無專題"),
   "暂无收藏的漫画": ("No saved comics", "暫無收藏的漫畫"),
   "暂无数据": ("No data", "暫無資料"),
   "暂无漫画": ("No comics yet", "暫無漫畫"),

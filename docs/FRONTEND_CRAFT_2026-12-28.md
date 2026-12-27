@@ -9,7 +9,7 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 - `AboutPage`: **no contributors added** (stays only in GitHub `main` README per `AGENTS.md`).
 - Dual-platform parity (`usesAppleGlass` iOS + `usesMaterialYou` Android), light & dark themes, reduced-motion support, `zh-Hans` / `zh-Hant` / `en` localization, and narrow-screen `320px @ 1.6x–1.8x textScale` overflow checks across new suites.
 
-## Completed Milestones (21 Commits)
+## Completed Milestones (22 Commits)
 
 | # | Commit | Area | Key Improvements |
 |---|--------|------|------------------|
@@ -33,7 +33,8 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 | 18 | `5fdbb84` | Wenku8 Discovery Refresh & Detail Copy | Pull-to-refresh parity on `ToplistPage` & `ArticlelistPage` (both populated and empty states); `BookDetailsView` long-press title copy + iOS metadata l10n (`Anime adaptation`, `Updated ...`) + fixed double translation |
 | 19 | `038e296` | TTS Voice Panel & Comic Detail Copy | Active preview spinner per voice row, tinted error banner, API key visibility toggle & full l10n in `showListeningVoicePanel` / `_QwenSettingsDialog`; `ComicDetailPage` long-press title copy + `'已锁定'` l10n |
 | 20 | `4bffa0d` | Source Input, Recovery & Typography l10n | Paste/clear buttons & empty-submit guard in `showSourceInput`; `BiliRecoveryButton` l10n; `HuanmengVerificationPage` iOS parity & tinted error banner; localized `_TypographyLivePreview` specimen paragraphs |
-| 21 | _(this commit)_ | Reactive Bookshelf Search & Verification Pages | `BookshelfSearchField` reactive clear button via `ValueListenableBuilder`; full l10n (21 keys) & iOS `IosAccentPillButton` CTA parity on `BiliVerificationPage` and `Wenku8VerificationPage` |
+| 21 | `e8c1d97` | Reactive Bookshelf Search & Verification Pages | `BookshelfSearchField` reactive clear button via `ValueListenableBuilder`; full l10n (21 keys) & iOS `IosAccentPillButton` CTA parity on `BiliVerificationPage` and `Wenku8VerificationPage` |
+| 22 | _(this commit)_ | Comic Discovery Polish & Picker/Input Regression Fixes | Full l10n, `RefreshIndicator.adaptive`, `AppEmptyState`, pagination error recovery, rank auto-pagination & iOS `IosSolidCard` topics in `ComicHomePage`; localized `文库8` banner prefix in `bookshelf_classic_page.dart`; fixed `_ComicRecommendTab` / `_ComicHorizontalSection` narrow header overflow; fixed Milestone 15 (`showDiscoverySourcePickerSheet` search toggle) & Milestone 20 (`showSourceInput` confirm action) regressions caught by `test/comics/ui/` |
 
 ## Real Pre-Existing Bugs Fixed
 - `NovelDownloadPage`: 12px horizontal overflow in status pill at `320px @ 1.6x`.
@@ -44,6 +45,9 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 - `ArticlelistPage`: infinite spinner when `ArticlelistLoaded(novels: [], hasMore: false)`.
 - `showDiscoverySourcePickerSheet`: 43px overflow on localized `'Imported source'` badge pill at `320px @ 1.6x`.
 - `showSourcePicker`: 50px vertical overflow on search empty state at `320px @ 1.6x` (fixed with `SingleChildScrollView`).
+- `ComicHomePage` (`_ComicRecommendTab` / `_ComicHorizontalSection`): 338px heading Row overflow at `320px @ 1.6x` (fixed with `Expanded` + ellipsis).
+- `showDiscoverySourcePickerSheet`: search input pushed 7th default discovery option off-screen at `800×600` (fixed by moving search behind `discovery-source-search-toggle`).
+- `showSourceInput`: disabling confirm button broke immediate submit-after-`enterText` flows in `ComicSourceManagerPage` tests (fixed by keeping confirm enabled while guarding empty/whitespace inside `_submit()`).
 
 ## Verification
 - Static analysis: `flutter analyze lib test` → **No issues found**.

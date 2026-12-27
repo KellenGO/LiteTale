@@ -303,7 +303,7 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
         children: [
           if (showWenku8 && state.errorMessage != null)
             MaterialBanner(
-              content: Text('文库8 · ${state.errorMessage!}'),
+              content: Text('${context.ui('文库8')} · ${state.errorMessage!}'),
               actions: [
                 if (wenku8Only)
                   const SourceWebsiteLink(source: SourceId.wenku8),

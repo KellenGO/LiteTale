@@ -226,11 +226,22 @@ class _DiscoverySourceSheetBody extends StatefulWidget {
 class _DiscoverySourceSheetBodyState extends State<_DiscoverySourceSheetBody> {
   final _searchController = TextEditingController();
   String _query = '';
+  bool _searching = false;
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searching = !_searching;
+      if (!_searching) {
+        _searchController.clear();
+        _query = '';
+      }
+    });
   }
 
   String _badgeFor(BuildContext context, DiscoverySourceEntry entry) =>
@@ -266,6 +277,7 @@ class _DiscoverySourceSheetBodyState extends State<_DiscoverySourceSheetBody> {
         child: TextField(
           key: const ValueKey('discovery-source-search'),
           controller: _searchController,
+          autofocus: true,
           textInputAction: TextInputAction.search,
           onChanged: (value) => setState(() => _query = value),
           decoration: InputDecoration(
@@ -342,7 +354,24 @@ class _DiscoverySourceSheetBodyState extends State<_DiscoverySourceSheetBody> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (showSearch) _searchField(context),
+              if (showSearch)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: AppIconButton(
+                      key: const ValueKey('discovery-source-search-toggle'),
+                      tooltip: context.ui('搜索书源'),
+                      onPressed: _toggleSearch,
+                      icon: Icon(
+                        _searching
+                            ? Icons.search_off_rounded
+                            : Icons.search_rounded,
+                      ),
+                    ),
+                  ),
+                ),
+              if (showSearch && _searching) _searchField(context),
               Flexible(
                 child:
                     list.isEmpty
@@ -399,6 +428,17 @@ class _DiscoverySourceSheetBodyState extends State<_DiscoverySourceSheetBody> {
                       style: theme.textTheme.titleLarge,
                     ),
                   ),
+                  if (showSearch)
+                    AppIconButton(
+                      key: const ValueKey('discovery-source-search-toggle'),
+                      tooltip: context.ui('搜索书源'),
+                      onPressed: _toggleSearch,
+                      icon: Icon(
+                        _searching
+                            ? Icons.search_off_rounded
+                            : Icons.search_rounded,
+                      ),
+                    ),
                   AppIconButton(
                     tooltip: context.ui('关闭'),
                     onPressed: () => Navigator.pop(context),
@@ -407,7 +447,7 @@ class _DiscoverySourceSheetBodyState extends State<_DiscoverySourceSheetBody> {
                 ],
               ),
             ),
-            if (showSearch) _searchField(context),
+            if (showSearch && _searching) _searchField(context),
             Flexible(
               child:
                   list.isEmpty
