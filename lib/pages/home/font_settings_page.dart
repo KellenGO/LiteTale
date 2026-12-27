@@ -13,8 +13,23 @@ import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/left_aligned_scrollable.dart';
 import 'package:wild/widgets/platform_controls.dart';
 
-class FontSettingsPage extends StatelessWidget {
+class FontSettingsPage extends StatefulWidget {
   const FontSettingsPage({super.key});
+
+  @override
+  State<FontSettingsPage> createState() => _FontSettingsPageState();
+}
+
+class _FontSettingsPageState extends State<FontSettingsPage> {
+  static const _samples = <(String label, String text)>[
+    ('标准', '山海有故事，字里有光。\nLiteTale · Aa Bb 0123456789'),
+    ('小说', '「今晚的月色真好。」她合上书页，窗外的晚风正好吹过。'),
+    ('数字', '第 12 卷 · 2026/12/28\n123,456.78 — 00:45'),
+  ];
+  static const _sizes = <double>[16, 20, 24];
+
+  int _sampleIndex = 0;
+  double _previewSize = 20;
 
   void _notice(BuildContext context, String text) {
     ScaffoldMessenger.of(context)
@@ -33,12 +48,17 @@ class FontSettingsPage extends StatelessWidget {
       final applied =
           await (reset ? cubit.reset(scope) : cubit.importFont(scope));
       if (!context.mounted || !applied) return;
-      _notice(context, reset ? '已恢复默认字体' : '字体已应用');
+      _notice(
+        context,
+        reset ? context.ui('已恢复默认字体') : context.ui('字体已应用'),
+      );
     } catch (error) {
       if (!context.mounted) return;
       _notice(
         context,
-        error is FontImportException ? error.message : '字体导入失败，请重试',
+        error is FontImportException
+            ? error.message
+            : context.ui('字体导入失败，请重试'),
       );
     }
   }
@@ -49,20 +69,43 @@ class FontSettingsPage extends StatelessWidget {
     body: BlocBuilder<FontSettingsCubit, FontSettingsState>(
       builder: (context, state) {
         final colors = Theme.of(context).colorScheme;
+        final textTheme = Theme.of(context).textTheme;
+        final sampleText = _samples[_sampleIndex].$2;
         return LeftAlignedScrollView(
-          topInset: 12,
+          topInset: 10,
           bottomInset: 24,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                context.ui('选择你喜欢的字形'),
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                context.ui('支持 TTF、OTF 字体（最大 64 MB）。导入后立即生效，重启后保留；两项设置相互独立。'),
-                style: TextStyle(color: colors.onSurfaceVariant),
+              Wrap(
+                key: const ValueKey('font-specimen-controls'),
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (var i = 0; i < _samples.length; i++)
+                    _SpecimenPill(
+                      key: ValueKey('font-sample-$i'),
+                      label: context.ui(_samples[i].$1),
+                      selected: _sampleIndex == i,
+                      onTap: () => setState(() => _sampleIndex = i),
+                    ),
+                  for (final size in _sizes)
+                    _SpecimenPill(
+                      key: ValueKey('font-size-${size.round()}'),
+                      label: '${size.round()}',
+                      tabular: true,
+                      selected: _previewSize == size,
+                      onTap: () => setState(() => _previewSize = size),
+                    ),
+                  Text(
+                    'TTF / OTF · ≤ 64 MB',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
               ),
               if (state.restoreWarning != null) ...[
                 const SizedBox(height: 12),
@@ -72,7 +115,7 @@ class FontSettingsPage extends StatelessWidget {
                 ),
               ],
               for (final scope in FontScope.values) ...[
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 SettingsCard(
                   filled: true,
                   margin: EdgeInsets.zero,
@@ -95,30 +138,45 @@ class FontSettingsPage extends StatelessWidget {
                                 scope == FontScope.app
                                     ? context.ui('全局界面字体')
                                     : context.ui('小说阅读字体'),
-                                style: Theme.of(context).textTheme.titleLarge,
+                                style: textTheme.titleLarge,
                               ),
+                            ),
+                            const SizedBox(width: 8),
+                            _StatusPill(
+                              imported: state.fontFor(scope) != null,
+                              label:
+                                  state.fontFor(scope) != null
+                                      ? context.ui('已导入')
+                                      : context.ui('默认'),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         Text(
                           state.fontFor(scope)?.name ??
                               (scope == FontScope.app
                                   ? context.ui('默认 · 系统界面字体')
                                   : context.ui('默认 · 霞鹜新致宋')),
                           key: ValueKey('font-name-${scope.name}'),
-                          style: TextStyle(color: colors.onSurfaceVariant),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: colors.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: colors.outlineVariant.withValues(
+                                alpha: .45,
+                              ),
+                            ),
                           ),
                           child: Text(
-                            '山海有故事，字里有光。\nLiteTale · Aa Bb 0123456789',
+                            sampleText,
                             key: ValueKey('font-preview-${scope.name}'),
                             style: TextStyle(
                               fontFamily:
@@ -130,7 +188,7 @@ class FontSettingsPage extends StatelessWidget {
                                           state.appFamily != null
                                       ? const [appFontFamily]
                                       : null,
-                              fontSize: 20,
+                              fontSize: _previewSize,
                               height: 1.6,
                             ),
                           ),
@@ -194,11 +252,10 @@ class FontSettingsPage extends StatelessWidget {
                         if (scope == FontScope.reader) ...[
                           const SizedBox(height: 8),
                           Text(
-                            context.ui(
-                              '用于分页和滚动阅读。文库8与轻小说百科支持自选字体；轻书架加密正文使用书源字体，章节标题使用这里选择的字体。',
+                            context.ui('轻书架加密正文使用书源字体，章节标题沿用所选字体。'),
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
                             ),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
                           ),
                         ],
                       ],
@@ -212,4 +269,102 @@ class FontSettingsPage extends StatelessWidget {
       },
     ),
   );
+}
+
+class _SpecimenPill extends StatelessWidget {
+  const _SpecimenPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.tabular = false,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool tabular;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final apple = usesAppleGlass;
+    final bg =
+        selected
+            ? (apple
+                ? colors.primary.withValues(alpha: .14)
+                : colors.secondaryContainer)
+            : (apple
+                ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
+                : colors.surfaceContainerHigh);
+    final fg =
+        selected
+            ? (apple ? colors.primary : colors.onSecondaryContainer)
+            : colors.onSurfaceVariant;
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: label,
+      child: Material(
+        color: bg,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: selected && apple ? colors.primary : Colors.transparent,
+            width: selected && apple ? 1.2 : 0,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: fg,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                fontFeatures:
+                    tabular ? const [FontFeature.tabularFigures()] : null,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.imported, required this.label});
+
+  final bool imported;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final bg =
+        imported
+            ? (usesAppleGlass
+                ? colors.primary.withValues(alpha: .12)
+                : colors.primaryContainer)
+            : colors.surfaceContainerHighest;
+    final fg =
+        imported
+            ? (usesAppleGlass ? colors.primary : colors.onPrimaryContainer)
+            : colors.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: ShapeDecoration(color: bg, shape: const StadiumBorder()),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: fg,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
 }

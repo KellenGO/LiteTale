@@ -1243,4 +1243,16 @@ const messages = <String, (String, String)>{
   "蓝色": ("Blue", "藍色"),
   "长按正文，可添加高亮或笔记": ("Long-press text to highlight or add a note", "長按正文，可加入高光或筆記"),
   "黄色": ("Yellow", "黃色"),
+  "{0} 本书 · 已缓存 {1} 章": ("{0} books · {1} chapters cached", "{0} 本書 · 已快取 {1} 章"),
+  "字体导入失败，请重试": ("Could not import font. Try again.", "字型匯入失敗，請重試"),
+  "已导入": ("Imported", "已匯入"),
+  "已完成": ("Done", "已完成"),
+  "已恢复默认字体": ("Default font restored", "已恢復預設字型"),
+  "数字": ("Numbers", "數字"),
+  "进行中": ("Active", "進行中"),
+  "轻书架加密正文使用书源字体，章节标题沿用所选字体。": (
+    "Light Shelf encrypted text keeps its source font; chapter titles use your choice.",
+    "輕書架加密正文使用書源字型，章節標題沿用所選字型。",
+  ),
+  "重试失败": ("Retry failed", "重試失敗"),
 };
