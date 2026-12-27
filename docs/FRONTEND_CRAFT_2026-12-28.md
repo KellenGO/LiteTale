@@ -1,0 +1,47 @@
+# LiteTale Overnight Frontend Craft Summary (2026-12-28)
+
+Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ `242317d`).
+
+## Guardrails Verified
+- `ios/Runner/AppleGlassPlugin.swift`: **untouched** (`v1.2.8test2` icon baseline preserved).
+- `rust/` backend & user data: **untouched**.
+- `feat/v1.3.2-overnight` and `main`: **untouched**.
+- `AboutPage`: **no contributors added** (stays only in GitHub `main` README per `AGENTS.md`).
+- Dual-platform parity (`usesAppleGlass` iOS + `usesMaterialYou` Android), light & dark themes, reduced-motion support, `zh-Hans` / `zh-Hant` / `en` localization, and narrow-screen `320px @ 1.6x–1.8x textScale` overflow checks across new suites.
+
+## Completed Milestones (14 Commits)
+
+| # | Commit | Area | Key Improvements |
+|---|--------|------|------------------|
+| 1 | `2f3cb9a` | Paper & Typography | 5 light + 5 dark curated reading paper presets, alpha-aware WCAG contrast ratio + quiet `<4.5:1` warning pill, live typography preview & 4 presets |
+| 2 | `3558691` | Reading Statistics | Day stepper + `回到今天` pill, interactive tap-to-inspect hourly chart, DST-safe current/longest streaks, daily average, ranked top books card |
+| 3 | `715f618` | Marks Studio | Rounded accent-bar highlight cards, color + notes-only filters, search (≥4 items), single-quote copy, Markdown clipboard export |
+| 4 | `e40d00f` | Downloads & Fonts | Summary bar, status filters, retry-failed action, 4px progress bars, pull-to-refresh; interactive font specimen (sample texts + sizes). Fixed 12px status pill overflow at `320px @ 1.6x` |
+| 5 | `1cfa5e0` | History & Search | Recency timeline buckets (`今天/昨天/本周/更早`) with relative times across novel/comic/mixed history; iOS search clear button parity, result summary & grouped recent searches |
+| 6 | `428b9b5` | Offline Info, TTS & About | Responsive download detail stats + progress bar + collapsible volume cards; live 1s `MM:SS` TTS sleep countdown with tabular figures; tappable copy-version on About |
+| 7 | `fd31e87` | Picker, Logs & Account | Per-volume bulk download toggle skipping saved chapters; severity-filtered logs viewer with clipboard copy; dual-platform localized account hero |
+| 8 | `429f10f` | Data Snapshot | `IosTopBarScaffold`, native iOS sliding segmented control, grouped export domains, status banners & `IosAccentPillButton` |
+| 9 | `55c8382` | Auth Pages | Password visibility toggle, unified error banners, iOS parity across Wenku8/Light Shelf/Comic auth pages. Fixed 59px `_buildRetryButton` overflow at `320px @ 1.6x` |
+| 10 | `4cf334b` | Directory, Reviews & Category | Inline chapter search, locate-current & reverse-order controls in `ReaderChapterPanel`; `ReviewsPage` full l10n + copy-comment action; `CategoryPage` pull-to-refresh & iOS mode l10n |
+| 11 | `96f3e89` | Cache Gauge & Comic Panels | Proportional storage breakdown bar (`详情/正文/图片`) + full l10n in `CacheSettingsPage` (fixed 5.6px iOS double-inset overflow); comic directory quick controls; comic comments copy & native panel l10n |
+| 12 | `d6e83ad` | Rule Import, EPUB & Articlelist | Bulk select/deselect toggle + iOS parity in `RuleImportPreviewPage` (fixed 38px Android / 89px iOS overflow); 4px progress bar & l10n in `EpubImportPanel` (fixed 9.5px overflow); fixed infinite spinner bug on empty `ArticlelistPage` |
+| 13 | `619adb5` | Image Viewer & Discovery | Full l10n + tap-to-dismiss feedback pill in `ReaderImageViewer`; localized iOS segments in `ComicHomePage`; `SearchOnlySourceNotice` dual-platform button & l10n |
+| 14 | `1546705` | Comic Catalog & Shelf Catalog | Search by name/key, bulk select-all on filtered view, 4px import progress bar & tinted error banner in `ComicCatalogPage`; auto-pagination + empty pull-to-refresh + iOS l10n in `ShelfCatalogPage`; `ComicDetailPage` snackbar l10n |
+
+## Real Pre-Existing Bugs Fixed
+- `NovelDownloadPage`: 12px horizontal overflow in status pill at `320px @ 1.6x`.
+- `LoginPage._buildRetryButton`: 59px overflow at `320px @ 1.6x`.
+- `CacheSettingsPage` (`_CacheStorageOverview`): 5.6px iOS overflow due to double horizontal inset inside `LeftAlignedScrollView`.
+- `RuleImportPreviewPage`: 38px Android / 89px iOS header overflow at `320px @ 1.6x` in English.
+- `EpubImportPanel`: 9.5px narrow-screen English overflow with `Details` + close actions side-by-side.
+- `ArticlelistPage`: infinite spinner when `ArticlelistLoaded(novels: [], hasMore: false)`.
+
+## Verification
+- Static analysis: `flutter analyze lib test` → **No issues found**.
+- Full repository non-live test sweep (after Milestone 13, 175 files in 3 batches):
+  - Batch 1 (60 files): **+565 passed, 2 skipped, 0 failed**
+  - Batch 2 (60 files): **+522 passed, 2 skipped, 0 failed**
+  - Batch 3 (55 files): **+461 passed, 5 skipped, 0 failed**
+  - Total: **1,548 passed, 9 skipped, 0 failed**
+- Milestone 14 targeted suite (`test/comic_catalog_and_shelf_polish_test.dart`): **3 passed, 0 failed**, `flutter analyze lib test`: **No issues found**.
+- Protected paths diff (`git diff --stat feat/v1.3.2-overnight..HEAD -- ios/Runner/AppleGlassPlugin.swift rust/`): **empty**.
