@@ -12,6 +12,7 @@ import 'package:wild/theme/horizontal_page_transitions.dart';
 import 'package:wild/theme/material_you.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart' show usesAppleGlass;
 import 'package:wild/widgets/ios_solid_surface.dart';
+import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/bili_recovery_button.dart';
 import 'package:wild/widgets/platform_controls.dart';
@@ -253,12 +254,11 @@ class _ReviewsPageState extends State<ReviewsPage> {
             : apple && _feed == CommentFeed.reviews
             ? context.ui('书评')
             : context.ui('评论');
-    return Scaffold(
-      appBar:
-          apple
-              ? settingsAppBar(context, pageTitle)
-              : AppBar(title: Text(pageTitle)),
-      body:
+    final appBar =
+        apple
+            ? settingsAppBar(context, pageTitle)
+            : AppBar(title: Text(pageTitle));
+    final body =
           !_loaded && _loading
               ? SourceLoadingIndicator(source: source, requestKey: _request)
               : RefreshIndicator.adaptive(
@@ -370,8 +370,8 @@ class _ReviewsPageState extends State<ReviewsPage> {
                           ),
                   ],
                 ),
-              ),
-    );
+              );
+    return IosTopBarScaffold(appBar: appBar, body: body);
   }
 }
 

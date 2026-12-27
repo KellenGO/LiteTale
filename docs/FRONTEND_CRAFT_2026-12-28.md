@@ -9,7 +9,7 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 - `AboutPage`: **no contributors added** (stays only in GitHub `main` README per `AGENTS.md`).
 - Dual-platform parity (`usesAppleGlass` iOS + `usesMaterialYou` Android), light & dark themes, reduced-motion support, `zh-Hans` / `zh-Hant` / `en` localization, and narrow-screen `320px @ 1.6x–1.8x textScale` overflow checks across new suites.
 
-## Completed Milestones (31 Commits)
+## Completed Milestones (32 Commits)
 
 | # | Commit | Area | Key Improvements |
 |---|--------|------|------------------|
@@ -43,7 +43,8 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 | 28 | `dce24c0` | Zero Raw Chinese `Text` Literals & Font Warning Banner | Localized final raw Chinese `Text(...)` literals in `lib/` (`main.dart` `分类`/`完结`, `comic_repository_scope.dart` `拷贝漫画初始化失败：{0}`/`重试`, `screen_up_on_reading_property.dart`, `screen_up_on_scroll_property.dart`; **0 remaining**) and upgraded `FontSettingsPage` `restoreWarning` to a tinted `errorContainer` banner (`font-restore-warning`) |
 | 29 | `c23ba91` | Full l10n Audit & Missing `ThemePaperPage` Descriptions | Automated audit across `lib/` verified **0 missing** direct `context.ui`/`uiFormat` keys and **0 remaining** raw Chinese UI literals (`Text`, `SnackBar`, `tooltip`, `hintText`, `labelText`, `placeholder`, `semanticsLabel`); added the 6 missing indirect `ThemePaperPage` `SettingsEntry.description` keys (**1,197 unique keys** total) |
 | 30 | `2012aab` | Unified Error Banners & Form Error Spacing | Upgraded the final 2 bare error labels (`LocalEpubCollectionsPage`, `RuleImportPreviewPage` with dismiss action) to tinted `errorContainer` banners and refined `AppDropdownButtonFormField` iOS error spacing (`bodySmall` + `top: 4`) to match `AppTextField` |
-| 31 | _(this commit)_ | iOS Local Shelf Polish, Page Badge l10n & Search Pull-to-Refresh | Upgraded `LocalEpubLibraryPage` `_iosShelf` error block to a tinted `errorContainer` banner and empty state to contextual `AppEmptyState` (`SliverToBoxAdapter`); localized local comic/PDF page-count badge (`{0} · {1} 页`) with tabular figures; added `RefreshIndicator.adaptive` pull-to-refresh parity and localized timeout error (`搜索超时，请检查网络后重试`) to `SearchPage` (**1,199 unique l10n keys**) |
+| 31 | `5794428` | iOS Local Shelf Polish, Page Badge l10n & Search Pull-to-Refresh | Upgraded `LocalEpubLibraryPage` `_iosShelf` error block to a tinted `errorContainer` banner and empty state to contextual `AppEmptyState` (`SliverToBoxAdapter`); localized local comic/PDF page-count badge (`{0} · {1} 页`) with tabular figures; added `RefreshIndicator.adaptive` pull-to-refresh parity and localized timeout error (`搜索超时，请检查网络后重试`) to `SearchPage` (**1,199 unique l10n keys**) |
+| 32 | _(this commit)_ | ReviewsPage iOS Top Bar Backdrop Parity | Upgraded `ReviewsPage` (the last scrolled comment/list route still using bare `Scaffold`) to `IosTopBarScaffold` for frosted iOS top bar parity while preserving exact Android/iOS avatar and content geometry |
 
 ## Real Pre-Existing Bugs Fixed
 - `NovelDownloadPage`: 12px horizontal overflow in status pill at `320px @ 1.6x`.
