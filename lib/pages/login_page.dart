@@ -1,4 +1,8 @@
 import 'package:wild/l10n/app_strings.dart';
+import 'package:wild/settings/settings_widgets.dart' show settingsAppBar;
+import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
+import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/widgets/app_color_settings.dart';
@@ -24,6 +28,7 @@ class _LoginPageState extends State<LoginPage> {
   final _passwordController = TextEditingController();
   final _checkcodeController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  bool _obscure = true;
 
   @override
   void initState() {
@@ -135,18 +140,26 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(usesMaterialYou ? '欢迎来到 LiteTale' : '登录轻小说文库'),
-        actions: [
-          if (usesMaterialYou)
-            AppIconButton(
-              tooltip: context.ui('主题配色'),
-              icon: const Icon(Icons.palette_outlined),
-              onPressed: () => showAppColors(context),
-            ),
-        ],
-      ),
+    final apple = usesAppleGlass;
+    return IosTopBarScaffold(
+      appBar:
+          apple
+              ? settingsAppBar(context, context.ui('登录轻小说文库'))
+              : AppBar(
+                title: Text(
+                  usesMaterialYou
+                      ? context.ui('欢迎来到 LiteTale')
+                      : context.ui('登录轻小说文库'),
+                ),
+                actions: [
+                  if (usesMaterialYou)
+                    AppIconButton(
+                      tooltip: context.ui('主题配色'),
+                      icon: const Icon(Icons.palette_outlined),
+                      onPressed: () => showAppColors(context),
+                    ),
+                ],
+              ),
       body: BlocConsumer<AuthCubit, AuthState>(
         listenWhen: (previous, current) => previous.status != current.status,
         listener: (context, state) {
@@ -245,7 +258,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       validator: (value) {
                         if (value?.isEmpty ?? true) {
-                          return '请输入用户名';
+                          return context.ui('请输入用户名');
                         }
                         return null;
                       },
@@ -257,12 +270,25 @@ class _LoginPageState extends State<LoginPage> {
                       autofillHints: const [AutofillHints.password],
                       decoration: InputDecoration(
                         labelText: context.ui('密码'),
-                        prefixIcon: Icon(Icons.lock_outline_rounded),
+                        prefixIcon: const Icon(Icons.lock_outline_rounded),
+                        suffixIcon: AppIconButton(
+                          key: const ValueKey('login-password-toggle'),
+                          tooltip:
+                              _obscure
+                                  ? context.ui('显示密码')
+                                  : context.ui('隐藏密码'),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                          icon: Icon(
+                            _obscure
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                        ),
                       ),
-                      obscureText: true,
+                      obscureText: _obscure,
                       validator: (value) {
                         if (value?.isEmpty ?? true) {
-                          return '请输入密码';
+                          return context.ui('请输入密码');
                         }
                         return null;
                       },
@@ -324,10 +350,27 @@ class _LoginPageState extends State<LoginPage> {
                       },
                     ),
                     if (state.checkcodeStatus == CheckcodeStatus.error) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        state.checkcodeErrorMessage ?? '验证码加载失败，请刷新或打开站点验证。',
-                        textAlign: TextAlign.center,
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          state.checkcodeErrorMessage ?? '验证码加载失败，请刷新或打开站点验证。',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onErrorContainer,
+                          ),
+                        ),
                       ),
                     ],
                     const SizedBox(height: 8),
@@ -354,7 +397,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       validator: (value) {
                         if (value?.isEmpty ?? true) {
-                          return '请输入验证码';
+                          return context.ui('请输入验证码');
                         }
                         return null;
                       },
@@ -372,24 +415,42 @@ class _LoginPageState extends State<LoginPage> {
                         const SizedBox(width: 16),
                         Expanded(
                           flex: 2,
-                          child: AppButton.filled(
-                            onPressed:
-                                state.status == AuthStatus.loading ||
-                                        state.checkcodeStatus !=
-                                            CheckcodeStatus.success
-                                    ? null
-                                    : _onLoginPressed,
-                            child:
-                                state.status == AuthStatus.loading
-                                    ? Builder(
-                                      builder:
-                                          (context) => AppLoadingIndicator(
-                                            size: 20,
-                                            color: IconTheme.of(context).color,
-                                          ),
-                                    )
-                                    : Text(context.ui('登录')),
-                          ),
+                          child:
+                              apple
+                                  ? IosAccentPillButton(
+                                    label: context.ui('登录'),
+                                    busy: state.status == AuthStatus.loading,
+                                    fullWidth: true,
+                                    minHeight: 48,
+                                    onPressed:
+                                        state.status == AuthStatus.loading ||
+                                                state.checkcodeStatus !=
+                                                    CheckcodeStatus.success
+                                            ? null
+                                            : _onLoginPressed,
+                                  )
+                                  : AppButton.filled(
+                                    onPressed:
+                                        state.status == AuthStatus.loading ||
+                                                state.checkcodeStatus !=
+                                                    CheckcodeStatus.success
+                                            ? null
+                                            : _onLoginPressed,
+                                    child:
+                                        state.status == AuthStatus.loading
+                                            ? Builder(
+                                              builder:
+                                                  (context) =>
+                                                      AppLoadingIndicator(
+                                                        size: 20,
+                                                        color:
+                                                            IconTheme.of(
+                                                              context,
+                                                            ).color,
+                                                      ),
+                                            )
+                                            : Text(context.ui('登录')),
+                                  ),
                         ),
                       ],
                     ),
@@ -416,26 +477,33 @@ class _LoginPageState extends State<LoginPage> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: _refreshCaptcha,
-          child: SizedBox(
-            width: 220,
-            height: 52,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.refresh_rounded,
-                  size: 18,
-                  color: colors.onSurfaceVariant,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  context.ui('验证码未加载 · 点此刷新'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52, maxWidth: 260),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.refresh_rounded,
+                    size: 18,
                     color: colors.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      context.ui('验证码未加载 · 点此刷新'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

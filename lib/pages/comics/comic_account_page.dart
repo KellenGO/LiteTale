@@ -2,16 +2,19 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:wild/l10n/app_strings.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/comics/comics.dart';
 import 'package:wild/cubits/comics/comic_repository_scope.dart';
 import 'package:wild/pages/comics/comic_routes.dart';
+import 'package:wild/settings/settings_widgets.dart' show settingsAppBar;
 import 'package:wild/theme/horizontal_page_transitions.dart';
 import 'package:wild/theme/ios_dock_insets.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/widgets/book_grid_delegate.dart';
 import 'package:wild/widgets/comics/comic_cover_card.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/left_aligned_scrollable.dart';
 import 'package:wild/widgets/platform_controls.dart';
@@ -126,24 +129,22 @@ class _ComicAccountPageState extends State<ComicAccountPage> {
     final account = widget.repository.account.account;
     final loggedIn = widget.repository.account.isLoggedIn;
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    Widget cardSurface(Widget child) =>
+        apple
+            ? IosGroupedCardSurface(
+              color: colors.surface,
+              clipBehavior: Clip.antiAlias,
+              child: child,
+            )
+            : Card(child: child);
 
     return IosTopBarScaffold(
-      appBar: AppBar(
-        title: Text(context.ui('拷贝漫画账号与内存缓存')),
-        automaticallyImplyLeading: !apple,
-        leadingWidth: apple ? 60 : null,
-        leading:
-            apple
-                ? Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 16),
-                  child: Center(
-                    child: IosReaderBackButton(
-                      onPressed: () => Navigator.maybePop(context),
-                    ),
-                  ),
-                )
-                : null,
-      ),
+      appBar:
+          apple
+              ? settingsAppBar(context, context.ui('拷贝漫画账号与内存缓存'))
+              : AppBar(title: Text(context.ui('拷贝漫画账号与内存缓存'))),
       body: LeftAlignedScrollView(
         phoneInset: 16,
         topInset: 12,
@@ -151,25 +152,63 @@ class _ComicAccountPageState extends State<ComicAccountPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Card(
-              child: Padding(
+            cardSurface(
+              Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      loggedIn ? '已登录拷贝漫画' : '未登录拷贝漫画',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            loggedIn
+                                ? context.ui('已登录拷贝漫画')
+                                : context.ui('未登录拷贝漫画'),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: ShapeDecoration(
+                            color:
+                                loggedIn
+                                    ? (apple
+                                        ? colors.primary.withValues(alpha: .12)
+                                        : colors.primaryContainer)
+                                    : colors.surfaceContainerHighest,
+                            shape: const StadiumBorder(),
+                          ),
+                          child: Text(
+                            loggedIn
+                                ? context.ui('已登录')
+                                : context.ui('未登录'),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color:
+                                  loggedIn
+                                      ? (apple
+                                          ? colors.primary
+                                          : colors.onPrimaryContainer)
+                                      : colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 6),
                     Text(
                       loggedIn
                           ? '${account!.nickname.isNotEmpty ? account.nickname : account.username} (ID: ${account.userId})'
-                          : '浏览公开目录与阅读章节无需登录；远端书架与云端收藏才需要账号。',
+                          : context.ui('浏览公开目录与阅读章节无需登录；远端书架与云端收藏才需要账号。'),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -177,10 +216,24 @@ class _ComicAccountPageState extends State<ComicAccountPage> {
                       spacing: 10,
                       runSpacing: 8,
                       children: [
-                        AppButton.filled(
-                          onPressed: _busy ? null : _openWebLogin,
-                          child: Text(loggedIn ? '切换/网页重登' : '在应用内网页登录'),
-                        ),
+                        if (apple)
+                          IosAccentPillButton(
+                            label:
+                                loggedIn
+                                    ? context.ui('切换/网页重登')
+                                    : context.ui('在应用内网页登录'),
+                            icon: CupertinoIcons.globe,
+                            onPressed: _busy ? null : _openWebLogin,
+                          )
+                        else
+                          AppButton.filled(
+                            onPressed: _busy ? null : _openWebLogin,
+                            child: Text(
+                              loggedIn
+                                  ? context.ui('切换/网页重登')
+                                  : context.ui('在应用内网页登录'),
+                            ),
+                          ),
                         if (loggedIn)
                           AppButton.outlined(
                             onPressed: _busy ? null : _logout,
@@ -213,8 +266,8 @@ class _ComicAccountPageState extends State<ComicAccountPage> {
             ),
             if (!loggedIn) ...[
               const SizedBox(height: 12),
-              Card(
-                child: Padding(
+              cardSurface(
+                Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -283,8 +336,8 @@ class _ComicAccountPageState extends State<ComicAccountPage> {
               ),
             ],
             const SizedBox(height: 12),
-            Card(
-              child: ListTile(
+            cardSurface(
+              ListTile(
                 leading: const Icon(Icons.cleaning_services_outlined),
                 title: Text(context.ui('清理漫画图片内存缓存')),
                 onTap: () {

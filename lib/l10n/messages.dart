@@ -1274,4 +1274,17 @@ const messages = <String, (String, String)>{
   "复制日志": ("Copy logs", "複製日誌"),
   "已全部下载": ("All saved", "已全部下載"),
   "日志已复制": ("Logs copied", "日誌已複製"),
+  "切换/网页重登": ("Switch / web sign-in", "切換/網頁重登"),
+  "在应用内网页登录": ("Sign in via web", "在應用內網頁登入"),
+  "已登录": ("Signed in", "已登入"),
+  "已登录拷贝漫画": ("Signed in to Copy Comic", "已登入拷貝漫畫"),
+  "未登录": ("Signed out", "未登入"),
+  "未登录拷贝漫画": ("Not signed in to Copy Comic", "未登入拷貝漫畫"),
+  "欢迎来到 LiteTale": ("Welcome to LiteTale", "歡迎來到 LiteTale"),
+  "浏览公开目录与阅读章节无需登录；远端书架与云端收藏才需要账号。": (
+    "Browsing and reading work without an account. Sign in only for cloud shelves.",
+    "瀏覽公開目錄與閱讀章節無需登入；遠端書架與雲端收藏才需要帳號。",
+  ),
+  "登录失败，请检查网络后重试": ("Sign-in failed. Check network and retry.", "登入失敗，請檢查網路後重試"),
+  "登录轻小说文库": ("Sign in to Wenku8", "登入輕小說文庫"),
 };
