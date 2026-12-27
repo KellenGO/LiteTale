@@ -8,6 +8,7 @@ import 'package:wild/sources/book_source.dart';
 import 'package:wild/utils/bili_site_dom.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/wenku_webview.dart';
 
 /// Ordinary, user-visible site verification. No cookie or challenge token is
@@ -295,12 +296,12 @@ class _BiliVerificationPageState extends State<BiliVerificationPage> {
                 margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Text(message),
+                  child: Text(context.ui(message)),
                 ),
               )
             else
               MaterialBanner(
-                content: Text(message),
+                content: Text(context.ui(message)),
                 actions: [
                   AppButton.text(
                     onPressed: () => setState(() => _error = null),
@@ -327,42 +328,78 @@ class _BiliVerificationPageState extends State<BiliVerificationPage> {
                 children: [
                   Text(
                     _blocked
-                        ? '原站拒绝访问，当前页面没有可完成的验证。请返回并稍后重试。'
+                        ? context.ui('原站拒绝访问，当前页面没有可完成的验证。请返回并稍后重试。')
                         : widget.request.contentRequired
-                        ? '请按原站提示完成阅读要求，正文完整显示后再继续。'
+                        ? context.ui('请按原站提示完成阅读要求，正文完整显示后再继续。')
                         : widget.request.manualSearch
-                        ? '请在原站搜索「${widget.request.searchKeyword}」，结果显示后再返回。'
+                        ? context.uiFormat('请在原站搜索「{0}」，结果显示后再返回。', [
+                          widget.request.searchKeyword ?? '',
+                        ])
                         : widget.searchView != null &&
                             widget.request.searchChallenge
-                        ? '请在原站表单填写验证码，完成后继续搜索「${widget.request.searchKeyword}」。'
+                        ? context.uiFormat('请在原站表单填写验证码，完成后继续搜索「{0}」。', [
+                          widget.request.searchKeyword ?? '',
+                        ])
                         : widget.request.searchEntry != null
-                        ? '请在原站搜索「${widget.request.searchKeyword}」，按网页提示填写验证码，结果显示后再返回。'
-                        : '请在网页内完成原站验证，显示正常书目或正文后再继续。',
+                        ? context.uiFormat('请在原站搜索「{0}」，按网页提示填写验证码，结果显示后再返回。', [
+                          widget.request.searchKeyword ?? '',
+                        ])
+                        : context.ui('请在网页内完成原站验证，显示正常书目或正文后再继续。'),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
-                    child: AppButton.filledIcon(
-                      onPressed:
-                          _initialized && !_checking && _current && !_blocked
-                              ? _continue
-                              : null,
-                      icon: const Icon(Icons.check_rounded),
-                      label: Text(
-                        _blocked
-                            ? '当前页面无法验证'
-                            : _checking
-                            ? context.ui('正在确认…')
-                            : widget.request.contentRequired
-                            ? '正文已完整，继续阅读'
-                            : widget.request.manualSearch
-                            ? context.ui('返回搜索结果')
-                            : widget.request.kind == BiliProbeKind.chapter
-                            ? '验证完成并继续阅读'
-                            : context.ui('验证完成并返回'),
-                      ),
-                    ),
+                    child:
+                        usesAppleGlass
+                            ? IosAccentPillButton(
+                              fullWidth: true,
+                              busy: _checking,
+                              onPressed:
+                                  _initialized &&
+                                          !_checking &&
+                                          _current &&
+                                          !_blocked
+                                      ? _continue
+                                      : null,
+                              label:
+                                  _blocked
+                                      ? context.ui('当前页面无法验证')
+                                      : _checking
+                                      ? context.ui('正在确认…')
+                                      : widget.request.contentRequired
+                                      ? context.ui('正文已完整，继续阅读')
+                                      : widget.request.manualSearch
+                                      ? context.ui('返回搜索结果')
+                                      : widget.request.kind ==
+                                          BiliProbeKind.chapter
+                                      ? context.ui('验证完成并继续阅读')
+                                      : context.ui('验证完成并返回'),
+                            )
+                            : AppButton.filledIcon(
+                              onPressed:
+                                  _initialized &&
+                                          !_checking &&
+                                          _current &&
+                                          !_blocked
+                                      ? _continue
+                                      : null,
+                              icon: const Icon(Icons.check_rounded),
+                              label: Text(
+                                _blocked
+                                    ? context.ui('当前页面无法验证')
+                                    : _checking
+                                    ? context.ui('正在确认…')
+                                    : widget.request.contentRequired
+                                    ? context.ui('正文已完整，继续阅读')
+                                    : widget.request.manualSearch
+                                    ? context.ui('返回搜索结果')
+                                    : widget.request.kind ==
+                                        BiliProbeKind.chapter
+                                    ? context.ui('验证完成并继续阅读')
+                                    : context.ui('验证完成并返回'),
+                              ),
+                            ),
                   ),
                 ],
               ),

@@ -1429,4 +1429,76 @@ const messages = <String, (String, String)>{
     "As the journal closed, the bell at the end of the corridor began to chime.",
     "合上日記本時，走廊盡頭的鐘聲剛好響起。",
   ),
+  "原站拒绝访问，当前页面没有可完成的验证。请返回并稍后重试。": (
+    "Access denied by the site; there is no verification available on this page. Go back and retry later.",
+    "原站拒絕存取，目前頁面沒有可完成的驗證。請返回並稍後重試。",
+  ),
+  "请按原站提示完成阅读要求，正文完整显示后再继续。": (
+    "Follow the site prompts to load the full chapter, then continue.",
+    "請按原站提示完成閱讀要求，正文完整顯示後再繼續。",
+  ),
+  "请在原站搜索「{0}」，结果显示后再返回。": (
+    'Search for "{0}" on the site, then return once results appear.',
+    "請在原站搜尋「{0}」，結果顯示後再返回。",
+  ),
+  "请在原站表单填写验证码，完成后继续搜索「{0}」。": (
+    'Complete the captcha in the site form, then continue searching "{0}".',
+    "請在原站表單填寫驗證碼，完成後繼續搜尋「{0}」。",
+  ),
+  "请在原站搜索「{0}」，按网页提示填写验证码，结果显示后再返回。": (
+    'Search for "{0}" on the site and complete any captcha, then return once results appear.',
+    "請在原站搜尋「{0}」，按網頁提示填寫驗證碼，結果顯示後再返回。",
+  ),
+  "请在网页内完成原站验证，显示正常书目或正文后再继续。": (
+    "Complete site verification in the page until normal content loads, then continue.",
+    "請在網頁內完成原站驗證，顯示正常書目或正文後再繼續。",
+  ),
+  "当前页面无法验证": ("Cannot verify on this page", "目前頁面無法驗證"),
+  "正文已完整，继续阅读": ("Chapter loaded, continue reading", "正文已完整，繼續閱讀"),
+  "验证完成并继续阅读": ("Verified, continue reading", "驗證完成並繼續閱讀"),
+  "当前页面没有可完成的验证。": (
+    "There is no verification available on this page.",
+    "目前頁面沒有可完成的驗證。",
+  ),
+  "请在原站网页内完成验证或登录，再返回重试。": (
+    "Complete verification or sign in on the page, then return and retry.",
+    "請在原站網頁內完成驗證或登入，再返回重試。",
+  ),
+  "网页显示首页书目后，点下方按钮返回。文库8的首页、详情、目录和正文会继续使用该站点会话。": (
+    "Once the homepage catalog appears, tap below to return. Wenku8 pages will reuse this site session.",
+    "網頁顯示首頁書目後，點下方按鈕返回。文庫8的首頁、詳情、目錄與正文會繼續使用該站點會話。",
+  ),
+  "采用网页首页并返回": ("Use web homepage and return", "採用網頁首頁並返回"),
+  "原站网页未能打开，可点右上角重试。": (
+    "Couldn't open site page. Tap refresh to retry.",
+    "原站網頁未能開啟，可點右上角重試。",
+  ),
+  "原站网页组件未能启动，请返回后重试。": (
+    "WebView failed to start. Go back and retry.",
+    "原站網頁元件未能啟動，請返回後重試。",
+  ),
+  "原站网页未能打开，请检查网络后重试。": (
+    "Couldn't open site page. Check your connection and retry.",
+    "原站網頁未能開啟，請檢查網路後重試。",
+  ),
+  "未能确认原站页面，请按网页提示完成后再试。": (
+    "Couldn't verify the page. Finish the prompt and retry.",
+    "未能確認原站頁面，請按網頁提示完成後再試。",
+  ),
+  "文库8网页组件未能启动，请返回后重试。": (
+    "Wenku8 WebView failed to start. Go back and retry.",
+    "文庫8網頁元件未能啟動，請返回後重試。",
+  ),
+  "未能加载应用中保存的文库8会话；可在站点内重新登录。": (
+    "Couldn't restore saved Wenku8 session; you can sign in on the site.",
+    "未能載入應用中儲存的文庫8會話；可在站點內重新登入。",
+  ),
+  "无法打开文库8页面，请检查网络后重试。": (
+    "Couldn't open Wenku8 page. Check your connection and retry.",
+    "無法開啟文庫8頁面，請檢查網路後重試。",
+  ),
+  "未能读取文库8首页，请返回首页并重试。": (
+    "Couldn't read Wenku8 homepage. Return to homepage and retry.",
+    "未能讀取文庫8首頁，請返回首頁並重試。",
+  ),
 };

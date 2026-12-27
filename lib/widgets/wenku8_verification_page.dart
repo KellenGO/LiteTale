@@ -12,6 +12,7 @@ import 'package:wild/src/rust/wenku8/models.dart' show HomeBlock;
 import 'package:wild/utils/wenku8_home_dom.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/wenku_webview.dart';
 
 /// Visible, ordinary site verification/login. Cookies stay in the WebView.
@@ -300,12 +301,12 @@ class _Wenku8VerificationPageState extends State<Wenku8VerificationPage> {
                   margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(error),
+                    child: Text(context.ui(error)),
                   ),
                 )
               else
                 MaterialBanner(
-                  content: Text(error),
+                  content: Text(context.ui(error)),
                   actions: [
                     AppButton.text(
                       onPressed: () => setState(() => _error = null),
@@ -330,42 +331,64 @@ class _Wenku8VerificationPageState extends State<Wenku8VerificationPage> {
                   children: [
                     Text(
                       _accessDenied
-                          ? '当前页面没有可完成的验证。'
+                          ? context.ui('当前页面没有可完成的验证。')
                           : widget.sessionOnly
-                          ? '请在原站网页内完成验证或登录，再返回重试。'
-                          : '网页显示首页书目后，点下方按钮返回。文库8的首页、详情、目录和正文会继续使用该站点会话。',
+                          ? context.ui('请在原站网页内完成验证或登录，再返回重试。')
+                          : context.ui(
+                            '网页显示首页书目后，点下方按钮返回。文库8的首页、详情、目录和正文会继续使用该站点会话。',
+                          ),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 8),
                     SizedBox(
                       width: double.infinity,
-                      child: AppButton.filledIcon(
-                        onPressed:
-                            !_initialized ||
-                                    _injectingSession ||
-                                    _extractingHome ||
-                                    _accessDenied
-                                ? null
-                                : _useLoadedHome,
-                        icon:
-                            _extractingHome
-                                ? Builder(
-                                  builder:
-                                      (context) => AppLoadingIndicator(
-                                        size: 18,
-                                        color: IconTheme.of(context).color,
-                                      ),
-                                )
-                                : const Icon(Icons.check_rounded),
-                        label: Text(
-                          _extractingHome
-                              ? context.ui('正在读取…')
-                              : widget.sessionOnly
-                              ? context.ui('验证完成并返回')
-                              : '采用网页首页并返回',
-                        ),
-                      ),
+                      child:
+                          usesAppleGlass
+                              ? IosAccentPillButton(
+                                fullWidth: true,
+                                busy: _extractingHome,
+                                onPressed:
+                                    !_initialized ||
+                                            _injectingSession ||
+                                            _extractingHome ||
+                                            _accessDenied
+                                        ? null
+                                        : _useLoadedHome,
+                                label:
+                                    _extractingHome
+                                        ? context.ui('正在读取…')
+                                        : widget.sessionOnly
+                                        ? context.ui('验证完成并返回')
+                                        : context.ui('采用网页首页并返回'),
+                              )
+                              : AppButton.filledIcon(
+                                onPressed:
+                                    !_initialized ||
+                                            _injectingSession ||
+                                            _extractingHome ||
+                                            _accessDenied
+                                        ? null
+                                        : _useLoadedHome,
+                                icon:
+                                    _extractingHome
+                                        ? Builder(
+                                          builder:
+                                              (context) => AppLoadingIndicator(
+                                                size: 18,
+                                                color:
+                                                    IconTheme.of(context).color,
+                                              ),
+                                        )
+                                        : const Icon(Icons.check_rounded),
+                                label: Text(
+                                  _extractingHome
+                                      ? context.ui('正在读取…')
+                                      : widget.sessionOnly
+                                      ? context.ui('验证完成并返回')
+                                      : context.ui('采用网页首页并返回'),
+                                ),
+                              ),
                     ),
                   ],
                 ),

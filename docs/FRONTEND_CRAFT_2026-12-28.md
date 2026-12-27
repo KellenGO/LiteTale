@@ -9,7 +9,7 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 - `AboutPage`: **no contributors added** (stays only in GitHub `main` README per `AGENTS.md`).
 - Dual-platform parity (`usesAppleGlass` iOS + `usesMaterialYou` Android), light & dark themes, reduced-motion support, `zh-Hans` / `zh-Hant` / `en` localization, and narrow-screen `320px @ 1.6x–1.8x textScale` overflow checks across new suites.
 
-## Completed Milestones (20 Commits)
+## Completed Milestones (21 Commits)
 
 | # | Commit | Area | Key Improvements |
 |---|--------|------|------------------|
@@ -32,7 +32,8 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 | 17 | `e9cdd77` | Comic History Timeline & Novel Detail l10n | Recency timeline headers + relative timestamps in `ComicHistoryView` / `ComicHistoryEntryCard` (consistent with `HistoryPage`), deterministic `now` forwarding from `HistoryPage`, localized iOS semantics label, and `NovelInfoPage` error snackbar l10n |
 | 18 | `5fdbb84` | Wenku8 Discovery Refresh & Detail Copy | Pull-to-refresh parity on `ToplistPage` & `ArticlelistPage` (both populated and empty states); `BookDetailsView` long-press title copy + iOS metadata l10n (`Anime adaptation`, `Updated ...`) + fixed double translation |
 | 19 | `038e296` | TTS Voice Panel & Comic Detail Copy | Active preview spinner per voice row, tinted error banner, API key visibility toggle & full l10n in `showListeningVoicePanel` / `_QwenSettingsDialog`; `ComicDetailPage` long-press title copy + `'已锁定'` l10n |
-| 20 | _(this commit)_ | Source Input, Recovery & Typography l10n | Paste/clear buttons & empty-submit guard in `showSourceInput`; `BiliRecoveryButton` l10n; `HuanmengVerificationPage` iOS parity & tinted error banner; localized `_TypographyLivePreview` specimen paragraphs |
+| 20 | `4bffa0d` | Source Input, Recovery & Typography l10n | Paste/clear buttons & empty-submit guard in `showSourceInput`; `BiliRecoveryButton` l10n; `HuanmengVerificationPage` iOS parity & tinted error banner; localized `_TypographyLivePreview` specimen paragraphs |
+| 21 | _(this commit)_ | Reactive Bookshelf Search & Verification Pages | `BookshelfSearchField` reactive clear button via `ValueListenableBuilder`; full l10n (21 keys) & iOS `IosAccentPillButton` CTA parity on `BiliVerificationPage` and `Wenku8VerificationPage` |
 
 ## Real Pre-Existing Bugs Fixed
 - `NovelDownloadPage`: 12px horizontal overflow in status pill at `320px @ 1.6x`.
