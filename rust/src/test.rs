@@ -144,8 +144,8 @@ async fn test_novel_info() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn test_add_bookshelf() -> anyhow::Result<()> {
     init_context().await?;
-    let response = CLIENT.add_bookshelf("1143").await?;
-    println!("response : {}", serde_json::to_string_pretty(&response)?);
+    CLIENT.add_bookshelf("1143").await?;
+    println!("response : ()");
     Ok(())
 }
 

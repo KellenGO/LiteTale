@@ -73,6 +73,7 @@ impl Entity {
     }
 
     /// 根据章节ID查找所有图片，按图片序号排序
+    #[allow(dead_code)]
     pub async fn find_by_chapter_id(chapter_id: &str) -> Result<Vec<Model>, DbErr> {
         Entity::find()
             .filter(Column::ChapterId.eq(chapter_id))
@@ -82,6 +83,7 @@ impl Entity {
     }
 
     /// 根据小说ID查找所有图片
+    #[allow(dead_code)]
     pub async fn find_by_aid(aid: &str) -> Result<Vec<Model>, DbErr> {
         Entity::find()
             .filter(Column::Aid.eq(aid))
@@ -90,6 +92,7 @@ impl Entity {
     }
 
     /// 根据卷ID查找所有图片
+    #[allow(dead_code)]
     pub async fn find_by_volume_id(volume_id: &str) -> Result<Vec<Model>, DbErr> {
         Entity::find()
             .filter(Column::VolumeId.eq(volume_id))
@@ -98,6 +101,7 @@ impl Entity {
     }
 
     /// 插入或更新图片信息
+    #[allow(dead_code)]
     pub async fn upsert(
         aid: &str,
         volume_id: &str,
@@ -174,6 +178,7 @@ impl Entity {
     }
 
     /// 根据小说ID删除所有图片
+    #[allow(dead_code)]
     pub async fn delete_by_aid(aid: &str) -> Result<(), DbErr> {
         Entity::delete_many()
             .filter(Column::Aid.eq(aid))
@@ -184,6 +189,7 @@ impl Entity {
     }
 
     /// 根据卷ID删除所有图片
+    #[allow(dead_code)]
     pub async fn delete_by_volume_id(volume_id: &str) -> Result<(), DbErr> {
         Entity::delete_many()
             .filter(Column::VolumeId.eq(volume_id))
@@ -194,6 +200,7 @@ impl Entity {
     }
 
     /// 根据章节ID删除所有图片
+    #[allow(dead_code)]
     pub async fn delete_by_chapter_id(chapter_id: &str) -> Result<(), DbErr> {
         Entity::delete_many()
             .filter(Column::ChapterId.eq(chapter_id))
@@ -204,6 +211,7 @@ impl Entity {
     }
 
     /// 删除所有图片
+    #[allow(dead_code)]
     pub async fn delete_all() -> Result<(), DbErr> {
         Entity::delete_many()
             .exec(get_connect().await.deref())

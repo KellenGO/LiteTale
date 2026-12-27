@@ -67,6 +67,7 @@ impl Entity {
         Self::save_or_update_cookie_in_db(db.deref(), cookie).await
     }
 
+    #[allow(dead_code)]
     pub async fn delete_by_domain(domain: &str) -> crate::Result<()> {
         let db = super::get_connect().await;
         Entity::delete_many()
@@ -76,6 +77,7 @@ impl Entity {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub async fn exists(name: &str) -> crate::Result<bool> {
         let db = super::get_connect().await;
         let exists = Entity::find()

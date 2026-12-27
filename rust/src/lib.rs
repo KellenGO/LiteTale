@@ -166,42 +166,6 @@ fn normalize_api_host(value: &str) -> Result<String> {
     Ok(format!("https://{host}"))
 }
 
-#[cfg(test)]
-mod api_host_tests {
-    #[test]
-    fn mirror_hosts_stay_in_the_shared_login_domain() {
-        for input in ["", "  "] {
-            assert_eq!(super::normalize_api_host(input).unwrap(), "");
-        }
-        for input in ["https://WWW.WENKU8.NET/", " https://www.wenku8.net:443 "] {
-            assert_eq!(
-                super::normalize_api_host(input).unwrap(),
-                "https://www.wenku8.net"
-            );
-        }
-        assert!(super::normalize_api_host("https://wenku8.net").is_ok());
-        assert!(super::normalize_api_host("https://mirror.wenku8.net").is_ok());
-        for input in [
-            "http://www.wenku8.net",
-            "https://wenku8.net.attacker.test",
-            "https://fakewenku8.net",
-            "https://wenku8.cc",
-            "https://example.test",
-            "https://u:p@www.wenku8.net",
-            "https://www.wenku8.net:8443",
-            "https://www.wenku8.net/book/1.htm",
-            "https://www.wenku8.net/?host=x",
-            "https://www.wenku8.net/#x",
-            "https://-bad.wenku8.net",
-        ] {
-            assert!(
-                super::normalize_api_host(input).is_err(),
-                "accepted {input}"
-            );
-        }
-    }
-}
-
 pub fn get_image_cache_dir() -> &'static str {
     IMAGE_CACHE_DIR.get().unwrap()
 }
@@ -328,4 +292,40 @@ fn random_android_ua() -> String {
         "Dalvik/2.1.0 (Linux; U; Android 15; {} Build/AQ3A.{}.{})",
         device, build_id, firefox_version
     )
+}
+
+#[cfg(test)]
+mod api_host_tests {
+    #[test]
+    fn mirror_hosts_stay_in_the_shared_login_domain() {
+        for input in ["", "  "] {
+            assert_eq!(super::normalize_api_host(input).unwrap(), "");
+        }
+        for input in ["https://WWW.WENKU8.NET/", " https://www.wenku8.net:443 "] {
+            assert_eq!(
+                super::normalize_api_host(input).unwrap(),
+                "https://www.wenku8.net"
+            );
+        }
+        assert!(super::normalize_api_host("https://wenku8.net").is_ok());
+        assert!(super::normalize_api_host("https://mirror.wenku8.net").is_ok());
+        for input in [
+            "http://www.wenku8.net",
+            "https://wenku8.net.attacker.test",
+            "https://fakewenku8.net",
+            "https://wenku8.cc",
+            "https://example.test",
+            "https://u:p@www.wenku8.net",
+            "https://www.wenku8.net:8443",
+            "https://www.wenku8.net/book/1.htm",
+            "https://www.wenku8.net/?host=x",
+            "https://www.wenku8.net/#x",
+            "https://-bad.wenku8.net",
+        ] {
+            assert!(
+                super::normalize_api_host(input).is_err(),
+                "accepted {input}"
+            );
+        }
+    }
 }

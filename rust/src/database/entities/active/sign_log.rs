@@ -79,6 +79,7 @@ impl Entity {
     }
 
     /// 获取签到记录列表
+    #[allow(dead_code)]
     pub async fn list_sign_log(offset: i32, limit: i32) -> crate::Result<Vec<Model>> {
         if limit <= 0 {
             return Ok(Vec::new());
@@ -122,6 +123,7 @@ impl Entity {
     }
 
     /// 删除所有签到记录
+    #[allow(dead_code)]
     pub async fn delete_all() -> crate::Result<()> {
         let db = super::get_connect().await;
         Entity::delete_many().exec(db.deref()).await?;

@@ -5,6 +5,7 @@ use sea_orm_migration::MigratorTrait;
 
 use crate::database::COOKIE_DB_CONNECT;
 
+#[allow(clippy::module_inception)]
 pub mod cookie;
 pub mod cookie_store;
 mod migrations;

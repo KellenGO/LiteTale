@@ -123,6 +123,7 @@ pub async fn novel_reader(aid: String) -> anyhow::Result<Vec<Volume>> {
     .await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn update_history(
     novel_id: &str,
     novel_name: &str,

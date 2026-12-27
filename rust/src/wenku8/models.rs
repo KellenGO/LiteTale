@@ -76,6 +76,7 @@ pub struct PageStats<T> {
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
+#[allow(dead_code)]
 pub struct SimpleNovelCover {
     pub title: String,
     pub aid: String,
@@ -97,6 +98,7 @@ pub struct Volume {
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
+#[allow(dead_code)]
 pub struct NovelDetail {
     pub aid: String,
     pub title: String,

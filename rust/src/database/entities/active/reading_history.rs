@@ -331,6 +331,7 @@ impl Entity {
         Ok(record)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn upsert_in_db(
         db: &impl ConnectionTrait,
         novel_id: &str,
@@ -380,6 +381,7 @@ impl Entity {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn upsert(
         novel_id: &str,
         novel_name: &str,

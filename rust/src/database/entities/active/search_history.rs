@@ -30,6 +30,7 @@ impl Entity {
     }
 
     /// 按照时间倒序获取指定类型的搜索记录
+    #[allow(dead_code)]
     pub async fn list_by_type(search_type: &str) -> crate::Result<Vec<Model>> {
         let db = get_connect().await;
         Ok(Entity::find()
@@ -181,6 +182,7 @@ pub(super) mod migrations {
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelatedEntity)]
+#[allow(dead_code)]
 pub enum RelatedEntity {}
 
 #[cfg(test)]

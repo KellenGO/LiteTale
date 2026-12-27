@@ -106,6 +106,7 @@ impl Entity {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub async fn delete_by_id(id: &str) -> Result<(), DbErr> {
         Entity::delete_many()
             .filter(Column::Id.eq(id))
@@ -115,6 +116,7 @@ impl Entity {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub async fn delete_all() -> Result<(), DbErr> {
         Entity::delete_many()
             .exec(get_connect().await.deref())
@@ -154,6 +156,7 @@ impl Entity {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub async fn has_failed(novel_id: &str) -> Result<bool, DbErr> {
         let has_failed = Entity::find()
             .filter(Column::NovelId.eq(novel_id))

@@ -67,6 +67,7 @@ impl Entity {
     }
 
     /// 根据小说ID查找所有章节，按卷ID和章节序号排序
+    #[allow(dead_code)]
     pub async fn find_by_aid(aid: &str) -> Result<Vec<Model>, DbErr> {
         Entity::find()
             .filter(Column::Aid.eq(aid))
@@ -77,6 +78,7 @@ impl Entity {
     }
 
     /// 根据卷ID查找所有章节，按章节序号排序
+    #[allow(dead_code)]
     pub async fn find_by_volume_id(volume_id: &str) -> Result<Vec<Model>, DbErr> {
         Entity::find()
             .filter(Column::VolumeId.eq(volume_id))
@@ -86,6 +88,7 @@ impl Entity {
     }
 
     /// 插入或更新章节信息
+    #[allow(clippy::too_many_arguments)]
     pub async fn upsert(
         id: &str,
         title: &str,
@@ -137,6 +140,7 @@ impl Entity {
     }
 
     /// 根据小说ID删除所有章节
+    #[allow(dead_code)]
     pub async fn delete_by_aid(aid: &str) -> Result<(), DbErr> {
         Entity::delete_many()
             .filter(Column::Aid.eq(aid))
@@ -147,6 +151,7 @@ impl Entity {
     }
 
     /// 根据卷ID删除所有章节
+    #[allow(dead_code)]
     pub async fn delete_by_volume_id(volume_id: &str) -> Result<(), DbErr> {
         Entity::delete_many()
             .filter(Column::VolumeId.eq(volume_id))
@@ -157,6 +162,7 @@ impl Entity {
     }
 
     /// 根据章节ID删除
+    #[allow(dead_code)]
     pub async fn delete_by_id(id: &str) -> Result<(), DbErr> {
         Entity::delete_many()
             .filter(Column::Id.eq(id))
@@ -167,6 +173,7 @@ impl Entity {
     }
 
     /// 删除所有章节
+    #[allow(dead_code)]
     pub async fn delete_all() -> Result<(), DbErr> {
         Entity::delete_many()
             .exec(get_connect().await.deref())

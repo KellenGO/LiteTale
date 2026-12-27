@@ -507,7 +507,10 @@ fn validate_setting(key: &str, raw: &str) -> Result<()> {
         );
     } else if key == "font_weight" {
         let weight: u16 = raw.parse()?;
-        ensure!((100..=900).contains(&weight) && weight % 100 == 0, "字重超出范围");
+        // Keep modulo check for Rust 1.90.0 MSRV compatibility.
+        #[allow(clippy::manual_is_multiple_of)]
+        let multiple_of_100 = weight % 100 == 0;
+        ensure!((100..=900).contains(&weight) && multiple_of_100, "字重超出范围");
     } else if key.ends_with("_color") {
         raw.parse::<u32>()?;
     } else if key == "reader_type" {

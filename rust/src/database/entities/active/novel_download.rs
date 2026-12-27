@@ -71,6 +71,7 @@ impl Entity {
             .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn upsert(
         novel_id: &str,
         novel_name: &str,
@@ -134,6 +135,7 @@ impl Entity {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub async fn update_download_status(novel_id: &str, download_status: i32) -> Result<(), DbErr> {
         let now = chrono::Utc::now().timestamp();
         Entity::update_many()
@@ -162,6 +164,7 @@ impl Entity {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub async fn delete_by_novel_id(novel_id: &str) -> Result<(), DbErr> {
         Entity::delete_many()
             .filter(Column::NovelId.eq(novel_id))
@@ -171,6 +174,7 @@ impl Entity {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub async fn delete_all() -> Result<(), DbErr> {
         Entity::delete_many()
             .exec(get_connect().await.deref())

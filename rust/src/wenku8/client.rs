@@ -688,6 +688,7 @@ impl Wenku8Client {
         Self::parse_index_at(&text, &api_host)
     }
 
+    #[cfg(test)]
     pub(crate) fn parse_index(text: &str) -> Result<Vec<HomeBlock>> {
         Self::parse_index_at(text, DEFAULT_API_HOST)
     }
@@ -1008,6 +1009,7 @@ impl Wenku8Client {
         Ok((current_page, max_page))
     }
 
+    #[allow(dead_code)]
     pub(crate) fn parse_tag_page(text: &str) -> Result<PageStats<NovelCover>> {
         let html = Html::parse_document(text);
         Self::parse_book_grid(&html)
@@ -1923,6 +1925,7 @@ impl Wenku8Client {
     }
 
     // search_type: articlename author
+    #[allow(dead_code)]
     pub async fn search(
         &self,
         search_type: &str,
@@ -1952,6 +1955,7 @@ impl Wenku8Client {
         Self::parse_search(text.as_str())
     }
 
+    #[allow(dead_code)]
     pub(crate) fn parse_search(text: &str) -> Result<PageStats<NovelCover>> {
         Self::parse_tag_page(text)
     }
