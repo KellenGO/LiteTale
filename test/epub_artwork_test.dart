@@ -499,4 +499,53 @@ void main() {
       }
     },
   );
+
+  test(
+    'artwork sanitizer drops noscript/template, requires full 8-byte PNG signature, and caps nesting depth',
+    () {
+      final fakePng = Uint8List.fromList([
+        137, 80, 78, 71, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      ]);
+      final builder = EpubArtworkBuilder(
+        resolve: (_, href) => href,
+        readCss: (_) => null,
+        readResource: (path) => path == 'fake.png' ? fakePng : null,
+      );
+      final output =
+          builder
+              .build(
+                html.parse(
+                  '<title>扉页</title>'
+                  '<div style="float:left">标题'
+                  '<noscript><img src="fake.png">leak-no</noscript>'
+                  '<template><p>leak-tpl</p></template>'
+                  '<img src="fake.png">'
+                  '</div>',
+                ),
+                'title.xhtml',
+              )!
+              .html;
+      expect(output, isNot(contains('leak-no')));
+      expect(output, isNot(contains('leak-tpl')));
+      expect(output, isNot(contains('<noscript')));
+      expect(output, isNot(contains('<template')));
+      expect(output, isNot(contains('data:image/png')));
+
+      final deepOpen = '<div>' * 300;
+      final deepClose = '</div>' * 300;
+      final deepBuilder = EpubArtworkBuilder(
+        resolve: (_, href) => href,
+        readCss: (_) => null,
+        readResource: (_) => null,
+      );
+      final deepOutput = deepBuilder.build(
+        html.parse(
+          '<title>扉页</title><div style="float:left">$deepOpen深层$deepClose</div>',
+        ),
+        'deep.xhtml',
+      );
+      expect(deepOutput, isNotNull);
+      expect(deepOutput!.html, isNot(contains('深层')));
+    },
+  );
 }

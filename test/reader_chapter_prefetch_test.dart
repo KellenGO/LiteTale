@@ -131,4 +131,16 @@ void main() {
       p.cancel();
     },
   );
+
+  test('planWindow clamps negative ahead and behind to zero safely', () {
+    final plan = ReaderChapterPrefetch.planWindow(
+      '1',
+      '2',
+      _volumes,
+      ahead: -3,
+      behind: -2,
+    );
+    expect(plan.windowCids, ['2']);
+    expect(plan.candidates, isEmpty);
+  });
 }

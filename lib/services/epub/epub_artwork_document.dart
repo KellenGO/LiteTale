@@ -215,7 +215,14 @@ class _PageBuilder {
         mime = magic == 'OTTO' ? 'font/otf' : 'font/ttf';
       } else if (magic == 'wOFF' || magic == 'wOF2') {
         mime = magic == 'wOFF' ? 'font/woff' : 'font/woff2';
-      } else if (data[0] == 137 && magic.substring(1) == 'PNG') {
+      } else if (data[0] == 137 &&
+          data[1] == 80 &&
+          data[2] == 78 &&
+          data[3] == 71 &&
+          data[4] == 13 &&
+          data[5] == 10 &&
+          data[6] == 26 &&
+          data[7] == 10) {
         mime = 'image/png';
       } else if (data[0] == 255 && data[1] == 216 && data[2] == 255) {
         mime = 'image/jpeg';
@@ -234,8 +241,9 @@ class _PageBuilder {
     return resources[target] = 'data:$mime;base64,${base64Encode(data)}';
   }
 
-  dom.Element clean(dom.Element input) {
+  dom.Element clean(dom.Element input, {int depth = 0}) {
     final output = dom.Element.tag(input.localName ?? 'div');
+    if (depth >= 256) return output;
     for (final name in [
       'class',
       'id',
@@ -268,7 +276,7 @@ class _PageBuilder {
         output.append(dom.Text(node.data));
       } else if (node is dom.Element) {
         if (_drop.contains(node.localName)) continue;
-        final child = clean(node);
+        final child = clean(node, depth: depth + 1);
         if (_tags.contains(node.localName)) {
           output.append(child);
         } else {
@@ -306,6 +314,8 @@ class _PageBuilder {
     'canvas',
     'svg',
     'math',
+    'noscript',
+    'template',
   };
   static const _tags = {
     'div',

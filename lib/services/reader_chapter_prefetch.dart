@@ -156,20 +156,22 @@ class ReaderChapterPrefetch {
     final index = flat.indexWhere((c) => c.cid == cid);
     if (index < 0) return (windowCids: const [], candidates: const []);
 
-    final start = (index - behind).clamp(0, flat.length - 1);
-    final end = (index + ahead).clamp(0, flat.length - 1);
+    final safeAhead = ahead < 0 ? 0 : ahead;
+    final safeBehind = behind < 0 ? 0 : behind;
+    final start = (index - safeBehind).clamp(0, flat.length - 1);
+    final end = (index + safeAhead).clamp(0, flat.length - 1);
     final windowCids = <String>[
       for (var i = start; i <= end; i++) flat[i].cid,
     ];
     final candidates = <Chapter>[];
     final seen = <String>{cid};
-    for (var offset = 1; offset <= ahead; offset++) {
+    for (var offset = 1; offset <= safeAhead; offset++) {
       final pos = index + offset;
       if (pos < flat.length && seen.add(flat[pos].cid)) {
         candidates.add(flat[pos]);
       }
     }
-    for (var offset = 1; offset <= behind; offset++) {
+    for (var offset = 1; offset <= safeBehind; offset++) {
       final pos = index - offset;
       if (pos >= 0 && seen.add(flat[pos].cid)) {
         candidates.add(flat[pos]);
