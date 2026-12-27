@@ -2,8 +2,12 @@ import 'dart:async';
 import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/services/huanmeng_api_session.dart';
+import 'package:wild/settings/settings_widgets.dart' show settingsAppBar;
 import 'package:wild/sources/book_source.dart';
 import 'package:wild/theme/horizontal_page_transitions.dart';
+import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
+import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/wenku_webview.dart';
 
@@ -168,12 +172,39 @@ class _HuanmengVerificationPageState extends State<HuanmengVerificationPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.ui('幻梦原站验证'))),
-    body: Column(
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final body = Column(
       children: [
         if (error != null)
-          Padding(padding: const EdgeInsets.all(12), child: Text(error!)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.error_outline_rounded,
+                    size: 18,
+                    color: colors.onErrorContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      context.ui(error!),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         Expanded(
           child:
               initialized
@@ -190,18 +221,35 @@ class _HuanmengVerificationPageState extends State<HuanmengVerificationPage> {
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
-                  child: AppButton.filled(
-                    onPressed: ready && !confirming ? _confirm : null,
-                    child: Text(context.ui('验证完成并继续')),
-                  ),
+                  child:
+                      usesAppleGlass
+                          ? IosAccentPillButton(
+                            onPressed: ready && !confirming ? _confirm : null,
+                            label: context.ui('验证完成并继续'),
+                            fullWidth: true,
+                          )
+                          : AppButton.filled(
+                            onPressed: ready && !confirming ? _confirm : null,
+                            child: Text(context.ui('验证完成并继续')),
+                          ),
                 ),
               ],
             ),
           ),
         ),
       ],
-    ),
-  );
+    );
+    if (usesAppleGlass) {
+      return IosTopBarScaffold(
+        appBar: settingsAppBar(context, context.ui('幻梦原站验证')),
+        body: body,
+      );
+    }
+    return Scaffold(
+      appBar: settingsAppBar(context, context.ui('幻梦原站验证')),
+      body: body,
+    );
+  }
   @override
   void dispose() {
     timer?.cancel();

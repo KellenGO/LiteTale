@@ -1263,9 +1263,9 @@ class _TypographyLivePreview extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('清晨的风掠过旧书页，窗外的樱花落了满地。', style: style),
+          Text(context.ui('清晨的风掠过旧书页，窗外的樱花落了满地。'), style: style),
           SizedBox(height: paragraphSpacing.clamp(0.0, 40.0)),
-          Text('合上日记本时，走廊尽头的钟声刚好响起。', style: style),
+          Text(context.ui('合上日记本时，走廊尽头的钟声刚好响起。'), style: style),
         ],
       ),
     );

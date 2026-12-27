@@ -125,10 +125,10 @@ class _BiliRecoveryButtonState extends State<BiliRecoveryButton> {
       icon: const Icon(Icons.open_in_browser_rounded),
       label: Text(
         request.contentRequired
-            ? '打开原站加载完整正文'
+            ? context.ui('打开原站加载完整正文')
             : request.manualSearch
             ? context.ui('在应用内继续搜索')
-            : '打开哔哩原站验证',
+            : context.ui('打开哔哩原站验证'),
       ),
     );
   }

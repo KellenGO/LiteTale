@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:wild/l10n/app_strings.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/widgets/platform_controls.dart';
@@ -97,6 +98,21 @@ class _SourceInputDialog extends StatefulWidget {
 class _SourceInputDialogState extends State<_SourceInputDialog> {
   late final _controller = TextEditingController(text: widget.initial);
 
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim();
+    if (!mounted || text == null || text.isEmpty) return;
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  void _submit() {
+    final value = _controller.text.trim();
+    if (value.isNotEmpty) Navigator.pop(context, value);
+  }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -104,29 +120,53 @@ class _SourceInputDialogState extends State<_SourceInputDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog.adaptive(
-    title: Text(widget.title),
-    scrollable: true,
-    content: AppTextField(
-      controller: _controller,
-      autofocus: true,
-      autocorrect: !widget.url,
-      enableSuggestions: !widget.url,
-      keyboardType: widget.url ? TextInputType.url : TextInputType.text,
-      textInputAction: TextInputAction.done,
-      onSubmitted: (value) => Navigator.pop(context, value),
-      maxLines: 1,
-      decoration: InputDecoration(labelText: widget.label),
-    ),
-    actions: [
-      AppButton.text(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.ui('取消')),
-      ),
-      AppButton.filled(
-        onPressed: () => Navigator.pop(context, _controller.text),
-        child: Text(context.ui('确定')),
-      ),
-    ],
+  Widget build(BuildContext context) => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: _controller,
+    builder: (context, value, _) {
+      final hasText = value.text.trim().isNotEmpty;
+      return AlertDialog.adaptive(
+        title: Text(widget.title),
+        scrollable: true,
+        content: AppTextField(
+          controller: _controller,
+          autofocus: true,
+          autocorrect: !widget.url,
+          enableSuggestions: !widget.url,
+          keyboardType: widget.url ? TextInputType.url : TextInputType.text,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          maxLines: 1,
+          decoration: InputDecoration(
+            labelText: widget.label,
+            suffixIcon:
+                value.text.isNotEmpty
+                    ? IconButton(
+                      key: const ValueKey('source-input-clear'),
+                      tooltip: context.ui('清空'),
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: _controller.clear,
+                    )
+                    : widget.url
+                    ? IconButton(
+                      key: const ValueKey('source-input-paste'),
+                      tooltip: context.ui('粘贴'),
+                      icon: const Icon(Icons.content_paste_rounded, size: 18),
+                      onPressed: _paste,
+                    )
+                    : null,
+          ),
+        ),
+        actions: [
+          AppButton.text(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.ui('取消')),
+          ),
+          AppButton.filled(
+            onPressed: hasText ? _submit : null,
+            child: Text(context.ui('确定')),
+          ),
+        ],
+      );
+    },
   );
 }

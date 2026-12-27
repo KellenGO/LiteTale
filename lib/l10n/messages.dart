@@ -1409,4 +1409,24 @@ const messages = <String, (String, String)>{
   "配置百炼 API Key": ("Configure Bailian API Key", "設定百煉 API Key"),
   "更换百炼 API Key": ("Change Bailian API Key", "更換百煉 API Key"),
   "请输入有效的百炼 API Key": ("Enter a valid Bailian API Key", "請輸入有效的百煉 API Key"),
+  "粘贴": ("Paste", "貼上"),
+  "打开原站加载完整正文": ("Open site to load full chapter", "開啟原站載入完整正文"),
+  "打开哔哩原站验证": ("Open Bili site verification", "開啟嗶哩原站驗證"),
+  "原站页面暂时无法打开，请稍后重试。": (
+    "Couldn't open the site page. Please retry.",
+    "原站頁面暫時無法開啟，請稍後重試。",
+  ),
+  "原站尚未返回有效书籍数据，请完成验证后重试。": (
+    "The site hasn't returned valid book data yet. Complete verification and retry.",
+    "原站尚未傳回有效書籍資料，請完成驗證後重試。",
+  ),
+  "验证未完成，请稍后重试。": ("Verification wasn't completed. Please retry.", "驗證未完成，請稍後重試。"),
+  "清晨的风掠过旧书页，窗外的樱花落了满地。": (
+    "A morning breeze brushed the old pages as cherry blossoms fell outside.",
+    "清晨的風掠過舊書頁，窗外的櫻花落了滿地。",
+  ),
+  "合上日记本时，走廊尽头的钟声刚好响起。": (
+    "As the journal closed, the bell at the end of the corridor began to chime.",
+    "合上日記本時，走廊盡頭的鐘聲剛好響起。",
+  ),
 };
