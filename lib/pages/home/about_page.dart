@@ -1,6 +1,7 @@
 import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wild/pages/update_cubit.dart';
@@ -249,11 +250,43 @@ class AboutPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Center(
-                  child: Text(
-                    context.uiFormat('版本 {0}', [AppInfo.version]),
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w400,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  child: Semantics(
+                    button: true,
+                    child: InkWell(
+                      key: const ValueKey('about-copy-version'),
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () async {
+                        await Clipboard.setData(
+                          ClipboardData(
+                            text: '${AppInfo.appName} v${AppInfo.version}',
+                          ),
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            SnackBar(
+                              content: Text(context.ui('已复制版本信息')),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          context.uiFormat('版本 {0}', [AppInfo.version]),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w400,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -37,6 +37,23 @@ import 'paragraph_spacing_cubit.dart';
 import 'reader_route.dart';
 import 'theme_cubit.dart';
 
+/// Formats the TTS sleep timer control label with a live MM:SS countdown.
+String formatListeningSleepLabel(
+  BuildContext context,
+  int sleepChoice,
+  Duration? remaining,
+) {
+  if (sleepChoice == 0) return context.ui('定时停止');
+  if (sleepChoice == -1) return context.ui('本章结束');
+  if (remaining != null && remaining > Duration.zero) {
+    final totalSeconds = remaining.inSeconds.clamp(1, 36000);
+    final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+  return context.ui('定时已设置');
+}
+
 class ReaderListeningPage extends StatefulWidget {
   const ReaderListeningPage({
     super.key,
@@ -81,6 +98,9 @@ class _ReaderListeningPageState extends State<ReaderListeningPage>
   ReadRequest? _chapterRequest;
   Chapter? _retryChapter;
   Timer? _timer;
+  Timer? _sleepTicker;
+  DateTime? _sleepEndsAt;
+  Duration? _sleepRemaining;
   int _sleepChoice = 0, _followRevision = 0, _resumeRevision = 0;
   int _voiceRevision = 0;
   bool _showMenu = false,
@@ -183,6 +203,9 @@ class _ReaderListeningPageState extends State<ReaderListeningPage>
     _rememberPosition();
     _closing = true;
     _timer?.cancel();
+    _sleepTicker?.cancel();
+    _sleepEndsAt = null;
+    _sleepRemaining = null;
     _chapterRequest?.cancel();
     _speech.suspend();
     unawaited(_stopPreview());
@@ -475,15 +498,40 @@ class _ReaderListeningPageState extends State<ReaderListeningPage>
     );
     if (value == null || !_valid) return;
     _timer?.cancel();
-    setState(() => _sleepChoice = value);
+    _sleepTicker?.cancel();
+    _sleepEndsAt = null;
+    _sleepRemaining = null;
+    setState(() {
+      _sleepChoice = value;
+      if (value > 0) {
+        final duration = Duration(minutes: value);
+        _sleepEndsAt = DateTime.now().add(duration);
+        _sleepRemaining = duration;
+      }
+    });
     if (value > 0) {
       _timer = Timer(Duration(minutes: value), () {
         if (!_valid) return;
+        _sleepTicker?.cancel();
+        _sleepEndsAt = null;
+        _sleepRemaining = null;
         _resumeRevision++;
         _autoplayAfterChapter = false;
         _speech.suspend();
         unawaited(_stopPreview());
         setState(() => _sleepChoice = 0);
+      });
+      _sleepTicker = Timer.periodic(const Duration(seconds: 1), (ticker) {
+        if (!_valid || _sleepEndsAt == null) {
+          ticker.cancel();
+          return;
+        }
+        final remaining = _sleepEndsAt!.difference(DateTime.now());
+        if (remaining <= Duration.zero) {
+          ticker.cancel();
+          return;
+        }
+        setState(() => _sleepRemaining = remaining);
       });
     }
   }
@@ -822,7 +870,11 @@ class _ReaderListeningPageState extends State<ReaderListeningPage>
                   : null;
           final play = available ? _togglePlayback : null;
           final playbackLabel = _speech.playing ? '暂停' : '播放';
-          final sleepLabel = _sleepChoice == 0 ? '定时停止' : '定时已设置';
+          final sleepLabel = formatListeningSleepLabel(
+            context,
+            _sleepChoice,
+            _sleepRemaining,
+          );
           return Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -1004,6 +1056,9 @@ class _ReaderListeningPageState extends State<ReaderListeningPage>
               sleepLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ),

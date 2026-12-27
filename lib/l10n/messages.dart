@@ -1268,4 +1268,5 @@ const messages = <String, (String, String)>{
   "昨天 {0}": ("Yesterday {0}", "昨天 {0}"),
   "更早": ("Earlier", "更早"),
   "最近搜索": ("Recent searches", "最近搜尋"),
+  "已复制版本信息": ("Version copied", "已複製版本資訊"),
 };
