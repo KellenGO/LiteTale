@@ -489,6 +489,7 @@ class _HistoryPageState extends State<HistoryPage> {
               key: ValueKey(comicEntry.key),
               entry: comicEntry.progress,
               sourceLabel: comicEntry.sourceLabel,
+              now: current,
               resolveRepository: () => _resolveComicRepo(comicEntry),
               onDelete: () async {
                 await comics.removeHistoryForSource(
@@ -652,6 +653,7 @@ class _HistoryPageState extends State<HistoryPage> {
               key: ValueKey(comicEntry.key),
               entry: comicEntry.progress,
               sourceLabel: comicEntry.sourceLabel,
+              now: current,
               resolveRepository: () => _resolveComicRepo(comicEntry),
               onDelete: () async {
                 await comics.removeHistoryForSource(

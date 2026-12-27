@@ -306,7 +306,9 @@ class _IosNovelInfoScaffold extends StatelessWidget {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      error == null ? context.ui('目录已刷新') : '刷新失败: $error',
+                      error == null
+                          ? context.ui('目录已刷新')
+                          : context.uiFormat('刷新失败：{0}', [error]),
                     ),
                   ),
                 );
@@ -622,7 +624,7 @@ Future<void> _toggleBookShelf(BuildContext context, String novelId) async {
     final wenku8 = sourceOf(novelId) == SourceId.wenku8;
     final message =
         !wenku8
-            ? '操作失败: $e'
+            ? context.uiFormat('操作失败：{0}', [e])
             : e is Wenku8BrowserException
             ? e.message
             : wenku8ReadErrorMessage(e);

@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:wild/comics/comics.dart';
 import 'package:wild/cubits/comics/comic_repository_scope.dart';
 import 'package:wild/theme/ios_dock_insets.dart';
 import 'package:wild/theme/material_you.dart';
+import 'package:wild/utils/history_timeline.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/widgets/book_grid_delegate.dart';
 import 'package:wild/widgets/comics/comic_cover_card.dart';
@@ -133,9 +133,10 @@ class ComicBookshelfView extends StatelessWidget {
 /// layout (80x120 cover, title, source/meta, last read timestamp, chapter
 /// capsule, and long-press delete confirmation).
 class ComicHistoryView extends StatelessWidget {
-  const ComicHistoryView({super.key, required this.repository});
+  const ComicHistoryView({super.key, required this.repository, this.now});
 
   final ComicRepository repository;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +151,14 @@ class ComicHistoryView extends StatelessWidget {
             message: context.ui('暂无阅读历史'),
           );
         }
+        final current = now ?? DateTime.now();
+        final timeline = groupHistoryByRecency(
+          history,
+          timestampOf: (entry) => entry.updatedAt.toLocal(),
+          now: current,
+        );
+        final theme = Theme.of(context);
+        final colors = theme.colorScheme;
         return ListView.builder(
           key: const PageStorageKey('history/comics'),
           cacheExtent: apple ? 160 : null,
@@ -165,18 +174,46 @@ class ComicHistoryView extends StatelessWidget {
                     0,
                     24 + IosDockInsets.bottomOf(context),
                   ),
-          itemCount: history.length,
+          itemCount: timeline.length,
           itemBuilder: (context, index) {
+            final row = timeline[index];
+            if (row is HistoryTimelineHeader<ComicProgress>) {
+              return Padding(
+                key: ValueKey('comic-history-group-${row.bucket.name}'),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
+                child: Row(
+                  children: [
+                    Text(
+                      context.ui(historyRecencyLabelKey(row.bucket)),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${row.count}',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant.withValues(alpha: 0.72),
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+            final progress = (row as HistoryTimelineItem<ComicProgress>).item;
             return ComicHistoryEntryCard(
-              key: ValueKey('comic-history-${history[index].comicId}'),
-              entry: history[index],
+              key: ValueKey('comic-history-${progress.comicId}'),
+              entry: progress,
+              now: current,
               sourceLabel:
                   repository.config.site.displayName.isNotEmpty
                       ? repository.config.site.displayName
-                      : history[index].site.displayName,
+                      : progress.site.displayName,
               resolveRepository: () async => repository,
               onDelete: () async {
-                await repository.removeHistory(history[index].comicId);
+                await repository.removeHistory(progress.comicId);
                 ComicWorkspaceController.instance.notifyLibraryChanged();
               },
             );
@@ -194,10 +231,12 @@ class ComicHistoryEntryCard extends StatelessWidget {
     required this.resolveRepository,
     required this.onDelete,
     this.sourceLabel,
+    this.now,
   });
 
   final ComicProgress entry;
   final String? sourceLabel;
+  final DateTime? now;
   final Future<ComicRepository?> Function() resolveRepository;
   final Future<void> Function() onDelete;
 
@@ -285,7 +324,6 @@ class ComicHistoryEntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final dateFormat = DateFormat('yyyy-MM-dd HH:mm');
     final capsuleLabel = _capsuleLabel(context);
     final resolvedSourceLabel =
         (sourceLabel != null && sourceLabel!.isNotEmpty)
@@ -375,7 +413,11 @@ class ComicHistoryEntryCard extends StatelessWidget {
                     Text(
                       context.uiField(
                         context.ui('最后阅读'),
-                        dateFormat.format(entry.updatedAt.toLocal()),
+                        formatHistoryRelativeTime(
+                          context,
+                          entry.updatedAt.toLocal(),
+                          now: now,
+                        ),
                       ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
@@ -396,7 +438,9 @@ class ComicHistoryEntryCard extends StatelessWidget {
                             horizontal: 14,
                             vertical: 8,
                           ),
-                          semanticsLabel: '继续阅读：$capsuleLabel',
+                          semanticsLabel: context.uiFormat('继续阅读：{0}', [
+                            capsuleLabel,
+                          ]),
                           onPressed: () => unawaited(_resumeChapter(context)),
                         ),
                       )
