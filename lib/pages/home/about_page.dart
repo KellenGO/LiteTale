@@ -20,12 +20,18 @@ import 'package:wild/widgets/update_checker.dart';
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
 
-  Future<void> _launchUrl(String url) async {
-    final uri = Uri.parse(url);
-    if (!await canLaunchUrl(uri)) {
-      throw Exception('Could not launch $url');
+  Future<void> _launchUrl(BuildContext context, String url) async {
+    try {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri) && await launchUrl(uri)) return;
+    } catch (_) {
+      // Fall through to quiet snackbar feedback below.
     }
-    await launchUrl(uri);
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.ui('无法打开浏览器，请稍后重试'))),
+      );
+    }
   }
 
   Future<void> _checkUpdate(BuildContext context) async {
@@ -164,7 +170,10 @@ class AboutPage extends StatelessWidget {
                 title: context.ui('查看 LiteTale 源代码'),
                 trailing: externalTrailing,
                 onTap:
-                    () => _launchUrl('https://github.com/metaMMY07/LiteTale'),
+                    () => _launchUrl(
+                      context,
+                      'https://github.com/metaMMY07/LiteTale',
+                    ),
               ),
               divider(IosSettingsSection.titleStartIndent),
               row(
@@ -172,7 +181,8 @@ class AboutPage extends StatelessWidget {
                 materialIcon: Icons.account_tree_outlined,
                 title: context.ui('查看上游 Wild 项目'),
                 trailing: externalTrailing,
-                onTap: () => _launchUrl('https://github.com/niuhuan/wild'),
+                onTap:
+                    () => _launchUrl(context, 'https://github.com/niuhuan/wild'),
               ),
             ],
           ),
@@ -376,7 +386,7 @@ class AboutPage extends StatelessWidget {
                   Semantics(
                     liveRegion: true,
                     child: Text(
-                      state.message,
+                      context.ui(state.message),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w400,
@@ -419,6 +429,7 @@ class AboutPage extends StatelessWidget {
                           AppButton.textIcon(
                             onPressed:
                                 () => _launchUrl(
+                                  context,
                                   'https://github.com/metaMMY07/LiteTale',
                                 ),
                             icon: const Icon(Icons.code),
@@ -427,6 +438,7 @@ class AboutPage extends StatelessWidget {
                           AppButton.textIcon(
                             onPressed:
                                 () => _launchUrl(
+                                  context,
                                   'https://github.com/niuhuan/wild',
                                 ),
                             icon: const Icon(Icons.account_tree_outlined),

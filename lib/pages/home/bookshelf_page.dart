@@ -180,6 +180,7 @@ class _OrganizedBookshelfPageState extends State<_OrganizedBookshelfPage> {
     final folderId = widget.folderId;
     final folder = folderId == null ? null : _organization.folder(folderId);
     final sourceEntries = _shelfSourceEntries(
+      context,
       state,
       _allComicEntries,
       includeComics: folderId == null,
@@ -210,6 +211,7 @@ class _OrganizedBookshelfPageState extends State<_OrganizedBookshelfPage> {
         isAllSources
             ? context.ui("全部书源")
             : _shelfSourceLabel(
+              context,
               effectiveValue,
               isAllSources: isAllSources,
               showingComics: showingComics,
@@ -1393,13 +1395,14 @@ ShelfCover _shelfCover(LocalShelfEntry entry) {
 typedef ShelfSourceEntry = ({String value, String label, bool isComic});
 
 List<ShelfSourceEntry> _shelfSourceEntries(
+  BuildContext context,
   BookshelfState state,
   List<AllComicShelfEntry> comicEntries, {
   required bool includeComics,
 }) {
   final seen = <String>{};
   final entries = <ShelfSourceEntry>[
-    (value: 'all', label: '全部书源', isComic: false),
+    (value: 'all', label: context.ui('全部书源'), isComic: false),
   ];
   if (state.wenku8Enabled &&
       state.wenku8Books.isNotEmpty &&
@@ -1414,7 +1417,10 @@ List<ShelfSourceEntry> _shelfSourceEntries(
     if (entry.value.isNotEmpty && seen.add(entry.key.name)) {
       entries.add((
         value: entry.key.name,
-        label: entry.key.isRule ? '${entry.key.label}（导入）' : entry.key.label,
+        label:
+            entry.key.isRule
+                ? context.uiFormat('{0}（导入）', [entry.key.label])
+                : entry.key.label,
         isComic: false,
       ));
     }
@@ -1427,7 +1433,7 @@ List<ShelfSourceEntry> _shelfSourceEntries(
     if (copyEntry != null && seen.add(copyEntry.sourceValue)) {
       entries.add((
         value: copyEntry.sourceValue,
-        label: '${copyEntry.sourceLabel}（漫画）',
+        label: context.uiFormat('{0}（漫画）', [copyEntry.sourceLabel]),
         isComic: true,
       ));
     }
@@ -1435,7 +1441,7 @@ List<ShelfSourceEntry> _shelfSourceEntries(
       if (seen.add(entry.sourceValue)) {
         entries.add((
           value: entry.sourceValue,
-          label: '${entry.sourceLabel}（漫画）',
+          label: context.uiFormat('{0}（漫画）', [entry.sourceLabel]),
           isComic: true,
         ));
       }
@@ -1459,6 +1465,7 @@ SourceId? _resolveShelfNovelSource(BookshelfState state, String value) {
 }
 
 String _shelfSourceLabel(
+  BuildContext context,
   String effectiveValue, {
   required bool isAllSources,
   required bool showingComics,
@@ -1466,7 +1473,7 @@ String _shelfSourceLabel(
   required List<ShelfSourceEntry> sourceEntries,
   required List<AllComicShelfEntry> comicEntries,
 }) {
-  if (isAllSources) return '全部书源';
+  if (isAllSources) return context.ui('全部书源');
   if (showingComics) {
     for (final entry in comicEntries) {
       if (entry.sourceValue == effectiveValue) return entry.sourceLabel;
@@ -1478,7 +1485,7 @@ String _shelfSourceLabel(
       ],
     );
   }
-  return source?.label ?? '全部书源';
+  return source?.label ?? context.ui('全部书源');
 }
 
 Future<bool> _confirmAndRemoveShelfComic(

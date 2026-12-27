@@ -125,6 +125,7 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
   Widget _buildMainScaffold(BuildContext context, BookshelfState state) {
     final cubit = context.read<BookshelfCubit>();
     final entries = _shelfSourceEntries(
+      context,
       state,
       _allComicEntries,
       includeComics: true,
@@ -146,6 +147,7 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
             : _resolveShelfNovelSource(state, effectiveValue);
     final selectedValue = effectiveValue;
     final selectedLabel = _shelfSourceLabel(
+      context,
       effectiveValue,
       isAllSources: isAllSources,
       showingComics: showingComics,

@@ -21,6 +21,8 @@ Future<void> showUpdatePrompt(
       final theme = Theme.of(dialog);
       final colors = theme.colorScheme;
       final apple = usesAppleGlass;
+      final dark = theme.brightness == Brightness.dark;
+      final notes = info.body.trim();
       final buttonStyle =
           apple
               ? FilledButton.styleFrom(
@@ -51,12 +53,69 @@ Future<void> showUpdatePrompt(
                 children: [
                   Text(context.ui('检测到新版本'), style: theme.textTheme.titleLarge),
                   const SizedBox(height: 8),
+                  Container(
+                    key: const ValueKey('update-prompt-version'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: ShapeDecoration(
+                      color:
+                          apple
+                              ? colors.primary.withValues(
+                                alpha: dark ? 0.22 : 0.12,
+                              )
+                              : colors.primaryContainer,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Text(
+                      info.version,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color:
+                            apple ? colors.primary : colors.onPrimaryContainer,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Text(
                     context.ui('要更新吗？'),
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
                   ),
+                  if (notes.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      key: const ValueKey('update-prompt-notes'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color:
+                            apple
+                                ? colors.onSurface.withValues(
+                                  alpha: dark ? 0.08 : 0.05,
+                                )
+                                : colors.surfaceContainerHighest.withValues(
+                                  alpha: 0.6,
+                                ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 160),
+                        child: SingleChildScrollView(
+                          child: Text(
+                            notes,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              height: 1.45,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -67,6 +126,8 @@ Future<void> showUpdatePrompt(
                           onPressed: () => Navigator.pop(dialog, false),
                           child: Text(
                             context.ui('暂不'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                           ),
                         ),
@@ -78,6 +139,8 @@ Future<void> showUpdatePrompt(
                           onPressed: () => Navigator.pop(dialog, true),
                           child: Text(
                             context.ui('打开 GitHub'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                           ),
                         ),

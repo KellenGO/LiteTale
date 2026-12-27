@@ -26,6 +26,8 @@ const messages = <String, (String, String)>{
   "{0} 天": ("{0} d", "{0} 天"),
   "{0} 次": ("{0}×", "{0} 次"),
   "{0} 章": ("Chapters {0}", "{0} 章"),
+  "{0}（导入）": ("{0} (Imported)", "{0}（匯入）"),
+  "{0}（漫画）": ("{0} (Comic)", "{0}（漫畫）"),
   "一": ("Mon", "一"),
   "一本书可以加入多个分类。整理分类不会复制或移动文件，也不会改变阅读记录。": (
     "A book can be in several categories. Organizing books keeps your files and reading progress unchanged.",
@@ -347,6 +349,10 @@ const messages = <String, (String, String)>{
   "已导入漫画源": ("Imported sources", "已匯入漫畫源"),
   "已导出图片": ("Image exported", "已匯出圖片"),
   "已收藏": ("Saved", "已收藏"),
+  "已发布版本号与当前相同": (
+    "Published version matches current",
+    "已發佈版本號與目前相同",
+  ),
   "已是最新版本": ("Up to date", "已是最新版本"),
   "已添加书源": ("Added sources", "已新增書源"),
   "已清理漫画图片缓存": ("Comic image cache cleared", "已清理漫畫圖片快取"),

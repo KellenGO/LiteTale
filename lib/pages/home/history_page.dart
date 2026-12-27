@@ -134,6 +134,7 @@ class _HistoryPageState extends State<HistoryPage> {
                       ? historyState.histories
                       : const <w8.ReadingHistory>[];
               final entries = _historySourceEntries(
+                context,
                 allNovels,
                 _allComicHistories,
               );
@@ -158,6 +159,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   isAllSources
                       ? context.ui("全部书源")
                       : _historySourceLabel(
+                        context,
                         effectiveValue,
                         isAllSources: isAllSources,
                         showingComics: showingComics,
@@ -688,12 +690,13 @@ int _historyTimestampMs(Object? v) {
 }
 
 List<_HistorySourceEntry> _historySourceEntries(
+  BuildContext context,
   List<w8.ReadingHistory> novels,
   List<AllComicHistoryEntry> comics,
 ) {
   final seen = <String>{};
   final entries = <_HistorySourceEntry>[
-    (value: 'all', label: '全部书源', isComic: false),
+    (value: 'all', label: context.ui('全部书源'), isComic: false),
   ];
   final novelSources = <SourceId>{
     for (final h in novels)
@@ -703,7 +706,10 @@ List<_HistorySourceEntry> _historySourceEntries(
     if (novelSources.contains(source) && seen.add(source.name)) {
       entries.add((
         value: source.name,
-        label: source.isRule ? '${source.label}（导入）' : source.label,
+        label:
+            source.isRule
+                ? context.uiFormat('{0}（导入）', [source.label])
+                : source.label,
         isComic: false,
       ));
     }
@@ -720,7 +726,7 @@ List<_HistorySourceEntry> _historySourceEntries(
   if (copyEntry != null && seen.add(copyEntry.sourceValue)) {
     entries.add((
       value: copyEntry.sourceValue,
-      label: '${copyEntry.sourceLabel}（漫画）',
+      label: context.uiFormat('{0}（漫画）', [copyEntry.sourceLabel]),
       isComic: true,
     ));
   }
@@ -728,7 +734,7 @@ List<_HistorySourceEntry> _historySourceEntries(
     if (seen.add(entry.sourceValue)) {
       entries.add((
         value: entry.sourceValue,
-        label: '${entry.sourceLabel}（漫画）',
+        label: context.uiFormat('{0}（漫画）', [entry.sourceLabel]),
         isComic: true,
       ));
     }
@@ -751,6 +757,7 @@ SourceId? _resolveHistoryNovelSource(
 }
 
 String _historySourceLabel(
+  BuildContext context,
   String effectiveValue, {
   required bool isAllSources,
   required bool showingComics,
@@ -758,7 +765,7 @@ String _historySourceLabel(
   required List<_HistorySourceEntry> entries,
   required List<AllComicHistoryEntry> comicEntries,
 }) {
-  if (isAllSources) return '全部书源';
+  if (isAllSources) return context.ui('全部书源');
   if (showingComics) {
     for (final entry in comicEntries) {
       if (entry.sourceValue == effectiveValue) return entry.sourceLabel;
@@ -770,7 +777,7 @@ String _historySourceLabel(
       ],
     );
   }
-  return source?.label ?? '全部书源';
+  return source?.label ?? context.ui('全部书源');
 }
 
 class _HistoryDateHeader extends StatelessWidget {
