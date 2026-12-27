@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:wild/models/source_comment.dart';
 import 'package:wild/services/read_request.dart';
 import 'package:wild/sources/book_source.dart';
@@ -429,6 +430,27 @@ class _CommentTile extends StatefulWidget {
 
 class _CommentTileState extends State<_CommentTile> {
   bool _revealed = false, _expanded = false, _replies = false;
+
+  bool get _canCopy {
+    final comment = widget.comment;
+    if (comment.spoiler && !_revealed) return false;
+    return comment.content.trim().isNotEmpty || comment.title.trim().isNotEmpty;
+  }
+
+  Future<void> _copyComment() async {
+    final comment = widget.comment;
+    final title = comment.title.trim();
+    final text = title.isEmpty ? comment.content : '$title\n${comment.content}';
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(context.ui('已复制评论')),
+      ),
+    );
+  }
+
   @override
   void didUpdateWidget(_CommentTile oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -458,13 +480,35 @@ class _CommentTileState extends State<_CommentTile> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    comment.author.isEmpty
-                        ? context.ui('匿名读者')
-                        : comment.author,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          comment.author.isEmpty
+                              ? context.ui('匿名读者')
+                              : comment.author,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (_canCopy)
+                        IconButton(
+                          key: ValueKey('comment-copy-${comment.id}'),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 28,
+                            height: 28,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 16,
+                          color: theme.colorScheme.onSurfaceVariant,
+                          tooltip: context.ui('复制评论'),
+                          onPressed: _copyComment,
+                          icon: const Icon(Icons.copy_rounded),
+                        ),
+                    ],
                   ),
                   if (comment.time.isNotEmpty) ...[
                     const SizedBox(height: 4),
@@ -508,8 +552,10 @@ class _CommentTileState extends State<_CommentTile> {
                         onPressed: () => setState(() => _replies = !_replies),
                         child: Text(
                           _replies
-                              ? '收起回复 / 引用'
-                              : '查看回复 / 引用（${comment.replies.length}）',
+                              ? context.ui('收起回复 / 引用')
+                              : context.uiFormat('查看回复 / 引用（{0}）', [
+                                comment.replies.length,
+                              ]),
                         ),
                       ),
                     if (_replies)
@@ -579,7 +625,9 @@ class _CommentTileState extends State<_CommentTile> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final author =
-        comment.author.trim().isEmpty ? '匿名读者' : comment.author.trim();
+        comment.author.trim().isEmpty
+            ? context.ui('匿名读者')
+            : comment.author.trim();
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,
     );
@@ -670,14 +718,38 @@ class _CommentTileState extends State<_CommentTile> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  author,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        author,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (_canCopy)
+                      Semantics(
+                        button: true,
+                        label: context.ui('复制评论'),
+                        child: CupertinoButton(
+                          key: ValueKey('comment-copy-${comment.id}'),
+                          padding: const EdgeInsets.only(left: 8),
+                          minSize: 28,
+                          pressedOpacity: .6,
+                          onPressed: _copyComment,
+                          child: Icon(
+                            CupertinoIcons.doc_on_doc,
+                            size: 16,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 if (comment.time.isNotEmpty) ...[
                   const SizedBox(height: 2),
@@ -716,9 +788,12 @@ class _CommentTileState extends State<_CommentTile> {
                   if (comment.content.length > 450)
                     Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: textAction(_expanded ? '收起' : '展开全文', () {
-                        setState(() => _expanded = !_expanded);
-                      }),
+                      child: textAction(
+                        context.ui(_expanded ? '收起' : '展开全文'),
+                        () {
+                          setState(() => _expanded = !_expanded);
+                        },
+                      ),
                     ),
                   if (comment.preview)
                     Padding(
@@ -729,7 +804,11 @@ class _CommentTileState extends State<_CommentTile> {
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: textAction(
-                        _replies ? '收起回复' : '查看回复（${comment.replies.length}）',
+                        _replies
+                            ? context.ui('收起回复')
+                            : context.uiFormat('查看回复（{0}）', [
+                              comment.replies.length,
+                            ]),
                         () => setState(() => _replies = !_replies),
                       ),
                     ),
@@ -745,8 +824,8 @@ class _CommentTileState extends State<_CommentTile> {
                       alignment: AlignmentDirectional.centerStart,
                       child: textAction(
                         comment.replyCount > 0
-                            ? '回复 ${comment.replyCount}'
-                            : '回复',
+                            ? context.uiFormat('回复 {0}', [comment.replyCount])
+                            : context.ui('回复'),
                         widget.onReplies,
                         icon: CupertinoIcons.reply,
                       ),

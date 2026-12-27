@@ -1287,4 +1287,12 @@ const messages = <String, (String, String)>{
   ),
   "登录失败，请检查网络后重试": ("Sign-in failed. Check network and retry.", "登入失敗，請檢查網路後重試"),
   "登录轻小说文库": ("Sign in to Wenku8", "登入輕小說文庫"),
+  "搜索章节": ("Search chapters", "搜尋章節"),
+  "定位当前章节": ("Jump to current chapter", "定位目前章節"),
+  "未找到匹配章节": ("No matching chapters", "找不到符合的章節"),
+  "收起回复 / 引用": ("Hide replies / quotes", "收起回覆 / 引用"),
+  "查看回复 / 引用（{0}）": ("View replies / quotes ({0})", "檢視回覆 / 引用（{0}）"),
+  "回复 {0}": ("{0} replies", "回覆 {0}"),
+  "复制评论": ("Copy comment", "複製評論"),
+  "已复制评论": ("Comment copied", "已複製評論"),
 };

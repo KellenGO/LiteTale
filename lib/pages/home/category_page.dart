@@ -212,7 +212,12 @@ class _CategoryPageState extends State<CategoryPage> {
                 child:
                     usesAppleGlass
                         ? AppleGlassChoiceBar(
-                          labels: const ['更新', '热门', '完结', '动画'],
+                          labels: [
+                            context.ui('更新'),
+                            context.ui('热门'),
+                            context.ui('完结'),
+                            context.ui('动画'),
+                          ],
                           index: int.parse(_viewMode),
                           onSelect: (index) => _changeSelection(mode: '$index'),
                         )
@@ -482,70 +487,87 @@ class _CategoryPageState extends State<CategoryPage> {
                   )
                   : _currentPage!.records.isEmpty &&
                       _currentPage!.currentPage >= _currentPage!.maxPage
-                  ? Center(child: Text(context.ui('当前分类暂无书目')))
-                  : NotificationListener<ScrollNotification>(
-                    onNotification: (notification) {
-                      if (notification is ScrollEndNotification &&
-                          notification.metrics.pixels >=
-                              notification.metrics.maxScrollExtent - 200 &&
-                          !_isLoading &&
-                          _pageError == null &&
-                          _currentPage!.currentPage < _currentPage!.maxPage) {
-                        _loadTagPage(_selectedTag!);
-                      }
-                      return true;
-                    },
-                    child: GridView.builder(
+                  ? RefreshIndicator.adaptive(
+                    onRefresh: () => _loadTagPage(_selectedTag!, refresh: true),
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: IosDockInsets.scrollPadding(
                         context,
-                        const EdgeInsets.all(8),
+                        const EdgeInsets.all(16),
                       ),
-                      gridDelegate: const BookGridDelegate(
-                        childAspectRatio: 207 / 307,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                      ),
-                      itemCount:
-                          _currentPage!.records.length +
-                          (_currentPage!.currentPage < _currentPage!.maxPage
-                              ? 1
-                              : 0),
-                      itemBuilder: (context, index) {
-                        if (index >= _currentPage!.records.length) {
-                          if (_pageError != null) {
-                            return SingleChildScrollView(
-                              child: Column(
-                                children: [
-                                  AppButton.text(
-                                    onPressed:
-                                        () => _loadTagPage(_selectedTag!),
-                                    child: Text(context.ui('加载失败，点击重试')),
-                                  ),
-                                  const SourceWebsiteLink(
-                                    source: SourceId.wenku8,
-                                    showAddress: false,
-                                  ),
-                                ],
+                      children: [
+                        const SizedBox(height: 120),
+                        Center(child: Text(context.ui('当前分类暂无书目'))),
+                      ],
+                    ),
+                  )
+                  : RefreshIndicator.adaptive(
+                    onRefresh: () => _loadTagPage(_selectedTag!, refresh: true),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification is ScrollEndNotification &&
+                            notification.metrics.pixels >=
+                                notification.metrics.maxScrollExtent - 200 &&
+                            !_isLoading &&
+                            _pageError == null &&
+                            _currentPage!.currentPage < _currentPage!.maxPage) {
+                          _loadTagPage(_selectedTag!);
+                        }
+                        return true;
+                      },
+                      child: GridView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: IosDockInsets.scrollPadding(
+                          context,
+                          const EdgeInsets.all(8),
+                        ),
+                        gridDelegate: const BookGridDelegate(
+                          childAspectRatio: 207 / 307,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                        ),
+                        itemCount:
+                            _currentPage!.records.length +
+                            (_currentPage!.currentPage < _currentPage!.maxPage
+                                ? 1
+                                : 0),
+                        itemBuilder: (context, index) {
+                          if (index >= _currentPage!.records.length) {
+                            if (_pageError != null) {
+                              return SingleChildScrollView(
+                                child: Column(
+                                  children: [
+                                    AppButton.text(
+                                      onPressed:
+                                          () => _loadTagPage(_selectedTag!),
+                                      child: Text(context.ui('加载失败，点击重试')),
+                                    ),
+                                    const SourceWebsiteLink(
+                                      source: SourceId.wenku8,
+                                      showAddress: false,
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+                            if (_isLoading) {
+                              return SourceLoadingIndicator(
+                                source: SourceId.wenku8,
+                                requestKey: _pageRequest,
+                                size: 24,
+                              );
+                            }
+                            return const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(16.0),
+                                child: AppLoadingIndicator(size: 24),
                               ),
                             );
                           }
-                          if (_isLoading) {
-                            return SourceLoadingIndicator(
-                              source: SourceId.wenku8,
-                              requestKey: _pageRequest,
-                              size: 24,
-                            );
-                          }
-                          return const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(16.0),
-                              child: AppLoadingIndicator(size: 24),
-                            ),
-                          );
-                        }
-                        final novel = _currentPage!.records[index];
-                        return NovelCoverCard(novel: novel);
-                      },
+                          final novel = _currentPage!.records[index];
+                          return NovelCoverCard(novel: novel);
+                        },
+                      ),
                     ),
                   ),
         ),
