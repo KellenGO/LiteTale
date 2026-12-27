@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/comics/comics.dart';
 import 'package:wild/cubits/comics/comic_catalog_cubit.dart';
+import 'package:wild/settings/settings_widgets.dart' show settingsAppBar;
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/widgets/book_grid_delegate.dart';
 import 'package:wild/widgets/comics/comic_cover_card.dart';
+import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/source_access_recovery.dart';
 
@@ -17,15 +19,18 @@ import 'comic_home_page.dart';
 import 'comic_routes.dart';
 
 class ComicSearchPage extends StatefulWidget {
-  const ComicSearchPage({super.key, required this.repository});
+  const ComicSearchPage({super.key, required this.repository, this.cubit});
 
   final ComicRepository repository;
+  @visibleForTesting
+  final ComicSearchCubit? cubit;
 
   @override
   State<ComicSearchPage> createState() => _ComicSearchPageState();
 }
 
 class _ComicSearchPageState extends State<ComicSearchPage> {
+  ComicSearchCubit? _ownedCubit;
   late final ComicSearchCubit _cubit;
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
@@ -33,7 +38,7 @@ class _ComicSearchPageState extends State<ComicSearchPage> {
   @override
   void initState() {
     super.initState();
-    _cubit = ComicSearchCubit(widget.repository);
+    _cubit = widget.cubit ?? (_ownedCubit = ComicSearchCubit(widget.repository));
     _scrollController.addListener(_onScroll);
   }
 
@@ -49,7 +54,8 @@ class _ComicSearchPageState extends State<ComicSearchPage> {
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
-    unawaited(_cubit.close());
+    final owned = _ownedCubit;
+    if (owned != null) unawaited(owned.close());
     super.dispose();
   }
 
@@ -60,14 +66,11 @@ class _ComicSearchPageState extends State<ComicSearchPage> {
   @override
   Widget build(BuildContext context) {
     final apple = usesAppleGlass;
-    return BlocProvider.value(
-      value: _cubit,
-      child: Scaffold(
-        appBar: AppBar(title: Text(context.ui('搜索'))),
-        body: SafeArea(
-          top: false,
-          child: BlocBuilder<ComicSearchCubit, ComicSearchState>(
-            builder: (context, state) {
+    final appBar = settingsAppBar(context, context.ui('搜索'));
+    final body = SafeArea(
+      top: false,
+      child: BlocBuilder<ComicSearchCubit, ComicSearchState>(
+        builder: (context, state) {
               final searchGroups = [
                 for (final group in widget.repository.api.searchOptionGroups)
                   if (group.options.isNotEmpty && group.visible(null)) group,
@@ -196,65 +199,95 @@ class _ComicSearchPageState extends State<ComicSearchPage> {
                   message: context.ui('未找到相关漫画'),
                 );
               } else {
-                content = CustomScrollView(
-                  controller: _scrollController,
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.all(12),
-                      sliver: SliverGrid(
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final comic = state.items[index];
-                          return ComicCoverCard(
-                            comic: comic,
-                            config: widget.repository.config,
-                            onTap:
-                                (heroTag) => openComicDetail(
-                                  context,
-                                  repository: widget.repository,
-                                  comic: comic,
-                                  heroTag: heroTag,
-                                ),
-                            onTapFlight:
-                                (flight, heroTag) => openComicDetail(
-                                  context,
-                                  repository: widget.repository,
-                                  comic: comic,
-                                  heroTag: heroTag,
-                                  coverFlight: flight,
-                                ),
-                          );
-                        }, childCount: state.items.length),
-                        gridDelegate: const BookGridDelegate(
-                          preferredCardWidth: 160,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 12,
+                content = RefreshIndicator.adaptive(
+                  onRefresh: () => _cubit.search(state.query),
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          key: const ValueKey('comic-search-results-summary'),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                          child: Text(
+                            state.hasMore
+                                ? context.uiFormat('已找到 {0}+ 部', [
+                                  state.items.length,
+                                ])
+                                : context.uiFormat('已找到 {0} 部', [
+                                  state.items.length,
+                                ]),
+                            style: Theme.of(
+                              context,
+                            ).textTheme.bodySmall?.copyWith(
+                              color:
+                                  Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 24, top: 8),
-                        child: Center(
-                          child:
-                              state.loadingMore
-                                  ? const AppLoadingIndicator(size: 28)
-                                  : state.hasMore
-                                  ? OutlinedButton(
-                                    onPressed:
-                                        () => unawaited(_cubit.loadMore()),
-                                    child: Text(context.ui('加载更多')),
-                                  )
-                                  : Text(
-                                    context.uiFormat('已显示全部 {0} 条结果', [
-                                      state.items.length,
-                                    ]),
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
+                      SliverPadding(
+                        padding: const EdgeInsets.all(12),
+                        sliver: SliverGrid(
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final comic = state.items[index];
+                            return ComicCoverCard(
+                              comic: comic,
+                              config: widget.repository.config,
+                              onTap:
+                                  (heroTag) => openComicDetail(
+                                    context,
+                                    repository: widget.repository,
+                                    comic: comic,
+                                    heroTag: heroTag,
                                   ),
+                              onTapFlight:
+                                  (flight, heroTag) => openComicDetail(
+                                    context,
+                                    repository: widget.repository,
+                                    comic: comic,
+                                    heroTag: heroTag,
+                                    coverFlight: flight,
+                                  ),
+                            );
+                          }, childCount: state.items.length),
+                          gridDelegate: const BookGridDelegate(
+                            preferredCardWidth: 160,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 12,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 24, top: 8),
+                          child: Center(
+                            child:
+                                state.loadingMore
+                                    ? const AppLoadingIndicator(size: 28)
+                                    : state.hasMore
+                                    ? AppButton.outlined(
+                                      onPressed:
+                                          () => unawaited(_cubit.loadMore()),
+                                      child: Text(context.ui('加载更多')),
+                                    )
+                                    : Text(
+                                      context.uiFormat('已显示全部 {0} 条结果', [
+                                        state.items.length,
+                                      ]),
+                                      style:
+                                          Theme.of(context).textTheme.bodySmall,
+                                    ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 );
               }
               final searchField = Padding(
@@ -307,8 +340,13 @@ class _ComicSearchPageState extends State<ComicSearchPage> {
               );
             },
           ),
-        ),
-      ),
+        );
+    return BlocProvider.value(
+      value: _cubit,
+      child:
+          apple
+              ? IosTopBarScaffold(appBar: appBar, body: body)
+              : Scaffold(appBar: appBar, body: body),
     );
   }
 }

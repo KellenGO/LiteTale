@@ -202,7 +202,9 @@ class SourceWebsiteLink extends StatelessWidget {
       if (verified && context.mounted) await onVerified?.call();
     }
 
-    final openLabel = Text(chapter == null ? context.ui('原站验证') : '在浏览器打开原站章节');
+    final openLabel = Text(
+      chapter == null ? context.ui('原站验证') : context.ui('在浏览器打开原站章节'),
+    );
     final openButton =
         filledAction
             ? AppButton.filledIcon(

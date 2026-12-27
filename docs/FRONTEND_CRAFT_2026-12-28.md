@@ -9,7 +9,7 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 - `AboutPage`: **no contributors added** (stays only in GitHub `main` README per `AGENTS.md`).
 - Dual-platform parity (`usesAppleGlass` iOS + `usesMaterialYou` Android), light & dark themes, reduced-motion support, `zh-Hans` / `zh-Hant` / `en` localization, and narrow-screen `320px @ 1.6x–1.8x textScale` overflow checks across new suites.
 
-## Completed Milestones (15 Commits)
+## Completed Milestones (16 Commits)
 
 | # | Commit | Area | Key Improvements |
 |---|--------|------|------------------|
@@ -27,7 +27,8 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 | 12 | `d6e83ad` | Rule Import, EPUB & Articlelist | Bulk select/deselect toggle + iOS parity in `RuleImportPreviewPage` (fixed 38px Android / 89px iOS overflow); 4px progress bar & l10n in `EpubImportPanel` (fixed 9.5px overflow); fixed infinite spinner bug on empty `ArticlelistPage` |
 | 13 | `619adb5` | Image Viewer & Discovery | Full l10n + tap-to-dismiss feedback pill in `ReaderImageViewer`; localized iOS segments in `ComicHomePage`; `SearchOnlySourceNotice` dual-platform button & l10n |
 | 14 | `1546705` | Comic Catalog & Shelf Catalog | Search by name/key, bulk select-all on filtered view, 4px import progress bar & tinted error banner in `ComicCatalogPage`; auto-pagination + empty pull-to-refresh + iOS l10n in `ShelfCatalogPage`; `ComicDetailPage` snackbar l10n |
-| 15 | _(this commit)_ | Source Pickers & Comic Settings | Instant search in `showDiscoverySourcePickerSheet` (when >6 sources) + badge l10n; header search toggle in `showSourcePicker` (keeps initial Scrollable clean); scrollable empty states; localized `ComicReaderSettingsPanel` description |
+| 15 | `df22677` | Source Pickers & Comic Settings | Instant search in `showDiscoverySourcePickerSheet` (when >6 sources) + badge l10n; header search toggle in `showSourcePicker` (keeps initial Scrollable clean); scrollable empty states; localized `ComicReaderSettingsPanel` description |
+| 16 | _(this commit)_ | Comic Search & Recovery Card | `IosTopBarScaffold` + pull-to-refresh + `已找到 {0}(+) 部` summary in `ComicSearchPage`; `SourceAccessRecoveryCard` full l10n + `IosSolidCard` surface; localized `SourceWebsiteLink` chapter action |
 
 ## Real Pre-Existing Bugs Fixed
 - `NovelDownloadPage`: 12px horizontal overflow in status pill at `320px @ 1.6x`.

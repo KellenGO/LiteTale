@@ -13,6 +13,7 @@ import 'package:wild/sources/rules/rule_source_models.dart';
 import 'package:wild/theme/horizontal_page_transitions.dart';
 import 'package:wild/theme/ios_system_colors.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/source_website.dart';
 import 'package:wild/widgets/wenku_webview.dart';
@@ -581,24 +582,36 @@ class _SourceAccessRecoveryCardState extends State<SourceAccessRecoveryCard> {
     }
   }
 
-  String _describeIssue(SourceAccessIssue issue) {
+  String _describeIssue(BuildContext context, SourceAccessIssue issue) {
     return switch (issue.kind) {
       SourceAccessKind.verificationRequired =>
-        issue.message.isNotEmpty ? issue.message : '原站要求在应用内完成浏览器验证。',
+        issue.message.isNotEmpty
+            ? issue.message
+            : context.ui('原站要求在应用内完成浏览器验证。'),
       SourceAccessKind.loginRequired =>
-        issue.message.isNotEmpty ? issue.message : '原站需要登录后才能查看该内容。',
+        issue.message.isNotEmpty
+            ? issue.message
+            : context.ui('原站需要登录后才能查看该内容。'),
       SourceAccessKind.rateLimited =>
         issue.retryAfter != null
-            ? '请求过于频繁（429），建议等待 ${issue.retryAfter!.inSeconds} 秒后手动重试。'
-            : (issue.message.isNotEmpty ? issue.message : '请求过于频繁（429），请稍后再试。'),
+            ? context.uiFormat('请求过于频繁（429），建议等待 {0} 秒后手动重试。', [
+              issue.retryAfter!.inSeconds,
+            ])
+            : (issue.message.isNotEmpty
+                ? issue.message
+                : context.ui('请求过于频繁（429），请稍后再试。')),
       SourceAccessKind.hardDenied =>
         issue.message.isNotEmpty
             ? issue.message
-            : '原站拒绝了当前请求（403），可能不支持直接访问或需登录。',
+            : context.ui('原站拒绝了当前请求（403），可能不支持直接访问或需登录。'),
       SourceAccessKind.unexpectedContent =>
-        issue.message.isNotEmpty ? issue.message : '原站返回了非预期网页内容，可尝试原站检查或重试。',
+        issue.message.isNotEmpty
+            ? issue.message
+            : context.ui('原站返回了非预期网页内容，可尝试原站检查或重试。'),
       SourceAccessKind.network =>
-        issue.message.isNotEmpty ? issue.message : '网络请求失败，请检查网络或线路后重试。',
+        issue.message.isNotEmpty
+            ? issue.message
+            : context.ui('网络请求失败，请检查网络或线路后重试。'),
     };
   }
 
@@ -607,7 +620,9 @@ class _SourceAccessRecoveryCardState extends State<SourceAccessRecoveryCard> {
     final issue = sourceAccessIssueOf(widget.error);
     final theme = Theme.of(context);
     final message =
-        issue != null ? _describeIssue(issue) : '${widget.error ?? '加载失败'}';
+        issue != null
+            ? _describeIssue(context, issue)
+            : '${widget.error ?? context.ui('加载失败')}';
     final canVerifyInApp =
         issue != null && issue.kind != SourceAccessKind.rateLimited;
 
@@ -676,6 +691,6 @@ class _SourceAccessRecoveryCardState extends State<SourceAccessRecoveryCard> {
       );
     }
 
-    return Card(child: content);
+    return IosSolidCard(child: content);
   }
 }

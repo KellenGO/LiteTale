@@ -1370,4 +1370,35 @@ const messages = <String, (String, String)>{
     "Reverse chapter order in details and reader",
     "調整詳情頁與閱讀內章節順序",
   ),
+  "已找到 {0} 部": ("Found {0} titles", "已找到 {0} 部"),
+  "已找到 {0}+ 部": ("Found {0}+ titles", "已找到 {0}+ 部"),
+  "原站要求在应用内完成浏览器验证。": (
+    "This site requires in-app browser verification.",
+    "原站要求在應用內完成瀏覽器驗證。",
+  ),
+  "原站需要登录后才能查看该内容。": (
+    "Sign in on this site to view this content.",
+    "原站需要登入後才能檢視該內容。",
+  ),
+  "请求过于频繁（429），建议等待 {0} 秒后手动重试。": (
+    "Too many requests (429). Wait {0}s and retry manually.",
+    "請求過於頻繁（429），建議等待 {0} 秒後手動重試。",
+  ),
+  "请求过于频繁（429），请稍后再试。": (
+    "Too many requests (429). Please retry later.",
+    "請求過於頻繁（429），請稍後再試。",
+  ),
+  "原站拒绝了当前请求（403），可能不支持直接访问或需登录。": (
+    "Request denied (403). Direct access may be blocked or require sign-in.",
+    "原站拒絕了目前請求（403），可能不支援直接存取或需登入。",
+  ),
+  "原站返回了非预期网页内容，可尝试原站检查或重试。": (
+    "Unexpected page content returned. Try site verification or retry.",
+    "原站傳回了非預期網頁內容，可嘗試原站檢查或重試。",
+  ),
+  "网络请求失败，请检查网络或线路后重试。": (
+    "Network request failed. Check your connection and retry.",
+    "網路請求失敗，請檢查網路或線路後重試。",
+  ),
+  "在浏览器打开原站章节": ("Open chapter in browser", "在瀏覽器開啟原站章節"),
 };
