@@ -764,6 +764,11 @@ class _ComicPageTile extends StatefulWidget {
 }
 
 class _ComicPageTileState extends State<_ComicPageTile> {
+  // The positioned list keeps its starting tile mounted to lay out the
+  // following pages. Replacing it with a 420px placeholder on cache eviction
+  // shifts the viewport and can repeatedly trigger another eviction/reload.
+  ComicImageBytes? _mountedStripImage;
+
   @override
   void initState() {
     super.initState();
@@ -773,6 +778,12 @@ class _ComicPageTileState extends State<_ComicPageTile> {
   @override
   void didUpdateWidget(_ComicPageTile oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (verticalStrip && widget.state == null) {
+      _mountedStripImage ??= oldWidget.state?.data;
+      if (_mountedStripImage != null) return;
+    } else {
+      _mountedStripImage = null;
+    }
     if (oldWidget.state != widget.state) _requestVisibleImage();
   }
 
@@ -810,7 +821,7 @@ class _ComicPageTileState extends State<_ComicPageTile> {
   @override
   Widget build(BuildContext context) {
     final s = state;
-    final bytes = s?.data?.bytes;
+    final bytes = (s?.data ?? _mountedStripImage)?.bytes;
     if (bytes != null) {
       return Image.memory(
         bytes,
