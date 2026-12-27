@@ -29,7 +29,7 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 | 14 | `1546705` | Comic Catalog & Shelf Catalog | Search by name/key, bulk select-all on filtered view, 4px import progress bar & tinted error banner in `ComicCatalogPage`; auto-pagination + empty pull-to-refresh + iOS l10n in `ShelfCatalogPage`; `ComicDetailPage` snackbar l10n |
 | 15 | `df22677` | Source Pickers & Comic Settings | Instant search in `showDiscoverySourcePickerSheet` (when >6 sources) + badge l10n; header search toggle in `showSourcePicker` (keeps initial Scrollable clean); scrollable empty states; localized `ComicReaderSettingsPanel` description |
 | 16 | `eff5459` | Comic Search & Recovery Card | `IosTopBarScaffold` + pull-to-refresh + `已找到 {0}(+) 部` summary in `ComicSearchPage`; `SourceAccessRecoveryCard` full l10n + `IosSolidCard` surface; localized `SourceWebsiteLink` chapter action |
-| 17 | _(this commit)_ | Comic History Timeline & Novel Detail l10n | Recency timeline headers + relative timestamps in `ComicHistoryView` / `ComicHistoryEntryCard` (consistent with `HistoryPage`), deterministic `now` forwarding from `HistoryPage`, localized iOS semantics label, and `NovelInfoPage` error snackbar l10n |
+| 17 | `e9cdd77` | Comic History Timeline & Novel Detail l10n | Recency timeline headers + relative timestamps in `ComicHistoryView` / `ComicHistoryEntryCard` (consistent with `HistoryPage`), deterministic `now` forwarding from `HistoryPage`, localized iOS semantics label, and `NovelInfoPage` error snackbar l10n |
 
 ## Real Pre-Existing Bugs Fixed
 - `NovelDownloadPage`: 12px horizontal overflow in status pill at `320px @ 1.6x`.
@@ -43,10 +43,10 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 
 ## Verification
 - Static analysis: `flutter analyze lib test` → **No issues found**.
-- Full repository non-live test sweep (after Milestone 13, 175 files in 3 batches):
-  - Batch 1 (60 files): **+565 passed, 2 skipped, 0 failed**
-  - Batch 2 (60 files): **+522 passed, 2 skipped, 0 failed**
-  - Batch 3 (55 files): **+461 passed, 5 skipped, 0 failed**
-  - Total: **1,548 passed, 9 skipped, 0 failed**
-- Milestone 14 targeted suite (`test/comic_catalog_and_shelf_polish_test.dart`): **3 passed, 0 failed**, `flutter analyze lib test`: **No issues found**.
+- Full repository non-live test sweep (after Milestone 17, 179 files in 3 batches):
+  - Batch 1 (60 files): **+555 passed, 2 skipped, 0 failed**
+  - Batch 2 (60 files): **+499 passed, 2 skipped, 0 failed**
+  - Batch 3 (59 files): **+507 passed, 5 skipped, 0 failed**
+  - Total: **1,561 passed, 9 skipped, 0 failed**
+- Earlier sweep (after Milestone 13, 175 files): **1,548 passed, 9 skipped, 0 failed**.
 - Protected paths diff (`git diff --stat feat/v1.3.2-overnight..HEAD -- ios/Runner/AppleGlassPlugin.swift rust/`): **empty**.
