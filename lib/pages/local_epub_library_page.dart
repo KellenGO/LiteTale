@@ -393,14 +393,20 @@ class _LocalEpubLibraryPageState extends State<LocalEpubLibraryPage> {
             content: SingleChildScrollView(
               child: Text(
                 [
-                  if (book.author.isNotEmpty) '作者：${book.author}',
+                  if (book.author.isNotEmpty)
+                    context.uiFormat('作者：{0}', [book.author]),
                   if ((_android || _ios) && _library.isComic(book.id))
-                    '页数：${_library.comicIndex(book.id)!.assets.length}'
+                    context.uiFormat('页数：{0}', [
+                      _library.comicIndex(book.id)!.assets.length,
+                    ])
                   else
-                    '章节：${book.chapters.length}',
-                  '文件：${book.fileName}',
-                  if (book.language.isNotEmpty) '语言：${book.language}',
-                  '分类：${categories.isEmpty ? '未分类' : categories}',
+                    context.uiFormat('章节：{0}', [book.chapters.length]),
+                  context.uiFormat('文件：{0}', [book.fileName]),
+                  if (book.language.isNotEmpty)
+                    context.uiFormat('语言：{0}', [book.language]),
+                  context.uiFormat('分类：{0}', [
+                    categories.isEmpty ? context.ui('未分类') : categories,
+                  ]),
                   if (book.warnings.isNotEmpty) '\n${book.warnings.join('\n')}',
                 ].join('\n'),
               ),
@@ -557,7 +563,7 @@ class _LocalEpubLibraryPageState extends State<LocalEpubLibraryPage> {
                                 ),
                               ),
                       suffixIcon:
-                          usesMaterialYou && _query.isNotEmpty
+                          _query.isNotEmpty
                               ? AppIconButton(
                                 tooltip: context.ui('清除搜索'),
                                 icon: const Icon(Icons.close_rounded),
@@ -684,35 +690,57 @@ class _LocalEpubLibraryPageState extends State<LocalEpubLibraryPage> {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: IosSolidCard.filled(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(error, style: TextStyle(color: colors.error)),
-                            if (_library.initializationError != null ||
-                                _organization.loadError != null)
-                              AppButton.text(
-                                onPressed:
-                                    !_canEdit
-                                        ? null
-                                        : () => _organize(() async {
-                                          if (_library.initializationError !=
-                                              null) {
-                                            await _library
-                                                .retryInitialization();
-                                          } else {
-                                            await _organization
-                                                .retryInitialization();
-                                          }
-                                        }),
-                                child: Text(context.ui('重试')),
-                              ),
-                          ],
-                        ),
-                      ),
+                    child: Builder(
+                      builder: (context) {
+                        final fg =
+                            usesAppleGlass
+                                ? colors.error
+                                : colors.onErrorContainer;
+                        final inner = Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(error, style: TextStyle(color: fg)),
+                              if (_library.initializationError != null ||
+                                  _organization.loadError != null)
+                                AppButton.text(
+                                  onPressed:
+                                      !_canEdit
+                                          ? null
+                                          : () => _organize(() async {
+                                            if (_library.initializationError !=
+                                                null) {
+                                              await _library
+                                                  .retryInitialization();
+                                            } else {
+                                              await _organization
+                                                  .retryInitialization();
+                                            }
+                                          }),
+                                  child: Text(context.ui('重试')),
+                                ),
+                            ],
+                          ),
+                        );
+                        if (usesAppleGlass) {
+                          return IosSolidCard.filled(
+                            margin: EdgeInsets.zero,
+                            child: inner,
+                          );
+                        }
+                        final dark =
+                            Theme.of(context).brightness == Brightness.dark;
+                        return Container(
+                          decoration: BoxDecoration(
+                            color: colors.errorContainer.withValues(
+                              alpha: dark ? 0.42 : 0.72,
+                            ),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: inner,
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -731,7 +759,9 @@ class _LocalEpubLibraryPageState extends State<LocalEpubLibraryPage> {
                       [
                         ..._library.loadWarnings.take(3),
                         if (_library.loadWarnings.length > 3)
-                          '另有 ${_library.loadWarnings.length - 3} 条本地书库提示。',
+                          context.uiFormat('另有 {0} 条本地书库提示。', [
+                            _library.loadWarnings.length - 3,
+                          ]),
                       ].join('\n'),
                     ),
                   ),
@@ -816,9 +846,13 @@ class _LocalEpubLibraryPageState extends State<LocalEpubLibraryPage> {
                                 ? context.ui('试试其他书名或作者。')
                                 : all.isEmpty
                                 ? _section == _EpubSection.comics
-                                    ? '导入漫画 EPUB、CBZ、ZIP 或 PDF，按页连续阅读。'
+                                    ? context.ui(
+                                      '导入漫画 EPUB、CBZ、ZIP 或 PDF，按页连续阅读。',
+                                    )
                                     : _android
-                                    ? '支持 EPUB、TXT、PDF、Markdown、HTML、DOCX、FB2、CBZ 和 ZIP。'
+                                    ? context.ui(
+                                      '支持 EPUB、TXT、PDF、Markdown、HTML、DOCX、FB2、CBZ 和 ZIP。',
+                                    )
                                     : context.ui('可一次选择多本 EPUB，离线保留原书排版。')
                                 : context.ui('在「全部」中长按书籍，即可批量加入分类。'),
                             textAlign: TextAlign.center,

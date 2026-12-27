@@ -1145,7 +1145,80 @@ class ComicSourceManagerPage extends StatefulWidget {
   State<ComicSourceManagerPage> createState() => _ComicSourceManagerPageState();
 }
 
+class _ComicSourceErrorBanner extends StatelessWidget {
+  const _ComicSourceErrorBanner({
+    required this.message,
+    required this.onDismiss,
+  });
+
+  final String message;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final apple = usesAppleGlass;
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final fg = colors.onErrorContainer;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: colors.errorContainer.withValues(alpha: dark ? 0.42 : 0.72),
+        borderRadius: BorderRadius.circular(apple ? 14 : 16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(
+            apple
+                ? CupertinoIcons.exclamationmark_circle_fill
+                : Icons.error_outline_rounded,
+            size: 18,
+            color: fg,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(message, style: TextStyle(fontSize: 13, color: fg)),
+          ),
+          apple
+              ? CupertinoButton(
+                key: const ValueKey('comic-source-error-dismiss'),
+                padding: const EdgeInsets.all(6),
+                minSize: 28,
+                onPressed: onDismiss,
+                child: Icon(CupertinoIcons.xmark, size: 15, color: fg),
+              )
+              : IconButton(
+                key: const ValueKey('comic-source-error-dismiss'),
+                visualDensity: VisualDensity.compact,
+                tooltip: context.ui('关闭'),
+                onPressed: onDismiss,
+                icon: Icon(Icons.close_rounded, size: 18, color: fg),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+String _comicSourceSubtitle(ImportedComicSource source) {
+  final kind = switch (source.kind) {
+    'pixiv' => 'Pixiv',
+    'venera' => 'Venera',
+    _ => source.kind.toUpperCase(),
+  };
+  final version = source.version.trim();
+  final isTimestamp = version.length >= 10 && RegExp(r'^\d+$').hasMatch(version);
+  if (version.isEmpty || version.length > 16 || isTimestamp) {
+    return kind;
+  }
+  return '$kind · $version';
+}
+
 class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
+  final _searchController = TextEditingController();
+  String _query = '';
   ComicSourceRegistry get registry =>
       widget.registry ?? ComicSourceRegistry.instance;
   bool busy = false;
@@ -1172,6 +1245,7 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     registry.removeListener(_changed);
     super.dispose();
   }
@@ -1351,11 +1425,28 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
     }
   }
 
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
+  }
+
   @override
   Widget build(BuildContext context) {
     final apple = usesAppleGlass;
     final colors = Theme.of(context).colorScheme;
     final entries = registry.entries;
+    final showSearch = entries.length > 4;
+    final needle = showSearch ? _query.trim().toLowerCase() : '';
+    final filtered =
+        needle.isEmpty
+            ? entries
+            : [
+              for (final source in entries)
+                if (source.name.toLowerCase().contains(needle) ||
+                    source.key.toLowerCase().contains(needle) ||
+                    source.kind.toLowerCase().contains(needle))
+                  source,
+            ];
 
     final content = LeftAlignedScrollView(
       phoneInset: apple ? 16 : (usesMaterialYou ? 20 : 16),
@@ -1365,9 +1456,9 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(error!, style: TextStyle(color: colors.error)),
+            _ComicSourceErrorBanner(
+              message: error!,
+              onDismiss: () => setState(() => error = null),
             ),
           if (busy)
             const Padding(
@@ -1387,16 +1478,28 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
                 ),
               ],
             ),
-            if (entries.isNotEmpty)
+            if (showSearch)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: CupertinoSearchTextField(
+                  key: const ValueKey('comic-source-search'),
+                  controller: _searchController,
+                  placeholder: context.ui('搜索漫画源'),
+                  onChanged: (value) => setState(() => _query = value),
+                  onSuffixTap: _clearSearch,
+                ),
+              ),
+            if (filtered.isNotEmpty)
               IosSettingsSection(
                 key: const ValueKey('comic-source-list-section'),
                 title: context.ui('已导入漫画源'),
                 rows: [
-                  for (final source in entries)
+                  for (final source in filtered)
                     IosSettingsRow(
                       key: ValueKey('comic-source-row-${source.identity}'),
                       icon: CupertinoIcons.book,
                       title: source.name,
+                      description: _comicSourceSubtitle(source),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -1420,6 +1523,25 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
                       onTap: busy ? null : () => _settings(source),
                     ),
                 ],
+              )
+            else if (showSearch)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppEmptyState(
+                      icon: Icons.search_off_rounded,
+                      message: context.ui('未找到匹配的漫画源'),
+                    ),
+                    const SizedBox(height: 12),
+                    AppButton.tonal(
+                      key: const ValueKey('comic-source-search-reset'),
+                      onPressed: _clearSearch,
+                      child: Text(context.ui('清除搜索')),
+                    ),
+                  ],
+                ),
               ),
           ] else ...[
             MaterialSettingsSection(
@@ -1434,16 +1556,53 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
                 ),
               ],
             ),
-            if (entries.isNotEmpty)
+            if (showSearch)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: TextField(
+                  key: const ValueKey('comic-source-search'),
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: true,
+                    fillColor: colors.surfaceContainerHighest.withValues(
+                      alpha: .55,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                    hintText: context.ui('搜索漫画源'),
+                    suffixIcon:
+                        _query.isNotEmpty
+                            ? IconButton(
+                              key: const ValueKey('comic-source-search-clear'),
+                              tooltip: context.ui('清除搜索'),
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: _clearSearch,
+                            )
+                            : null,
+                  ),
+                ),
+              ),
+            if (filtered.isNotEmpty)
               MaterialSettingsSection(
                 key: const ValueKey('comic-source-list-section'),
                 title: context.ui('已导入漫画源'),
                 rows: [
-                  for (final source in entries)
+                  for (final source in filtered)
                     MaterialSettingsRow(
                       key: ValueKey('comic-source-row-${source.identity}'),
                       icon: Icons.menu_book_outlined,
                       title: source.name,
+                      description: _comicSourceSubtitle(source),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -1468,6 +1627,25 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
                       onTap: busy ? null : () => _settings(source),
                     ),
                 ],
+              )
+            else if (showSearch)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppEmptyState(
+                      icon: Icons.search_off_rounded,
+                      message: context.ui('未找到匹配的漫画源'),
+                    ),
+                    const SizedBox(height: 12),
+                    AppButton.tonal(
+                      key: const ValueKey('comic-source-search-reset'),
+                      onPressed: _clearSearch,
+                      child: Text(context.ui('清除搜索')),
+                    ),
+                  ],
+                ),
               ),
           ],
           Padding(
@@ -1588,86 +1766,142 @@ class _ImportedComicSourceSettingsPageState
     try {
       final bool? ok;
       if (usesAppleGlass) {
+        var obscure = true;
         ok = await showCupertinoDialog<bool>(
           context: context,
           builder:
-              (dialogContext) => CupertinoAlertDialog(
-                title: Text(context.ui('登录账号')),
-                content: Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CupertinoTextField(
-                        controller: user,
-                        placeholder: context.ui('账号'),
-                        textInputAction: TextInputAction.next,
+              (dialogContext) => StatefulBuilder(
+                builder:
+                    (dialogContext, setDialogState) => CupertinoAlertDialog(
+                      title: Text(context.ui('登录账号')),
+                      content: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CupertinoTextField(
+                              controller: user,
+                              placeholder: context.ui('账号'),
+                              textInputAction: TextInputAction.next,
+                            ),
+                            const SizedBox(height: 8),
+                            CupertinoTextField(
+                              controller: password,
+                              placeholder: context.ui('密码'),
+                              obscureText: obscure,
+                              suffix: CupertinoButton(
+                                key: const ValueKey(
+                                  'comic-source-login-password-toggle',
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                minSize: 28,
+                                onPressed:
+                                    () => setDialogState(
+                                      () => obscure = !obscure,
+                                    ),
+                                child: Semantics(
+                                  label:
+                                      obscure
+                                          ? context.ui('显示密码')
+                                          : context.ui('隐藏密码'),
+                                  child: Icon(
+                                    obscure
+                                        ? CupertinoIcons.eye
+                                        : CupertinoIcons.eye_slash,
+                                    size: 18,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      CupertinoTextField(
-                        controller: password,
-                        placeholder: context.ui('密码'),
-                        obscureText: true,
-                      ),
-                    ],
-                  ),
-                ),
-                actions: [
-                  CupertinoDialogAction(
-                    onPressed: () => Navigator.pop(dialogContext, false),
-                    child: Text(context.ui('取消')),
-                  ),
-                  CupertinoDialogAction(
-                    isDefaultAction: true,
-                    onPressed: () => Navigator.pop(dialogContext, true),
-                    child: Text(context.ui('登录')),
-                  ),
-                ],
+                      actions: [
+                        CupertinoDialogAction(
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          child: Text(context.ui('取消')),
+                        ),
+                        CupertinoDialogAction(
+                          isDefaultAction: true,
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                          child: Text(context.ui('登录')),
+                        ),
+                      ],
+                    ),
               ),
         );
       } else {
+        var obscure = true;
         ok = await showDialog<bool>(
           context: context,
           builder:
-              (dialogContext) => AlertDialog(
-                title: Text(context.ui('登录账号')),
-                content: SizedBox(
-                  width: 340,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextField(
-                        controller: user,
-                        textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(
-                          labelText: context.ui('账号'),
-                          prefixIcon: Icon(Icons.person_outline_rounded),
+              (dialogContext) => StatefulBuilder(
+                builder:
+                    (dialogContext, setDialogState) => AlertDialog(
+                      title: Text(context.ui('登录账号')),
+                      content: SizedBox(
+                        width: 340,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextField(
+                              controller: user,
+                              textInputAction: TextInputAction.next,
+                              decoration: InputDecoration(
+                                labelText: context.ui('账号'),
+                                prefixIcon: const Icon(
+                                  Icons.person_outline_rounded,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: password,
+                              obscureText: obscure,
+                              textInputAction: TextInputAction.done,
+                              onSubmitted:
+                                  (_) => Navigator.pop(dialogContext, true),
+                              decoration: InputDecoration(
+                                labelText: context.ui('密码'),
+                                prefixIcon: const Icon(
+                                  Icons.lock_outline_rounded,
+                                ),
+                                suffixIcon: IconButton(
+                                  key: const ValueKey(
+                                    'comic-source-login-password-toggle',
+                                  ),
+                                  tooltip:
+                                      obscure
+                                          ? context.ui('显示密码')
+                                          : context.ui('隐藏密码'),
+                                  onPressed:
+                                      () => setDialogState(
+                                        () => obscure = !obscure,
+                                      ),
+                                  icon: Icon(
+                                    obscure
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: password,
-                        obscureText: true,
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => Navigator.pop(dialogContext, true),
-                        decoration: InputDecoration(
-                          labelText: context.ui('密码'),
-                          prefixIcon: Icon(Icons.lock_outline_rounded),
+                      actions: [
+                        AppButton.text(
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          child: Text(context.ui('取消')),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                actions: [
-                  AppButton.text(
-                    onPressed: () => Navigator.pop(dialogContext, false),
-                    child: Text(context.ui('取消')),
-                  ),
-                  AppButton.filled(
-                    onPressed: () => Navigator.pop(dialogContext, true),
-                    child: Text(context.ui('登录')),
-                  ),
-                ],
+                        AppButton.filled(
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                          child: Text(context.ui('登录')),
+                        ),
+                      ],
+                    ),
               ),
         );
       }
@@ -2065,9 +2299,9 @@ class _ImportedComicSourceSettingsPageState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(error!, style: TextStyle(color: colors.error)),
+            _ComicSourceErrorBanner(
+              message: error!,
+              onDismiss: () => setState(() => error = null),
             ),
           if (busy)
             const Padding(
