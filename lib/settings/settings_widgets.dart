@@ -1087,7 +1087,7 @@ Future<Color?> pickSettingsColor(
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
                 child: Text(
-                  title,
+                  dialogContext.ui(title),
                   textAlign: apple ? TextAlign.center : TextAlign.start,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontSize: 17,

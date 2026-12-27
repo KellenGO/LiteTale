@@ -9,7 +9,7 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 - `AboutPage`: **no contributors added** (stays only in GitHub `main` README per `AGENTS.md`).
 - Dual-platform parity (`usesAppleGlass` iOS + `usesMaterialYou` Android), light & dark themes, reduced-motion support, `zh-Hans` / `zh-Hant` / `en` localization, and narrow-screen `320px @ 1.6x–1.8x textScale` overflow checks across new suites.
 
-## Completed Milestones (23 Commits)
+## Completed Milestones (24 Commits)
 
 | # | Commit | Area | Key Improvements |
 |---|--------|------|------------------|
@@ -35,7 +35,8 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 | 20 | `4bffa0d` | Source Input, Recovery & Typography l10n | Paste/clear buttons & empty-submit guard in `showSourceInput`; `BiliRecoveryButton` l10n; `HuanmengVerificationPage` iOS parity & tinted error banner; localized `_TypographyLivePreview` specimen paragraphs |
 | 21 | `e8c1d97` | Reactive Bookshelf Search & Verification Pages | `BookshelfSearchField` reactive clear button via `ValueListenableBuilder`; full l10n (21 keys) & iOS `IosAccentPillButton` CTA parity on `BiliVerificationPage` and `Wenku8VerificationPage` |
 | 22 | `c345e74` | Comic Discovery Polish & Picker/Input Regression Fixes | Full l10n, `RefreshIndicator.adaptive`, `AppEmptyState`, pagination error recovery, rank auto-pagination & iOS `IosSolidCard` topics in `ComicHomePage`; localized `文库8` banner prefix in `bookshelf_classic_page.dart`; fixed `_ComicRecommendTab` / `_ComicHorizontalSection` narrow header overflow; fixed Milestone 15 (`showDiscoverySourcePickerSheet` search toggle) & Milestone 20 (`showSourceInput` confirm action) regressions caught by `test/comics/ui/` |
-| 23 | _(this commit)_ | Comic Source Manager & Local EPUB Library Polish | Tinted dismissible `_ComicSourceErrorBanner`, concise `Venera · <version>` / `Pixiv` subtitles (hiding numeric timestamps), instant search (>4 sources) with resettable empty state, and dual-platform login password visibility toggle in `ComicSourceManagerPage` / `ImportedComicSourceSettingsPage`; completed `LocalEpubLibraryPage` l10n (9 new keys), enabled non-iOS clear button, and tinted Android error banner |
+| 23 | `1b80e3b` | Comic Source Manager & Local EPUB Library Polish | Tinted dismissible `_ComicSourceErrorBanner`, concise `Venera · <version>` / `Pixiv` subtitles (hiding numeric timestamps), instant search (>4 sources) with resettable empty state, and dual-platform login password visibility toggle in `ComicSourceManagerPage` / `ImportedComicSourceSettingsPage`; completed `LocalEpubLibraryPage` l10n (9 new keys), enabled non-iOS clear button, and tinted Android error banner |
+| 24 | _(this commit)_ | Theme Paper & Reading Statistics l10n Sweep | Localized remaining untranslated `SettingsEntry` title/option strings in `ThemePaperPage` (`内置纸张/自定义图片`, `选择浅色/深色背景`, `尚未选择/已保存在应用中`, `默认阅读字体`), `pickSettingsColor` dialog title in `settings_widgets.dart`, and all `_Metric` labels / `{0} 次` / `{0} 天` readouts in `ReadingStatisticsPage` |
 
 ## Real Pre-Existing Bugs Fixed
 - `NovelDownloadPage`: 12px horizontal overflow in status pill at `320px @ 1.6x`.
@@ -52,10 +53,12 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 
 ## Verification
 - Static analysis: `flutter analyze lib test` → **No issues found**.
-- Full repository non-live test sweep (after Milestone 17, 179 files in 3 batches):
-  - Batch 1 (60 files): **+555 passed, 2 skipped, 0 failed**
-  - Batch 2 (60 files): **+499 passed, 2 skipped, 0 failed**
-  - Batch 3 (59 files): **+507 passed, 5 skipped, 0 failed**
-  - Total: **1,561 passed, 9 skipped, 0 failed**
-- Earlier sweep (after Milestone 13, 175 files): **1,548 passed, 9 skipped, 0 failed**.
+- Full repository non-live test sweep (after Milestone 23, **all 227 non-live files recursively** including `test/comics/` in 4 batches):
+  - Batch 1 (57 files): **+463 passed, 2 skipped, 0 failed**
+  - Batch 2 (57 files): **+478 passed, 0 skipped, 0 failed**
+  - Batch 3 (57 files): **+436 passed, 2 skipped, 0 failed**
+  - Batch 4 (56 files): **+461 passed, 5 skipped, 0 failed**
+  - Total: **1,838 passed, 9 skipped, 0 failed**
+- Earlier sweep (after Milestone 17, 179 top-level files): **1,561 passed, 9 skipped, 0 failed**.
+- Earlier sweep (after Milestone 13, 175 top-level files): **1,548 passed, 9 skipped, 0 failed**.
 - Protected paths diff (`git diff --stat feat/v1.3.2-overnight..HEAD -- ios/Runner/AppleGlassPlugin.swift rust/`): **empty**.

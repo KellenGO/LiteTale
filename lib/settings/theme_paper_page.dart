@@ -332,7 +332,9 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                   icon: Icons.texture_outlined,
                   title: context.ui('图片来源'),
                   filled: false,
-                  option: background.state.builtin ? '内置纸张' : '自定义图片',
+                  option: context.ui(
+                    background.state.builtin ? '内置纸张' : '自定义图片',
+                  ),
                   onTap: () async {
                     final v = await chooseSetting(context, context.ui('图片来源'), {
                       true: context.ui('内置纸张'),
@@ -349,9 +351,9 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                 if (!background.state.builtin)
                   SettingsEntry(
                     icon: Icons.add_photo_alternate_outlined,
-                    title: '选择${darkPaper ? '深色' : '浅色'}背景',
+                    title: context.ui(darkPaper ? '选择深色背景' : '选择浅色背景'),
                     filled: false,
-                    option: paperPath == null ? '尚未选择' : '已保存在应用中',
+                    option: context.ui(paperPath == null ? '尚未选择' : '已保存在应用中'),
                     onTap:
                         () => settingsAction(
                           context,
@@ -441,7 +443,7 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                 title: context.ui('文本字体'),
                 filled: false,
                 description: '分别选择全局界面与阅读字体',
-                option: fonts.reader?.name ?? '默认阅读字体',
+                option: fonts.reader?.name ?? context.ui('默认阅读字体'),
                 onTap:
                     () => openSettingsPage(context, const FontSettingsPage()),
               ),
@@ -463,7 +465,9 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                       icon: Icons.texture_outlined,
                       title: context.ui('图片来源'),
                       filled: false,
-                      option: background.state.builtin ? '内置纸张' : '自定义图片',
+                      option: context.ui(
+                        background.state.builtin ? '内置纸张' : '自定义图片',
+                      ),
                       onTap: () async {
                         final v = await chooseSetting(
                           context,
@@ -485,9 +489,11 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                     if (!background.state.builtin)
                       SettingsEntry(
                         icon: Icons.add_photo_alternate_outlined,
-                        title: '选择${darkPaper ? '深色' : '浅色'}背景',
+                        title: context.ui(darkPaper ? '选择深色背景' : '选择浅色背景'),
                         filled: false,
-                        option: paperPath == null ? '尚未选择' : '已保存在应用中',
+                        option: context.ui(
+                          paperPath == null ? '尚未选择' : '已保存在应用中',
+                        ),
                         onTap:
                             () => settingsAction(
                               context,
@@ -578,7 +584,7 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                     icon: Icons.font_download_outlined,
                     title: context.ui('文本字体'),
                     filled: false,
-                    option: fonts.reader?.name ?? '默认阅读字体',
+                    option: fonts.reader?.name ?? context.ui('默认阅读字体'),
                     onTap:
                         () =>
                             openSettingsPage(context, const FontSettingsPage()),

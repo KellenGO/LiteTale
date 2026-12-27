@@ -23,6 +23,8 @@ const messages = <String, (String, String)>{
     "Wild 衍生程式碼採用 GNU GPL v3；應用圖示來自 Novella，並按 GNU AGPL v3 許可使用。",
   ),
   "{0} 卷 · {1} 章": ("Volumes {0} · Chapters {1}", "{0} 卷 · {1} 章"),
+  "{0} 天": ("{0} d", "{0} 天"),
+  "{0} 次": ("{0}×", "{0} 次"),
   "{0} 章": ("Chapters {0}", "{0} 章"),
   "一": ("Mon", "一"),
   "一本书可以加入多个分类。整理分类不会复制或移动文件，也不会改变阅读记录。": (
@@ -1015,6 +1017,8 @@ const messages = <String, (String, String)>{
   ),
   "选择快照文件": ("Choose backup", "選擇快照檔案"),
   "选择文件": ("Choose file", "選擇檔案"),
+  "选择浅色背景": ("Choose light background", "選擇淺色背景"),
+  "选择深色背景": ("Choose dark background", "選擇深色背景"),
   "选择桌面上的书本颜色，界面主题可以单独设置。": (
     "Choose the book color on your home screen separately from the app theme.",
     "選擇桌面上的書本顏色，介面主題可以單獨設定。",

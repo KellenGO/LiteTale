@@ -1024,11 +1024,15 @@ class _ReadingStatisticsDetailPageState
                               totalValue: _formatDuration(
                                 snapshot.totalSeconds,
                               ),
-                              sessionValue: '${snapshot.sessionCount} 次',
-                              daysValue: '${snapshot.activeDays} 天',
-                              totalLabel: '阅读时长',
-                              sessionLabel: '阅读会话',
-                              daysLabel: '活跃天数',
+                              sessionValue: context.uiFormat('{0} 次', [
+                                snapshot.sessionCount,
+                              ]),
+                              daysValue: context.uiFormat('{0} 天', [
+                                snapshot.activeDays,
+                              ]),
+                              totalLabel: context.ui('阅读时长'),
+                              sessionLabel: context.ui('阅读会话'),
+                              daysLabel: context.ui('活跃天数'),
                               color: colors.onSurface,
                               mutedColor: colors.onSurfaceVariant,
                             ),
@@ -1047,9 +1051,15 @@ class _ReadingStatisticsDetailPageState
                               totalValue:
                                   empty
                                       ? '—'
-                                      : '${snapshot.currentStreak(today)} 天',
+                                      : context.uiFormat('{0} 天', [
+                                        snapshot.currentStreak(today),
+                                      ]),
                               sessionValue:
-                                  empty ? '—' : '${snapshot.longestStreak} 天',
+                                  empty
+                                      ? '—'
+                                      : context.uiFormat('{0} 天', [
+                                        snapshot.longestStreak,
+                                      ]),
                               daysValue:
                                   empty
                                       ? '—'
@@ -1101,11 +1111,17 @@ class _SummaryCard extends StatelessWidget {
                 constraints: constraints,
                 totalValue:
                     empty ? '—' : _formatDuration(snapshot.totalSeconds),
-                sessionValue: empty ? '—' : '${snapshot.sessionCount} 次',
-                daysValue: empty ? '—' : '${snapshot.activeDays} 天',
-                totalLabel: '累计阅读',
-                sessionLabel: '阅读会话',
-                daysLabel: '阅读天数',
+                sessionValue:
+                    empty
+                        ? '—'
+                        : context.uiFormat('{0} 次', [snapshot.sessionCount]),
+                daysValue:
+                    empty
+                        ? '—'
+                        : context.uiFormat('{0} 天', [snapshot.activeDays]),
+                totalLabel: context.ui('累计阅读'),
+                sessionLabel: context.ui('阅读会话'),
+                daysLabel: context.ui('阅读天数'),
                 color: valueColor,
                 mutedColor: labelColor,
               ),
