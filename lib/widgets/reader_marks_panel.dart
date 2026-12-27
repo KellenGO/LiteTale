@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:wild/models/reader_mark.dart';
 import 'package:wild/services/reader_mark_store.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
@@ -21,6 +22,37 @@ String readerMarkExcerpt(String quote, {bool encoded = false}) =>
             .replaceAll(RegExp(r'<!--image-->[^<]+<!--image-->'), ' ')
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
+
+/// Formats saved highlights and bookmarks as clean, portable Markdown.
+String formatMarksAsMarkdown(List<ReaderMark> marks) {
+  final blocks = <String>[];
+  for (final mark in marks) {
+    final chapter =
+        mark.location.title.trim().isEmpty ? '未命名章节' : mark.location.title.trim();
+    final page =
+        mark.pageNumber ??
+        (mark.location.axis == ReaderMarkAxis.page
+            ? mark.location.offset + 1
+            : null);
+    final meta = page == null ? chapter : '$chapter · 第 $page 页';
+    final excerpt = readerMarkExcerpt(mark.quote, encoded: mark.encodedQuote);
+    if (mark.isBookmark) {
+      final buffer = StringBuffer('- $meta');
+      if (excerpt.isNotEmpty) {
+        buffer.write('\n  > $excerpt');
+      }
+      blocks.add(buffer.toString());
+    } else {
+      final buffer = StringBuffer('> $excerpt');
+      if (mark.note.trim().isNotEmpty) {
+        buffer.write('\n${mark.note.trim()}');
+      }
+      buffer.write('\n— $meta');
+      blocks.add(buffer.toString());
+    }
+  }
+  return blocks.join('\n\n');
+}
 
 Future<String?> _editNote(BuildContext context, String initial, String quote) =>
     showAdaptiveDialog<String>(
@@ -558,7 +590,75 @@ class _ReaderMarksPanel extends StatefulWidget {
 
 class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
   late Future<void> _loaded = widget.store.load(widget.book);
-  bool _bookmarks = true, _busy = false;
+  bool _bookmarks = true, _busy = false, _notesOnly = false;
+  ReaderMarkColor? _colorFilter;
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _resetFilters() {
+    _colorFilter = null;
+    _notesOnly = false;
+    _searchController.clear();
+    _query = '';
+  }
+
+  void _switchTab(bool bookmarks) {
+    if (_bookmarks == bookmarks) return;
+    setState(() {
+      _bookmarks = bookmarks;
+      _resetFilters();
+    });
+  }
+
+  List<ReaderMark> _tabItems() =>
+      widget.store
+          .marks(widget.book)
+          .where((mark) => mark.isBookmark == _bookmarks)
+          .toList();
+
+  List<ReaderMark> _filteredItems(List<ReaderMark> allItems) {
+    final needle = _query.trim().toLowerCase();
+    return allItems.where((mark) {
+      if (!_bookmarks) {
+        if (_colorFilter != null && mark.color != _colorFilter) return false;
+        if (_notesOnly && mark.note.trim().isEmpty) return false;
+      }
+      if (needle.isNotEmpty) {
+        final chapter = mark.location.title.toLowerCase();
+        final excerpt =
+            readerMarkExcerpt(
+              mark.quote,
+              encoded: mark.encodedQuote,
+            ).toLowerCase();
+        final note = mark.note.toLowerCase();
+        if (!chapter.contains(needle) &&
+            !excerpt.contains(needle) &&
+            !note.contains(needle)) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+  }
+
+  void _showNotice(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _copyAll(List<ReaderMark> items) async {
+    if (items.isEmpty) return;
+    final markdown = formatMarksAsMarkdown(items);
+    await Clipboard.setData(ClipboardData(text: markdown));
+    if (!mounted) return;
+    _showNotice(context.uiFormat('已复制 {0} 条标记', [items.length]));
+  }
 
   Future<void> _change(Future<void> Function() action) async {
     if (_busy) return;
@@ -573,6 +673,8 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
   }
 
   Future<void> _actions(ReaderMark mark) async {
+    final excerpt = readerMarkExcerpt(mark.quote, encoded: mark.encodedQuote);
+    final canCopy = !mark.encodedQuote && excerpt.isNotEmpty;
     final action = await showAdaptiveDialog<String>(
       context: context,
       builder:
@@ -583,6 +685,11 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
                 onPressed: () => Navigator.pop(context),
                 child: Text(context.ui('取消')),
               ),
+              if (canCopy)
+                AppButton.text(
+                  onPressed: () => Navigator.pop(context, 'copy'),
+                  child: Text(context.ui('复制摘录')),
+                ),
               if (!mark.isBookmark)
                 AppButton.text(
                   onPressed: () => Navigator.pop(context, 'note'),
@@ -598,14 +705,17 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
           ),
     );
     if (!mounted) return;
-    if (action == 'remove') {
+    if (action == 'copy') {
+      final text =
+          mark.note.trim().isNotEmpty
+              ? '$excerpt\n\n${mark.note.trim()}'
+              : excerpt;
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted) _showNotice(context.ui('已复制到剪贴板'));
+    } else if (action == 'remove') {
       await _change(() => widget.store.remove(widget.book, mark.id));
     } else if (action == 'note') {
-      final note = await _editNote(
-        context,
-        mark.note,
-        readerMarkExcerpt(mark.quote, encoded: mark.encodedQuote),
-      );
+      final note = await _editNote(context, mark.note, excerpt);
       if (note != null && mounted) {
         await _change(() => widget.store.editNote(widget.book, mark.id, note));
       }
@@ -639,6 +749,24 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
                           style: theme.textTheme.titleLarge,
                         ),
                       ),
+                      ListenableBuilder(
+                        listenable: widget.store,
+                        builder: (context, _) {
+                          final visible = _filteredItems(_tabItems());
+                          if (visible.isEmpty) return const SizedBox.shrink();
+                          return AppIconButton(
+                            key: const ValueKey('marks-export-copy'),
+                            tooltip: context.ui('复制全部标记'),
+                            icon: Icon(
+                              usesAppleGlass
+                                  ? CupertinoIcons.doc_on_doc
+                                  : Icons.copy_all_rounded,
+                              size: 20,
+                            ),
+                            onPressed: _busy ? null : () => _copyAll(visible),
+                          );
+                        },
+                      ),
                       AppIconButton(
                         tooltip: context.ui('关闭'),
                         icon: const Icon(Icons.close),
@@ -658,17 +786,19 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
                             child: CupertinoSlidingSegmentedControl<bool>(
                               groupValue: _bookmarks,
                               onValueChanged: (value) {
-                                if (value != null) {
-                                  setState(() => _bookmarks = value);
-                                }
+                                if (value != null) _switchTab(value);
                               },
                               children: {
                                 true: Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
                                   child: Text(context.ui('书签')),
                                 ),
                                 false: Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
                                   child: Text(context.ui('高亮')),
                                 ),
                               },
@@ -687,8 +817,7 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
                             ],
                             selected: {_bookmarks},
                             onSelectionChanged:
-                                (value) =>
-                                    setState(() => _bookmarks = value.single),
+                                (value) => _switchTab(value.single),
                           ),
                 ),
                 Expanded(
@@ -726,14 +855,24 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
   }
 
   Widget _list(BuildContext context) {
-    final items =
-        widget.store
-            .marks(widget.book)
-            .where((mark) => mark.isBookmark == _bookmarks)
-            .toList();
+    final allItems = _tabItems();
+    final usedColors =
+        _bookmarks
+            ? const <ReaderMarkColor>[]
+            : ReaderMarkColor.values
+                .where((color) => allItems.any((mark) => mark.color == color))
+                .toList();
+    final hasNotes =
+        !_bookmarks && allItems.any((mark) => mark.note.trim().isNotEmpty);
+    final showSearch = allItems.length >= 4 || _query.isNotEmpty;
+    final showFilters = !_bookmarks && (usedColors.length >= 2 || hasNotes);
+    final items = _filteredItems(allItems);
+    final hasActiveFilter =
+        _colorFilter != null || _notesOnly || _query.trim().isNotEmpty;
+
     ReaderMark? here;
     if (_bookmarks) {
-      for (final mark in items) {
+      for (final mark in allItems) {
         if (widget.onCurrentPage?.call(mark.location) ??
             mark.location.samePosition(widget.current)) {
           here = mark;
@@ -741,31 +880,246 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
         }
       }
     }
-    final headerCount = _bookmarks ? 1 : 0;
+
+    final headerWidgets = <Widget>[
+      if (_bookmarks) _bookmarkButton(here),
+      if (showSearch) _searchField(context),
+      if (showFilters) _filterBar(context, usedColors, hasNotes),
+    ];
+    final headerCount = headerWidgets.length;
+
     return ListView.builder(
       key: ValueKey(_bookmarks),
       primary: false,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       itemCount: headerCount + math.max(1, items.length),
       itemBuilder: (context, index) {
-        if (_bookmarks && index == 0) return _bookmarkButton(here);
+        if (index < headerCount) return headerWidgets[index];
         if (items.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 48),
-            child: Text(
-              _bookmarks ? context.ui('还没有书签') : '长按正文，可添加高亮或笔记',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          );
+          return _emptyState(context, filtered: hasActiveFilter && allItems.isNotEmpty);
         }
         return _markRow(items[index - headerCount]);
       },
     );
   }
 
+  Widget _searchField(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        key: const ValueKey('marks-search-field'),
+        controller: _searchController,
+        onChanged: (value) => setState(() => _query = value),
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor:
+              usesAppleGlass
+                  ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
+                  : colors.surfaceContainerHigh,
+          hintText: context.ui('搜索摘录、笔记或章节'),
+          prefixIcon: Icon(
+            usesAppleGlass ? CupertinoIcons.search : Icons.search_rounded,
+            size: 18,
+            color: colors.onSurfaceVariant,
+          ),
+          suffixIcon:
+              _query.isEmpty
+                  ? null
+                  : AppIconButton(
+                    tooltip: context.ui('清空'),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _query = '');
+                    },
+                  ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _filterBar(
+    BuildContext context,
+    List<ReaderMarkColor> usedColors,
+    bool hasNotes,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final apple = usesAppleGlass;
+    Widget chip({
+      required Key key,
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+      Color? dotColor,
+    }) {
+      final bg =
+          selected
+              ? (apple
+                  ? colors.primary.withValues(alpha: .14)
+                  : colors.secondaryContainer)
+              : (apple
+                  ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
+                  : colors.surfaceContainerHigh);
+      final fg =
+          selected
+              ? (apple ? colors.primary : colors.onSecondaryContainer)
+              : colors.onSurfaceVariant;
+      return Semantics(
+        selected: selected,
+        button: true,
+        label: label,
+        child: Material(
+          color: bg,
+          shape: StadiumBorder(
+            side: BorderSide(
+              color:
+                  selected && apple ? colors.primary : Colors.transparent,
+              width: selected && apple ? 1.2 : 0,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: key,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (dotColor != null) ...[
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: colors.onSurface.withValues(alpha: .14),
+                          width: .5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontWeight:
+                          selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      key: const ValueKey('marks-filter-bar'),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            if (usedColors.length >= 2) ...[
+              chip(
+                key: const ValueKey('marks-filter-all'),
+                label: context.ui('全部'),
+                selected: _colorFilter == null,
+                onTap: () => setState(() => _colorFilter = null),
+              ),
+              for (final color in usedColors) ...[
+                const SizedBox(width: 8),
+                chip(
+                  key: ValueKey('marks-filter-color-${color.name}'),
+                  label: context.ui(color.label),
+                  dotColor: Color(color.argb),
+                  selected: _colorFilter == color,
+                  onTap:
+                      () => setState(
+                        () =>
+                            _colorFilter = _colorFilter == color ? null : color,
+                      ),
+                ),
+              ],
+            ],
+            if (hasNotes) ...[
+              if (usedColors.length >= 2) const SizedBox(width: 8),
+              chip(
+                key: const ValueKey('marks-filter-notes'),
+                label: context.ui('仅看笔记'),
+                selected: _notesOnly,
+                onTap: () => setState(() => _notesOnly = !_notesOnly),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyState(BuildContext context, {required bool filtered}) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            filtered
+                ? Icons.filter_alt_off_outlined
+                : _bookmarks
+                ? Icons.bookmark_border_rounded
+                : Icons.border_color_outlined,
+            size: 34,
+            color: colors.onSurfaceVariant.withValues(alpha: .72),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            filtered
+                ? context.ui('没有符合条件的标记')
+                : _bookmarks
+                ? context.ui('还没有书签')
+                : context.ui('长按正文，可添加高亮或笔记'),
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+          ),
+          if (filtered) ...[
+            const SizedBox(height: 10),
+            AppButton.text(
+              key: const ValueKey('marks-filter-reset'),
+              onPressed: () => setState(_resetFilters),
+              child: Text(context.ui('显示全部')),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _bookmarkButton(ReaderMark? existing) {
-    final label = existing == null ? '添加当前位置书签' : '移除当前位置书签';
+    final label =
+        existing == null
+            ? context.ui('添加当前位置书签')
+            : context.ui('移除当前位置书签');
     final onPressed =
         _busy
             ? null
@@ -795,53 +1149,216 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
   }
 
   Widget _markRow(ReaderMark mark) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final location = mark.location;
     final chapter = location.title.isEmpty ? context.ui('未命名章节') : location.title;
     final pageNumber = widget.pageNumberForMark?.call(mark);
     final savedPage =
         mark.pageNumber ??
         (location.axis == ReaderMarkAxis.page ? location.offset + 1 : null);
+    final pageLabel =
+        pageNumber != null
+            ? context.uiFormat('第 {0} 页', [pageNumber])
+            : savedPage != null
+            ? context.uiFormat('保存时第 {0} 页', [savedPage])
+            : null;
     final excerpt = readerMarkExcerpt(mark.quote, encoded: mark.encodedQuote);
-    final details = [
-      if (!mark.isBookmark)
-        Text(chapter, maxLines: 2, overflow: TextOverflow.ellipsis),
-      if (pageNumber != null)
-        Text(context.uiFormat('第 {0} 页', [pageNumber]))
-      else if (savedPage != null)
-        Text(context.uiFormat('保存时第 {0} 页', [savedPage])),
-      if (mark.isBookmark && excerpt.isNotEmpty)
-        Text(excerpt, maxLines: 2, overflow: TextOverflow.ellipsis),
-      if (mark.note.isNotEmpty)
-        Text(mark.note, maxLines: 2, overflow: TextOverflow.ellipsis),
-    ];
-    return ListTile(
-      key: ValueKey(mark.id),
-      leading:
-          mark.isBookmark
-              ? const Icon(Icons.bookmark_border_rounded)
-              : Icon(Icons.circle, color: Color(mark.color!.argb), size: 16),
-      title: Text(
-        mark.isBookmark ? chapter : excerpt,
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle:
-          details.isEmpty
-              ? null
-              : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: details,
+    final cardColor =
+        usesAppleGlass
+            ? CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
+              context,
+            )
+            : colors.surfaceContainerLow;
+    final noteBg =
+        usesAppleGlass
+            ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
+            : colors.surfaceContainerHighest.withValues(alpha: .6);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        key: ValueKey(mark.id),
+        color: cardColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: .45),
+            width: .8,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _busy ? null : () => Navigator.pop(context, mark),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (mark.isBookmark)
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: colors.primary.withValues(alpha: .12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          usesAppleGlass
+                              ? CupertinoIcons.bookmark
+                              : Icons.bookmark_border_rounded,
+                          size: 18,
+                          color: colors.primary,
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      width: 4,
+                      decoration: BoxDecoration(
+                        color: Color(mark.color!.argb),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (mark.isBookmark) ...[
+                          Text(
+                            chapter,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (pageLabel != null) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              pageLabel,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (excerpt.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              excerpt,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ] else ...[
+                          Text(
+                            excerpt,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              height: 1.45,
+                            ),
+                          ),
+                          if (mark.note.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: noteBg,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Icon(
+                                      usesAppleGlass
+                                          ? CupertinoIcons.doc_text
+                                          : Icons.sticky_note_2_outlined,
+                                      size: 14,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      mark.note,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurface,
+                                            height: 1.4,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 2,
+                            children: [
+                              Text(
+                                chapter,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              if (pageLabel != null)
+                                Text(
+                                  pageLabel,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: SizedBox.square(
+                      dimension: 44,
+                      child: AppIconButton(
+                        tooltip: context.ui('管理标记'),
+                        onPressed: _busy ? null : () => _actions(mark),
+                        icon: const Icon(Icons.more_horiz),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-      trailing: SizedBox.square(
-        dimension: 44,
-        child: AppIconButton(
-          tooltip: context.ui('管理标记'),
-          onPressed: _busy ? null : () => _actions(mark),
-          icon: const Icon(Icons.more_horiz),
+            ),
+          ),
         ),
       ),
-      onTap: _busy ? null : () => Navigator.pop(context, mark),
     );
   }
 }
