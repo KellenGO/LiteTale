@@ -15,6 +15,7 @@ import 'package:wild/sources/rule_source_registry.dart';
 import 'package:wild/sources/rules/rule_source.dart';
 import 'package:wild/sources/source_api.dart' as api;
 import 'package:wild/theme/horizontal_page_transitions.dart';
+import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/left_aligned_scrollable.dart';
 import 'package:wild/services/source_import_file.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
@@ -50,8 +51,8 @@ class _RuleSourceManagerState extends State<RuleSourceManager> {
         case SourceImportInput.link:
           final link = await showSourceInput(
             context,
-            '导入书源链接',
-            'HTTPS JSON 文件地址',
+            context.ui('导入书源链接'),
+            context.ui('HTTPS JSON 文件地址'),
             url: true,
           );
           if (link == null || link.trim().isEmpty || !mounted) return;
@@ -107,8 +108,8 @@ class _RuleSourceManagerState extends State<RuleSourceManager> {
         case 'rename':
           final name = await showSourceInput(
             context,
-            '书源名称',
-            '输入名称',
+            context.ui('书源名称'),
+            context.ui('输入名称'),
             initial: entry.definition.name,
           );
           if (name != null) await registry.rename(id, name);
@@ -148,16 +149,16 @@ class _RuleSourceManagerState extends State<RuleSourceManager> {
 
   Future<void> _choose([InstalledRuleSource? entry]) async {
     if (entry == null) {
-      final input = await chooseSourceImport(context, '导入书源');
+      final input = await chooseSourceImport(context, context.ui('导入书源'));
       if (mounted && input != null) await _import(input);
       return;
     }
     final choices = {
-      if (entry.enabled) 'use': '使用此书源',
-      'website': '原站验证',
-      'rename': '重命名',
-      'enable': entry.enabled ? '停用' : '启用',
-      if (entry.builtIn) 'remove': '移除规则',
+      if (entry.enabled) 'use': context.ui('使用此书源'),
+      'website': context.ui('原站验证'),
+      'rename': context.ui('重命名'),
+      'enable': context.ui(entry.enabled ? '停用' : '启用'),
+      if (entry.builtIn) 'remove': context.ui('移除规则'),
     };
     final result = await showCupertinoModalPopup<String>(
       context: context,
@@ -165,7 +166,7 @@ class _RuleSourceManagerState extends State<RuleSourceManager> {
           (dialog) => CupertinoActionSheet(
             title: Text(entry.definition.name),
             message: Text(
-              '${entry.builtIn ? '内置' : '导入'} · ${entry.definition.version} · ${entry.enabled ? '已启用' : '已停用'}\n${entry.definition.baseUrl.origin}',
+              '${context.ui(entry.builtIn ? '内置' : '导入')} · ${entry.definition.version} · ${context.ui(entry.enabled ? '已启用' : '已停用')}\n${entry.definition.baseUrl.origin}',
             ),
             actions: [
               for (final choice in choices.entries)
@@ -319,7 +320,7 @@ class _RuleSourceManagerState extends State<RuleSourceManager> {
             itemCount: entries.length,
             itemBuilder: (context, index) {
               final entry = entries[index];
-              return Card(
+              return IosSolidCard(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: ListTile(
                   leading: Icon(
@@ -329,7 +330,7 @@ class _RuleSourceManagerState extends State<RuleSourceManager> {
                   ),
                   title: Text(entry.definition.name),
                   subtitle: Text(
-                    '${entry.builtIn ? '内置' : '导入'} · ${entry.definition.version} · ${entry.enabled ? '已启用' : '已停用'}\n${entry.definition.baseUrl.origin}/',
+                    '${context.ui(entry.builtIn ? '内置' : '导入')} · ${entry.definition.version} · ${context.ui(entry.enabled ? '已启用' : '已停用')}\n${entry.definition.baseUrl.origin}/',
                   ),
                   isThreeLine: true,
                   onTap: entry.enabled ? () => _action(entry, 'use') : null,
@@ -455,20 +456,56 @@ class _RuleImportPreviewPageState extends State<RuleImportPreviewPage> {
     }
   }
 
+  List<int> get _selectableIndices => [
+    for (var i = 0; i < widget.items.length; i++)
+      if (widget.items[i].definition != null &&
+          (widget.items[i].status != SourceImportStatus.unchanged ||
+              copies.contains(i)))
+        i,
+  ];
+
+  bool get _allSelectableSelected =>
+      _selectableIndices.isNotEmpty &&
+      _selectableIndices.every(selected.contains);
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.ui('确认导入书源'))),
-    body: LeftAlignedScrollView(
+  Widget build(BuildContext context) {
+    final selectable = _selectableIndices;
+    final allSelected = _allSelectableSelected;
+    final body = LeftAlignedScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              context.uiFormat('共 {0} 项，已选 {1} 项。请选择要保存的书源。', [
-                widget.items.length,
-                selected.length,
-              ]),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                Text(
+                  context.uiFormat('共 {0} 项，已选 {1} 项。请选择要保存的书源。', [
+                    widget.items.length,
+                    selected.length,
+                  ]),
+                ),
+                if (selectable.length > 1)
+                  AppButton.text(
+                    key: const ValueKey('rule-import-toggle-all'),
+                    onPressed:
+                        saving
+                            ? null
+                            : () => setState(() {
+                              if (allSelected) {
+                                selected.removeAll(selectable);
+                              } else {
+                                selected.addAll(selectable);
+                              }
+                            }),
+                    child: Text(context.ui(allSelected ? '取消全选' : '全选')),
+                  ),
+              ],
             ),
           ),
           for (var index = 0; index < widget.items.length; index++)
@@ -483,16 +520,37 @@ class _RuleImportPreviewPageState extends State<RuleImportPreviewPage> {
             ),
           Padding(
             padding: const EdgeInsets.all(16),
-            child: AppButton.filledIcon(
-              onPressed: saving || selected.isEmpty ? null : _save,
-              icon: const Icon(Icons.download_done_rounded),
-              label: Text(saving ? context.ui('正在保存…') : context.ui('导入所选书源')),
-            ),
+            child:
+                usesAppleGlass
+                    ? IosAccentPillButton(
+                      onPressed: saving || selected.isEmpty ? null : _save,
+                      label:
+                          saving
+                              ? context.ui('正在保存…')
+                              : context.ui('导入所选书源'),
+                    )
+                    : AppButton.filledIcon(
+                      onPressed: saving || selected.isEmpty ? null : _save,
+                      icon: const Icon(Icons.download_done_rounded),
+                      label: Text(
+                        saving ? context.ui('正在保存…') : context.ui('导入所选书源'),
+                      ),
+                    ),
           ),
         ],
       ),
-    ),
-  );
+    );
+    if (usesAppleGlass) {
+      return IosTopBarScaffold(
+        appBar: settingsAppBar(context, context.ui('确认导入书源')),
+        body: body,
+      );
+    }
+    return Scaffold(
+      appBar: settingsAppBar(context, context.ui('确认导入书源')),
+      body: body,
+    );
+  }
 
   Widget _item(int index) {
     final item = widget.items[index];
@@ -502,7 +560,9 @@ class _RuleImportPreviewPageState extends State<RuleImportPreviewPage> {
         child: ListTile(
           leading: const Icon(Icons.error_outline),
           title: Text(
-            item.name == null ? '第 ${index + 1} 项未通过' : '${item.name} · 未通过',
+            item.name == null
+                ? context.uiFormat('第 {0} 项未通过', [index + 1])
+                : context.uiFormat('{0} · 未通过', [item.name]),
           ),
           subtitle: Text(item.error ?? context.ui('规则无效')),
         ),
@@ -511,23 +571,23 @@ class _RuleImportPreviewPageState extends State<RuleImportPreviewPage> {
     final existing = item.existing;
     final copyOnly = item.status == SourceImportStatus.conflict;
     final unchanged = item.status == SourceImportStatus.unchanged;
-    final status = switch (item.status) {
+    final status = context.ui(switch (item.status) {
       SourceImportStatus.added => '新增',
       SourceImportStatus.updated => '有更新',
       SourceImportStatus.unchanged => '规则相同',
       SourceImportStatus.older => '版本较旧',
       SourceImportStatus.conflict => '来源冲突',
       SourceImportStatus.invalid => '未通过',
-    };
+    });
     final notices = <String>[
       if (copyOnly) ...item.notices,
       if (!source.capabilities.discover && source.capabilities.search)
-        '此书源通过搜索使用，未提供首页推荐。',
-      if (!source.capabilities.images) '当前规则仅提供文字阅读，不包含插图。',
+        context.ui('此书源通过搜索使用，未提供首页推荐。'),
+      if (!source.capabilities.images) context.ui('当前规则仅提供文字阅读，不包含插图。'),
       if (item.notices.any(
         (notice) => notice.contains('kind') && notice.contains('跳过'),
       ))
-        '部分分类信息未导入，目录与正文规则已保留。',
+        context.ui('部分分类信息未导入，目录与正文规则已保留。'),
     ];
     return IosSolidCard(
       child: Column(
@@ -546,7 +606,7 @@ class _RuleImportPreviewPageState extends State<RuleImportPreviewPage> {
                     }),
             title: Text(source.name),
             subtitle: Text(
-              '$status · ${source.version}\n${source.baseUrl}\n${source.capabilities.search ? '支持站内搜索' : '按目录逐页查找'} · 目录与正文 · ${source.capabilities.images ? '支持插图' : '文字阅读'}',
+              '$status · ${source.version}\n${source.baseUrl}\n${context.ui(source.capabilities.search ? '支持站内搜索' : '按目录逐页查找')} · ${context.ui('目录与正文')} · ${context.ui(source.capabilities.images ? '支持插图' : '文字阅读')}',
             ),
           ),
           if (notices.isNotEmpty)
@@ -586,7 +646,7 @@ class _RuleImportPreviewPageState extends State<RuleImportPreviewPage> {
                   DropdownMenuItem(
                     value: false,
                     child: Text(
-                      unchanged ? context.ui('跳过相同规则') : '替换规则，保留原书源数据',
+                      context.ui(unchanged ? '跳过相同规则' : '替换规则，保留原书源数据'),
                     ),
                   ),
                   DropdownMenuItem(

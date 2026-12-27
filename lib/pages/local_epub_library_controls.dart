@@ -7,8 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:wild/services/epub/epub_import_queue.dart';
 import 'package:wild/services/epub/local_epub_library.dart';
 import 'package:wild/services/epub/local_epub_organization.dart';
+import 'package:wild/settings/settings_widgets.dart' show settingsAppBar;
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
+import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/platform_controls.dart';
 
 Future<String?> chooseEpubCollection(
@@ -93,7 +96,7 @@ class _CollectionNameDialogState extends State<_CollectionNameDialog> {
   String? _error;
   void _save() {
     if (_controller.text.trim().isEmpty) {
-      setState(() => _error = '请输入分类名称');
+      setState(() => _error = context.ui('请输入分类名称'));
     } else {
       Navigator.pop(context, _controller.text.trim());
     }
@@ -160,7 +163,7 @@ class _LocalEpubCollectionsPageState extends State<LocalEpubCollectionsPage> {
               _error =
                   error is EpubOrganizationException
                       ? error.message
-                      : '未能保存分类，请稍后重试。',
+                      : context.ui('未能保存分类，请稍后重试。'),
         );
       }
     } finally {
@@ -226,93 +229,103 @@ class _LocalEpubCollectionsPageState extends State<LocalEpubCollectionsPage> {
     builder: (context, _) {
       final enabled =
           store.isReady && !_busy && !widget.library.imports.isRunning;
-      return Scaffold(
-        appBar: AppBar(title: Text(context.ui('管理分类'))),
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(context.ui('一本书可以加入多个分类。整理分类不会复制或移动文件，也不会改变阅读记录。')),
-              const SizedBox(height: 16),
-              AppButton.filledIcon(
-                onPressed: enabled ? _create : null,
-                icon: const Icon(Icons.create_new_folder_outlined),
-                label: Text(context.ui('新建分类')),
+      final body = SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(context.ui('一本书可以加入多个分类。整理分类不会复制或移动文件，也不会改变阅读记录。')),
+            const SizedBox(height: 16),
+            usesAppleGlass
+                ? IosAccentPillButton(
+                  onPressed: enabled ? _create : null,
+                  label: context.ui('新建分类'),
+                )
+                : AppButton.filledIcon(
+                  onPressed: enabled ? _create : null,
+                  icon: const Icon(Icons.create_new_folder_outlined),
+                  label: Text(context.ui('新建分类')),
+                ),
+            if (_error ?? store.loadError case final String error)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
-              if (_error ?? store.loadError case final String error)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+            if (widget.library.imports.isRunning)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(context.ui('正在导入书籍，完成后即可调整分类。')),
+              ),
+            const SizedBox(height: 12),
+            for (var i = 0; i < store.collections.length; i++)
+              AppleGlassCard(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: ListTile(
+                  leading: const Icon(Icons.folder_outlined),
+                  title: Text(store.collections[i].name),
+                  subtitle: Text(
+                    context.uiFormat('{0} 本', [
+                      widget.library.books
+                          .where(
+                            (b) =>
+                                store.contains(store.collections[i].id, b.id),
+                          )
+                          .length,
+                    ]),
+                  ),
+                  trailing: AppPopupMenuButton<String>(
+                    tooltip: context.uiFormat('{0}的分类操作', [
+                      store.collections[i].name,
+                    ]),
+                    enabled: enabled,
+                    onSelected:
+                        (action) => _action(store.collections[i], action),
+                    itemBuilder:
+                        (_) => [
+                          PopupMenuItem(
+                            value: 'rename',
+                            child: Text(context.ui('重命名')),
+                          ),
+                          PopupMenuItem(
+                            value: 'up',
+                            enabled: i > 0,
+                            child: Text(context.ui('上移')),
+                          ),
+                          PopupMenuItem(
+                            value: 'down',
+                            enabled: i < store.collections.length - 1,
+                            child: Text(context.ui('下移')),
+                          ),
+                          PopupMenuItem(
+                            value: 'remove',
+                            child: Text(context.ui('移除分类')),
+                          ),
+                        ],
                   ),
                 ),
-              if (widget.library.imports.isRunning)
-                Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Text(context.ui('正在导入书籍，完成后即可调整分类。')),
+              ),
+            if (store.collections.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: AppEmptyState(
+                  icon: Icons.folder_open_rounded,
+                  message: context.ui('还没有分类，创建一个来整理你的书籍。'),
                 ),
-              const SizedBox(height: 12),
-              for (var i = 0; i < store.collections.length; i++)
-                AppleGlassCard(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: ListTile(
-                    leading: const Icon(Icons.folder_outlined),
-                    title: Text(store.collections[i].name),
-                    subtitle: Text(
-                      context.uiFormat('{0} 本', [
-                        widget.library.books
-                            .where(
-                              (b) =>
-                                  store.contains(store.collections[i].id, b.id),
-                            )
-                            .length,
-                      ]),
-                    ),
-                    trailing: AppPopupMenuButton<String>(
-                      tooltip: context.uiFormat('{0}的分类操作', [
-                        store.collections[i].name,
-                      ]),
-                      enabled: enabled,
-                      onSelected:
-                          (action) => _action(store.collections[i], action),
-                      itemBuilder:
-                          (_) => [
-                            PopupMenuItem(
-                              value: 'rename',
-                              child: Text(context.ui('重命名')),
-                            ),
-                            PopupMenuItem(
-                              value: 'up',
-                              enabled: i > 0,
-                              child: Text(context.ui('上移')),
-                            ),
-                            PopupMenuItem(
-                              value: 'down',
-                              enabled: i < store.collections.length - 1,
-                              child: Text(context.ui('下移')),
-                            ),
-                            PopupMenuItem(
-                              value: 'remove',
-                              child: Text(context.ui('移除分类')),
-                            ),
-                          ],
-                    ),
-                  ),
-                ),
-              if (store.collections.isEmpty)
-                Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    context.ui('还没有分类，创建一个来整理你的书籍。'),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-            ],
-          ),
+              ),
+          ],
         ),
+      );
+      if (usesAppleGlass) {
+        return IosTopBarScaffold(
+          appBar: settingsAppBar(context, context.ui('管理分类')),
+          body: body,
+        );
+      }
+      return Scaffold(
+        appBar: settingsAppBar(context, context.ui('管理分类')),
+        body: body,
       );
     },
   );
@@ -335,89 +348,121 @@ class EpubImportPanel extends StatelessWidget {
     final counts = [
       for (final entry
           in {
-            '成功': EpubImportStatus.imported,
-            '重复': EpubImportStatus.duplicate,
-            '失败': EpubImportStatus.failed,
-            '停止': EpubImportStatus.cancelled,
+            '成功 {0}': EpubImportStatus.imported,
+            '重复 {0}': EpubImportStatus.duplicate,
+            '失败 {0}': EpubImportStatus.failed,
+            '停止 {0}': EpubImportStatus.cancelled,
           }.entries)
         if (queue.count(entry.value) > 0)
-          '${entry.key} ${queue.count(entry.value)}',
+          context.uiFormat(entry.key, [queue.count(entry.value)]),
     ];
+    final summary = [
+      context.uiFormat('成功 {0}', [queue.count(EpubImportStatus.imported)]),
+      context.uiFormat('重复 {0}', [queue.count(EpubImportStatus.duplicate)]),
+      context.uiFormat('失败 {0}', [queue.count(EpubImportStatus.failed)]),
+      context.uiFormat('停止 {0}', [queue.count(EpubImportStatus.cancelled)]),
+    ].join(' · ');
     return AppleGlassCard(
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (queue.isRunning)
-              const AppLoadingIndicator(size: 24)
-            else
-              Icon(
-                queue.count(EpubImportStatus.failed) == 0
-                    ? Icons.check_circle_outline
-                    : Icons.info_outline,
-              ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    queue.isRunning
-                        ? '正在导入 ${queue.completed}/${queue.items.length}'
-                        : context.ui('导入完成'),
-                    style: Theme.of(context).textTheme.titleSmall,
+            Row(
+              children: [
+                if (queue.isRunning)
+                  const AppLoadingIndicator(size: 24)
+                else
+                  Icon(
+                    queue.count(EpubImportStatus.failed) == 0
+                        ? Icons.check_circle_outline
+                        : Icons.info_outline,
                   ),
-                  if (ios && !queue.isRunning)
-                    Wrap(
-                      spacing: 10,
-                      children: [for (final count in counts) Text(count)],
-                    )
-                  else
-                    Text(
-                      current?.name ??
-                          '成功 ${queue.count(EpubImportStatus.imported)} · 重复 ${queue.count(EpubImportStatus.duplicate)} · 失败 ${queue.count(EpubImportStatus.failed)} · 停止 ${queue.count(EpubImportStatus.cancelled)}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  if (ios && !queue.isRunning && failures.isNotEmpty)
-                    Text(
-                      failures.first.error ?? context.ui('无法导入文件'),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  if (queue.classificationFailures > 0)
-                    Text(
-                      context.uiFormat('{0} 本分类未保存', [
-                        queue.classificationFailures,
-                      ]),
-                    ),
-                ],
-              ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        queue.isRunning
+                            ? context.uiFormat('正在导入 {0}/{1}', [
+                              queue.completed,
+                              queue.items.length,
+                            ])
+                            : context.ui('导入完成'),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      if (ios && !queue.isRunning)
+                        Wrap(
+                          spacing: 10,
+                          children: [for (final count in counts) Text(count)],
+                        )
+                      else
+                        Text(
+                          current?.name ?? summary,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      if (queue.isRunning) ...[
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          key: const ValueKey('epub-import-progress'),
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            minHeight: 4,
+                            value:
+                                queue.items.isEmpty
+                                    ? null
+                                    : (queue.completed / queue.items.length)
+                                        .clamp(0.0, 1.0),
+                          ),
+                        ),
+                      ],
+                      if (ios && !queue.isRunning && failures.isNotEmpty)
+                        Text(
+                          failures.first.error ?? context.ui('无法导入文件'),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      if (queue.classificationFailures > 0)
+                        Text(
+                          context.uiFormat('{0} 本分类未保存', [
+                            queue.classificationFailures,
+                          ]),
+                        ),
+                    ],
+                  ),
+                ),
+                if (ios && queue.isRunning)
+                  AppIconButton(
+                    tooltip: context.ui('停止导入'),
+                    icon: const Icon(Icons.stop_circle_outlined),
+                    onPressed: queue.stop,
+                  ),
+                if (ios && !queue.isRunning && failures.isNotEmpty)
+                  AppIconButton(
+                    tooltip: context.ui('重试失败项'),
+                    icon: const Icon(Icons.refresh),
+                    onPressed: queue.retryFailed,
+                  ),
+                if (!queue.isRunning)
+                  AppIconButton(
+                    tooltip: context.ui('关闭导入结果'),
+                    icon: const Icon(Icons.close),
+                    onPressed: queue.dismiss,
+                  ),
+              ],
             ),
-            if (ios && queue.isRunning)
-              AppIconButton(
-                tooltip: context.ui('停止导入'),
-                icon: const Icon(Icons.stop_circle_outlined),
-                onPressed: queue.stop,
-              ),
-            if (ios && !queue.isRunning && failures.isNotEmpty)
-              AppIconButton(
-                tooltip: context.ui('重试失败项'),
-                icon: const Icon(Icons.refresh),
-                onPressed: queue.retryFailed,
-              ),
             if (!ios)
-              AppButton.text(
-                onPressed: () => showEpubImportResults(context, queue),
-                child: Text(context.ui('详情')),
-              ),
-            if (!queue.isRunning)
-              AppIconButton(
-                tooltip: context.ui('关闭导入结果'),
-                icon: const Icon(Icons.close),
-                onPressed: queue.dismiss,
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: AppButton.text(
+                  onPressed: () => showEpubImportResults(context, queue),
+                  child: Text(context.ui('详情')),
+                ),
               ),
           ],
         ),
@@ -438,8 +483,11 @@ Future<void> showEpubImportResults(
             (ctx, _) => AlertDialog.adaptive(
               title: Text(
                 queue.isRunning
-                    ? '导入中 ${queue.completed}/${queue.items.length}'
-                    : context.ui('导入结果'),
+                    ? ctx.uiFormat('导入中 {0}/{1}', [
+                      queue.completed,
+                      queue.items.length,
+                    ])
+                    : ctx.ui('导入结果'),
               ),
               content: SizedBox(
                 width: 440,
@@ -449,27 +497,32 @@ Future<void> showEpubImportResults(
                   itemBuilder: (_, index) {
                     final item = queue.items[index];
                     final (label, icon) = switch (item.status) {
-                      EpubImportStatus.queued => ('等待导入', Icons.schedule),
+                      EpubImportStatus.queued => (
+                        ctx.ui('等待导入'),
+                        Icons.schedule,
+                      ),
                       EpubImportStatus.importing => (
-                        '正在导入',
+                        ctx.ui('正在导入'),
                         Icons.hourglass_top,
                       ),
                       EpubImportStatus.imported => (
-                        item.result?.upgraded == true
-                            ? '原书样式已更新，记录已保留'
-                            : '导入成功',
+                        ctx.ui(
+                          item.result?.upgraded == true
+                              ? '原书样式已更新，记录已保留'
+                              : '导入成功',
+                        ),
                         Icons.check_circle_outline,
                       ),
                       EpubImportStatus.duplicate => (
-                        '已在书库中，已跳过',
+                        ctx.ui('已在书库中，已跳过'),
                         Icons.library_add_check_outlined,
                       ),
                       EpubImportStatus.failed => (
-                        item.error ?? '导入失败',
+                        item.error ?? ctx.ui('导入失败'),
                         Icons.error_outline,
                       ),
                       EpubImportStatus.cancelled => (
-                        '已停止，可继续导入',
+                        ctx.ui('已停止，可继续导入'),
                         Icons.pause_circle_outline,
                       ),
                     };

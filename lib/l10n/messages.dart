@@ -1324,4 +1324,28 @@ const messages = <String, (String, String)>{
     "將清除 {0} 本詳情、{1} 章正文及 {2} 張圖片快取，但保留帳號、書架、閱讀紀錄、書籤筆記、離線下載與本機 EPUB。",
   ),
   "评论加载失败：{0}": ("Failed to load comments: {0}", "評論載入失敗：{0}"),
+  "正在导入 {0}/{1}": ("Importing {0}/{1}", "正在匯入 {0}/{1}"),
+  "导入中 {0}/{1}": ("Importing {0}/{1}", "匯入中 {0}/{1}"),
+  "成功 {0}": ("Imported {0}", "成功 {0}"),
+  "重复 {0}": ("Duplicate {0}", "重複 {0}"),
+  "失败 {0}": ("Failed {0}", "失敗 {0}"),
+  "停止 {0}": ("Stopped {0}", "停止 {0}"),
+  "第 {0} 项未通过": ("Item {0} failed validation", "第 {0} 項未通過"),
+  "{0} · 未通过": ("{0} · Invalid", "{0} · 未通過"),
+  "替换规则，保留原书源数据": ("Replace rule, keep existing data", "取代規則，保留原書源資料"),
+  "按目录逐页查找": ("Browse catalog", "按目錄逐頁查找"),
+  "目录与正文": ("Catalog & text", "目錄與正文"),
+  "此书源通过搜索使用，未提供首页推荐。": (
+    "Search-only source (no discovery feed).",
+    "此書源透過搜尋使用，未提供首頁推薦。",
+  ),
+  "当前规则仅提供文字阅读，不包含插图。": (
+    "Text-only rule (no illustrations).",
+    "目前規則僅提供文字閱讀，不包含插圖。",
+  ),
+  "部分分类信息未导入，目录与正文规则已保留。": (
+    "Some category metadata was skipped; catalog and chapter rules are intact.",
+    "部分分類資訊未匯入，目錄與正文規則已保留。",
+  ),
+  "暂无书目": ("No books yet", "暫無書目"),
 };

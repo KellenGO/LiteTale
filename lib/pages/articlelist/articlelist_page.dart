@@ -32,6 +32,7 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
   }
 
   void _onScroll() {
+    if (!_scrollController.hasClients) return;
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 200) {
       context.read<ArticlelistCubit>().loadNovels();
@@ -44,19 +45,28 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
       builder: (context, state) {
         if (state is ArticlelistError) {
           return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(state.message),
-                const SizedBox(height: 16),
-                AppButton.elevated(
-                  onPressed:
-                      () => context.read<ArticlelistCubit>().loadNovels(
-                        refresh: true,
-                      ),
-                  child: Text(context.ui('重试')),
-                ),
-              ],
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.error_outline_rounded,
+                    size: 40,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(state.message, textAlign: TextAlign.center),
+                  const SizedBox(height: 16),
+                  AppButton.filled(
+                    onPressed:
+                        () => context.read<ArticlelistCubit>().loadNovels(
+                          refresh: true,
+                        ),
+                    child: Text(context.ui('重试')),
+                  ),
+                ],
+              ),
             ),
           );
         }
@@ -68,9 +78,22 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
                     context.read<ArticlelistCubit>().loadNovels(refresh: true),
             child:
                 state.novels.isEmpty
-                    ? const CenteredLoadingIndicator()
+                    ? state.hasMore
+                        ? const CenteredLoadingIndicator()
+                        : ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(24),
+                          children: [
+                            const SizedBox(height: 120),
+                            AppEmptyState(
+                              icon: Icons.menu_book_outlined,
+                              message: context.ui('暂无书目'),
+                            ),
+                          ],
+                        )
                     : GridView.builder(
                       controller: _scrollController,
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(8),
                       gridDelegate: const BookGridDelegate(
                         childAspectRatio: 0.7,
