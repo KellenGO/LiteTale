@@ -735,7 +735,7 @@ class ComicReaderSettingsPanel extends StatelessWidget {
               MaterialSettingsRow(
                 icon: Icons.swap_vert_rounded,
                 title: context.ui('目录倒序'),
-                description: '调整详情页与阅读内章节顺序',
+                description: context.ui('调整详情页与阅读内章节顺序'),
                 onTap:
                     () => onChanged(
                       current.copyWith(reverseCatalog: !current.reverseCatalog),

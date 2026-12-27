@@ -1363,4 +1363,11 @@ const messages = <String, (String, String)>{
   "已加入漫画书架": ("Added to comic shelf", "已加入漫畫書架"),
   "已从漫画书架移除": ("Removed from comic shelf", "已從漫畫書架移除"),
   "刷新失败：{0}": ("Refresh failed: {0}", "重新整理失敗：{0}"),
+  "搜索书源": ("Search sources", "搜尋書源"),
+  "未找到匹配的书源": ("No matching sources", "找不到符合的書源"),
+  "导入的书源 · 原网址未配置": ("Imported source · URL not configured", "匯入的書源 · 原網址未設定"),
+  "调整详情页与阅读内章节顺序": (
+    "Reverse chapter order in details and reader",
+    "調整詳情頁與閱讀內章節順序",
+  ),
 };

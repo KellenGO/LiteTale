@@ -64,7 +64,7 @@ Future<SourceId?> showSourcePicker(
   return selected;
 }
 
-class _SourceChoices extends StatelessWidget {
+class _SourceChoices extends StatefulWidget {
   const _SourceChoices({
     required this.value,
     required this.sources,
@@ -73,9 +73,57 @@ class _SourceChoices extends StatelessWidget {
   final SourceId value;
   final List<SourceId> sources;
   final String? wenku8Host;
+
+  @override
+  State<_SourceChoices> createState() => _SourceChoicesState();
+}
+
+class _SourceChoicesState extends State<_SourceChoices> {
+  final _searchController = TextEditingController();
+  String _query = '';
+  bool _searching = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searching = !_searching;
+      if (!_searching) {
+        _searchController.clear();
+        _query = '';
+      }
+    });
+  }
+
+  List<SourceId> get _filteredSources {
+    final needle = _query.trim().toLowerCase();
+    if (needle.isEmpty) return widget.sources;
+    return [
+      for (final source in widget.sources)
+        if (source.label.toLowerCase().contains(needle) ||
+            source.name.toLowerCase().contains(needle) ||
+            (sourceWebsite(source, wenku8Host: widget.wenku8Host)
+                    ?.toString()
+                    .toLowerCase()
+                    .contains(needle) ??
+                false))
+          source,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), colors = theme.colorScheme;
+    final sources = _filteredSources;
     return SafeArea(
       top: false,
       child: SizedBox(
@@ -93,6 +141,17 @@ class _SourceChoices extends StatelessWidget {
                       style: theme.textTheme.titleLarge,
                     ),
                   ),
+                  if (widget.sources.length > 6)
+                    AppIconButton(
+                      key: const ValueKey('source-picker-search-toggle'),
+                      tooltip: context.ui('搜索书源'),
+                      onPressed: _toggleSearch,
+                      icon: Icon(
+                        _searching
+                            ? Icons.search_off_rounded
+                            : Icons.search_rounded,
+                      ),
+                    ),
                   AppIconButton(
                     tooltip: context.ui('关闭'),
                     onPressed: () => Navigator.pop(context),
@@ -101,104 +160,188 @@ class _SourceChoices extends StatelessWidget {
                 ],
               ),
             ),
-            Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                itemCount: sources.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final source = sources[index];
-                  final active = source == value;
-                  final uri = sourceWebsite(source, wenku8Host: wenku8Host);
-                  final tile = InkWell(
-                    onTap: () => Navigator.pop(context, source),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.local_library_outlined,
-                                color:
-                                    active
-                                        ? colors.onSecondaryContainer
-                                        : colors.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  source.label,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    color:
-                                        active
-                                            ? colors.onSecondaryContainer
-                                            : colors.onSurface,
-                                  ),
-                                ),
-                              ),
-                              if (uri != null)
-                                AppIconButton(
-                                  tooltip: context.uiFormat('{0}原站验证', [
-                                    source.label,
-                                  ]),
-                                  onPressed:
-                                      () => openSourceVerification(
-                                        context,
-                                        source,
-                                        website: uri,
-                                      ),
-                                  icon: const Icon(
-                                    Icons.open_in_browser_rounded,
-                                  ),
-                                ),
-                              if (active) const Icon(Icons.check_rounded),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            uri == null
-                                ? (source.isRule
-                                    ? '导入的书源 · 原网址未配置'
-                                    : context.ui('本地书籍'))
-                                : '$uri',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color:
-                                  active
-                                      ? colors.onSecondaryContainer
-                                      : colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+            if (widget.sources.length > 6 && _searching)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  child: TextField(
+                    key: const ValueKey('source-picker-search'),
+                    controller: _searchController,
+                    autofocus: true,
+                    textInputAction: TextInputAction.search,
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: true,
+                      fillColor: colors.surfaceContainerHighest.withValues(
+                        alpha: .55,
                       ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      hintText: context.ui('搜索书源'),
+                      suffixIconConstraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      suffixIcon:
+                          _query.isNotEmpty
+                              ? IconButton(
+                                padding: EdgeInsets.zero,
+                                visualDensity: VisualDensity.compact,
+                                tooltip: context.ui('清除搜索'),
+                                onPressed: _clearSearch,
+                                icon: const Icon(Icons.close_rounded, size: 16),
+                              )
+                              : null,
                     ),
-                  );
-                  return Semantics(
-                    selected: active,
-                    child:
-                        usesAppleGlass
-                            ? AppleGlassCard(
-                              key: ValueKey('source-option-${source.name}'),
-                              margin: EdgeInsets.zero,
-                              color: active ? colors.secondaryContainer : null,
-                              child: tile,
-                            )
-                            : Material(
-                              key: ValueKey('source-option-${source.name}'),
-                              color:
-                                  active
-                                      ? colors.secondaryContainer
-                                      : materialRaisedSurface(colors),
-                              borderRadius: BorderRadius.circular(
-                                materialCardRadius,
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: tile,
-                            ),
-                  );
-                },
+                  ),
+                ),
               ),
+            Expanded(
+              child:
+                  sources.isEmpty
+                      ? SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AppEmptyState(
+                              icon: Icons.search_off_rounded,
+                              message: context.ui('未找到匹配的书源'),
+                            ),
+                            const SizedBox(height: 12),
+                            AppButton.tonal(
+                              key: const ValueKey('source-picker-search-reset'),
+                              onPressed: _clearSearch,
+                              child: Text(context.ui('清除搜索')),
+                            ),
+                          ],
+                        ),
+                      )
+                      : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        itemCount: sources.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final source = sources[index];
+                          final active = source == widget.value;
+                          final uri = sourceWebsite(
+                            source,
+                            wenku8Host: widget.wenku8Host,
+                          );
+                          final tile = InkWell(
+                            onTap: () => Navigator.pop(context, source),
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.local_library_outlined,
+                                        color:
+                                            active
+                                                ? colors.onSecondaryContainer
+                                                : colors.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          source.label,
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                color:
+                                                    active
+                                                        ? colors
+                                                            .onSecondaryContainer
+                                                        : colors.onSurface,
+                                              ),
+                                        ),
+                                      ),
+                                      if (uri != null)
+                                        AppIconButton(
+                                          tooltip: context.uiFormat('{0}原站验证', [
+                                            source.label,
+                                          ]),
+                                          onPressed:
+                                              () => openSourceVerification(
+                                                context,
+                                                source,
+                                                website: uri,
+                                              ),
+                                          icon: const Icon(
+                                            Icons.open_in_browser_rounded,
+                                          ),
+                                        ),
+                                      if (active)
+                                        const Icon(Icons.check_rounded),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    uri == null
+                                        ? context.ui(
+                                          source.isRule
+                                              ? '导入的书源 · 原网址未配置'
+                                              : '本地书籍',
+                                        )
+                                        : '$uri',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color:
+                                          active
+                                              ? colors.onSecondaryContainer
+                                              : colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                          return Semantics(
+                            selected: active,
+                            child:
+                                usesAppleGlass
+                                    ? AppleGlassCard(
+                                      key: ValueKey(
+                                        'source-option-${source.name}',
+                                      ),
+                                      margin: EdgeInsets.zero,
+                                      color:
+                                          active
+                                              ? colors.secondaryContainer
+                                              : null,
+                                      child: tile,
+                                    )
+                                    : Material(
+                                      key: ValueKey(
+                                        'source-option-${source.name}',
+                                      ),
+                                      color:
+                                          active
+                                              ? colors.secondaryContainer
+                                              : materialRaisedSurface(colors),
+                                      borderRadius: BorderRadius.circular(
+                                        materialCardRadius,
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: tile,
+                                    ),
+                          );
+                        },
+                      ),
             ),
           ],
         ),

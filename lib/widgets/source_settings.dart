@@ -201,191 +201,361 @@ Future<String?> showDiscoverySourcePickerSheet(
     showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: usesMaterialYou,
-    builder: (sheetContext) {
-      final theme = Theme.of(sheetContext);
-      final colors = theme.colorScheme;
-      if (!usesMaterialYou) {
-        return SafeArea(
-          top: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
+    builder:
+        (sheetContext) => _DiscoverySourceSheetBody(
+          entries: list,
+          selectedValue: selectedValue,
+        ),
+  );
+}
+
+class _DiscoverySourceSheetBody extends StatefulWidget {
+  const _DiscoverySourceSheetBody({
+    required this.entries,
+    required this.selectedValue,
+  });
+
+  final List<DiscoverySourceEntry> entries;
+  final String selectedValue;
+
+  @override
+  State<_DiscoverySourceSheetBody> createState() =>
+      _DiscoverySourceSheetBodyState();
+}
+
+class _DiscoverySourceSheetBodyState extends State<_DiscoverySourceSheetBody> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String _badgeFor(BuildContext context, DiscoverySourceEntry entry) =>
+      context.ui(
+        entry.isComic
+            ? (entry.isImported ? '导入漫画' : '漫画')
+            : (entry.isImported ? '导入书源' : '小说'),
+      );
+
+  List<DiscoverySourceEntry> _filtered(BuildContext context) {
+    final needle = _query.trim().toLowerCase();
+    if (needle.isEmpty) return widget.entries;
+    return [
+      for (final entry in widget.entries)
+        if (entry.label.toLowerCase().contains(needle) ||
+            entry.value.toLowerCase().contains(needle) ||
+            _badgeFor(context, entry).toLowerCase().contains(needle))
+          entry,
+    ];
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
+  }
+
+  Widget _searchField(BuildContext context, {EdgeInsetsGeometry? padding}) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: padding ?? const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: TextField(
+          key: const ValueKey('discovery-source-search'),
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          onChanged: (value) => setState(() => _query = value),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: colors.surfaceContainerHighest.withValues(alpha: .55),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
             ),
-            child: ListView.builder(
-              shrinkWrap: true,
-              padding: const EdgeInsets.only(bottom: 8),
-              itemCount: list.length,
-              itemBuilder: (context, index) {
-                final entry = list[index];
-                final selected = entry.value == selectedValue;
-                return ListTile(
-                  key: ValueKey('discovery-source-option-${entry.value}'),
-                  leading: Icon(
-                    entry.isComic
-                        ? Icons.collections_bookmark_rounded
-                        : Icons.menu_book_outlined,
-                  ),
-                  title: Text(entry.label),
-                  trailing: selected ? const Icon(Icons.check_rounded) : null,
-                  onTap: () => Navigator.pop(sheetContext, entry.value),
-                );
-              },
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
             ),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 36,
+              minHeight: 36,
+            ),
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+            hintText: context.ui('搜索书源'),
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: 36,
+              minHeight: 36,
+            ),
+            suffixIcon:
+                _query.isNotEmpty
+                    ? IconButton(
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      tooltip: context.ui('清除搜索'),
+                      onPressed: _clearSearch,
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                    )
+                    : null,
           ),
-        );
-      }
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyState(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppEmptyState(
+          icon: Icons.search_off_rounded,
+          message: context.ui('未找到匹配的书源'),
+        ),
+        const SizedBox(height: 12),
+        AppButton.tonal(
+          key: const ValueKey('discovery-source-search-reset'),
+          onPressed: _clearSearch,
+          child: Text(context.ui('清除搜索')),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final list = _filtered(context);
+    final showSearch = widget.entries.length > 6;
+    if (!usesMaterialYou) {
       return SafeArea(
         top: false,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.82,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.72,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 2, 12, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        context.ui('切换发现源'),
-                        style: theme.textTheme.titleLarge,
-                      ),
-                    ),
-                    AppIconButton(
-                      tooltip: context.ui('关闭'),
-                      onPressed: () => Navigator.pop(sheetContext),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-              ),
+              if (showSearch) _searchField(context),
               Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  cacheExtent: 800,
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  itemCount: list.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 6),
-                  itemBuilder: (context, index) {
-                    final entry = list[index];
-                    final selected = entry.value == selectedValue;
-                    final badge =
-                        entry.isComic
-                            ? (entry.isImported ? '导入漫画' : '漫画')
-                            : (entry.isImported ? '导入书源' : '小说');
-                    return Semantics(
-                      selected: selected,
-                      button: true,
-                      child: Material(
-                        key: ValueKey('discovery-source-option-${entry.value}'),
-                        color:
-                            selected
-                                ? colors.secondaryContainer
-                                : materialRaisedSurface(colors),
-                        borderRadius: BorderRadius.circular(
-                          materialControlRadius,
+                child:
+                    list.isEmpty
+                        ? _emptyState(context)
+                        : ListView.builder(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.only(bottom: 8),
+                          itemCount: list.length,
+                          itemBuilder: (context, index) {
+                            final entry = list[index];
+                            final selected =
+                                entry.value == widget.selectedValue;
+                            return ListTile(
+                              key: ValueKey(
+                                'discovery-source-option-${entry.value}',
+                              ),
+                              leading: Icon(
+                                entry.isComic
+                                    ? Icons.collections_bookmark_rounded
+                                    : Icons.menu_book_outlined,
+                              ),
+                              title: Text(entry.label),
+                              trailing:
+                                  selected
+                                      ? const Icon(Icons.check_rounded)
+                                      : null,
+                              onTap: () => Navigator.pop(context, entry.value),
+                            );
+                          },
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => Navigator.pop(sheetContext, entry.value),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color:
-                                        selected
-                                            ? colors.primary.withValues(
-                                              alpha: 0.14,
-                                            )
-                                            : colors.surfaceContainerHighest
-                                                .withValues(alpha: 0.7),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Icon(
-                                    entry.isComic
-                                        ? Icons.collections_bookmark_rounded
-                                        : Icons.menu_book_rounded,
-                                    size: 19,
-                                    color:
-                                        selected
-                                            ? colors.onSecondaryContainer
-                                            : colors.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    entry.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(
-                                          color:
-                                              selected
-                                                  ? colors.onSecondaryContainer
-                                                  : colors.onSurface,
-                                        ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: ShapeDecoration(
-                                    color:
-                                        selected
-                                            ? colors.primary.withValues(
-                                              alpha: 0.14,
-                                            )
-                                            : colors.surfaceContainerHighest
-                                                .withValues(alpha: 0.75),
-                                    shape: const StadiumBorder(),
-                                  ),
-                                  child: Text(
-                                    badge,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color:
-                                          selected
-                                              ? colors.onSecondaryContainer
-                                              : colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                                if (selected) ...[
-                                  const SizedBox(width: 8),
-                                  Icon(
-                                    Icons.check_rounded,
-                                    size: 20,
-                                    color: colors.onSecondaryContainer,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
               ),
             ],
           ),
         ),
       );
-    },
-  );
+    }
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 2, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      context.ui('切换发现源'),
+                      style: theme.textTheme.titleLarge,
+                    ),
+                  ),
+                  AppIconButton(
+                    tooltip: context.ui('关闭'),
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            if (showSearch) _searchField(context),
+            Flexible(
+              child:
+                  list.isEmpty
+                      ? _emptyState(context)
+                      : ListView.separated(
+                        shrinkWrap: true,
+                        cacheExtent: 800,
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        itemCount: list.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        itemBuilder: (context, index) {
+                          final entry = list[index];
+                          final selected = entry.value == widget.selectedValue;
+                          final badge = _badgeFor(context, entry);
+                          return Semantics(
+                            selected: selected,
+                            button: true,
+                            child: Material(
+                              key: ValueKey(
+                                'discovery-source-option-${entry.value}',
+                              ),
+                              color:
+                                  selected
+                                      ? colors.secondaryContainer
+                                      : materialRaisedSurface(colors),
+                              borderRadius: BorderRadius.circular(
+                                materialControlRadius,
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap:
+                                    () => Navigator.pop(context, entry.value),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 36,
+                                        height: 36,
+                                        decoration: BoxDecoration(
+                                          color:
+                                              selected
+                                                  ? colors.primary.withValues(
+                                                    alpha: 0.14,
+                                                  )
+                                                  : colors
+                                                      .surfaceContainerHighest
+                                                      .withValues(alpha: 0.7),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          entry.isComic
+                                              ? Icons
+                                                  .collections_bookmark_rounded
+                                              : Icons.menu_book_rounded,
+                                          size: 19,
+                                          color:
+                                              selected
+                                                  ? colors.onSecondaryContainer
+                                                  : colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          entry.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                color:
+                                                    selected
+                                                        ? colors
+                                                            .onSecondaryContainer
+                                                        : colors.onSurface,
+                                              ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        flex: 0,
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 112,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: ShapeDecoration(
+                                              color:
+                                                  selected
+                                                      ? colors.primary
+                                                          .withValues(
+                                                            alpha: 0.14,
+                                                          )
+                                                      : colors
+                                                          .surfaceContainerHighest
+                                                          .withValues(
+                                                            alpha: 0.75,
+                                                          ),
+                                              shape: const StadiumBorder(),
+                                            ),
+                                            child: Text(
+                                              badge,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        selected
+                                                            ? colors
+                                                                .onSecondaryContainer
+                                                            : colors
+                                                                .onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      if (selected) ...[
+                                        const SizedBox(width: 8),
+                                        Icon(
+                                          Icons.check_rounded,
+                                          size: 20,
+                                          color: colors.onSecondaryContainer,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 Future<void> pickAndSelectDiscoverySource(
