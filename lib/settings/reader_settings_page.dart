@@ -147,7 +147,7 @@ class ReaderSettingsSectionPage extends StatelessWidget {
   final ReaderSettingsSection section;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => IosTopBarScaffold(
     appBar: settingsAppBar(context, context.ui(section.title)),
     body: ReaderSettingsPanel(section: section),
   );

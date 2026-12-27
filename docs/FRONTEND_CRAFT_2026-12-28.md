@@ -9,7 +9,7 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 - `AboutPage`: **no contributors added** (stays only in GitHub `main` README per `AGENTS.md`).
 - Dual-platform parity (`usesAppleGlass` iOS + `usesMaterialYou` Android), light & dark themes, reduced-motion support, `zh-Hans` / `zh-Hant` / `en` localization, and narrow-screen `320px @ 1.6x–1.8x textScale` overflow checks across new suites.
 
-## Completed Milestones (26 Commits)
+## Completed Milestones (27 Commits)
 
 | # | Commit | Area | Key Improvements |
 |---|--------|------|------------------|
@@ -38,7 +38,8 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 | 23 | `1b80e3b` | Comic Source Manager & Local EPUB Library Polish | Tinted dismissible `_ComicSourceErrorBanner`, concise `Venera · <version>` / `Pixiv` subtitles (hiding numeric timestamps), instant search (>4 sources) with resettable empty state, and dual-platform login password visibility toggle in `ComicSourceManagerPage` / `ImportedComicSourceSettingsPage`; completed `LocalEpubLibraryPage` l10n (9 new keys), enabled non-iOS clear button, and tinted Android error banner |
 | 24 | `1be637c` | Theme Paper & Reading Statistics l10n Sweep | Localized remaining untranslated `SettingsEntry` title/option strings in `ThemePaperPage` (`内置纸张/自定义图片`, `选择浅色/深色背景`, `尚未选择/已保存在应用中`, `默认阅读字体`), `pickSettingsColor` dialog title in `settings_widgets.dart`, and all `_Metric` labels / `{0} 次` / `{0} 天` readouts in `ReadingStatisticsPage` |
 | 25 | `7200183` | Update Prompt, About Status & Source Labels Polish | Added tabular version pill + bounded scrollable release-notes preview to `showUpdatePrompt` (Android & iOS, `320px @ 1.6x` safe); localized `AboutPage` update status messages & replaced uncaught `_launchUrl` throws with quiet snackbar feedback; localized `全部书源`, `{0}（导入）`, and `{0}（漫画）` source picker labels across `HistoryPage`, `BookshelfPage`, and `BookshelfClassicPage` (3 new keys) |
-| 26 | _(this commit)_ | Theme, Accent Colors, Icons & Shared Settings l10n | Localized `SettingsSectionLabel`, `pickSettingsColor` confirm button (both iOS & Android), `ThemePaperPage` `_ThemeModeTile` & accent option readouts, `AppColorSettings` color names & `自定义颜色（已选择）`, and `LauncherIconSettings` labels/semantics (12 new keys); fixed 340px landscape overflow in `pickSettingsColor` via `portraitOnly: true` |
+| 26 | `5bc3c41` | Theme, Accent Colors, Icons & Shared Settings l10n | Localized `SettingsSectionLabel`, `pickSettingsColor` confirm button (both iOS & Android), `ThemePaperPage` `_ThemeModeTile` & accent option readouts, `AppColorSettings` color names & `自定义颜色（已选择）`, and `LauncherIconSettings` labels/semantics (12 new keys); fixed 340px landscape overflow in `pickSettingsColor` via `portraitOnly: true` |
+| 27 | _(this commit)_ | Numeric Dialog, Reader Section iOS Chrome & Comic Library Error Guards | Localized `_NumericSettingDialog` validation error (`请输入有效数字`) and cleared error on edit; refined `AppTextField` iOS error text spacing (`bodySmall` + `top: 4`); upgraded `ReaderSettingsSectionPage` to `IosTopBarScaffold`; guarded `ComicBookshelfView.removeBookmark` & `ComicHistoryEntryCard.onDelete` with localized error snackbars (`未能删除历史记录，请重试。`) |
 
 ## Real Pre-Existing Bugs Fixed
 - `NovelDownloadPage`: 12px horizontal overflow in status pill at `320px @ 1.6x`.

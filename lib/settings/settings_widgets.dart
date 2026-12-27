@@ -954,7 +954,7 @@ class _NumericSettingDialogState extends State<_NumericSettingDialog> {
         .replaceAll(',', '.');
     final parsed = double.tryParse(raw);
     if (parsed == null || !parsed.isFinite) {
-      setState(() => _error = '请输入有效数字');
+      setState(() => _error = context.ui('请输入有效数字'));
       return;
     }
     var clamped = parsed.clamp(widget.min, widget.max).toDouble();
@@ -1025,6 +1025,9 @@ class _NumericSettingDialogState extends State<_NumericSettingDialog> {
                         ),
                 errorText: _error,
               ),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
               onSubmitted: (_) => _submit(),
             ),
           ],

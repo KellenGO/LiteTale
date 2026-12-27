@@ -610,6 +610,10 @@ const messages = <String, (String, String)>{
   ),
   "未能定位该标记": ("Mark not found", "未能定位該標記"),
   "未能移除漫画，请重试。": ("Could not remove comic. Please retry.", "未能移除漫畫，請重試。"),
+  "未能删除历史记录，请重试。": (
+    "Could not delete history. Please retry.",
+    "未能刪除歷史記錄，請重試。",
+  ),
   "未能跳转到该页，请重试": ("Could not open that page. Try again.", "未能跳轉到該頁，請重試"),
   "未设置": ("Not set", "未設定"),
   "未通过": ("Failed", "未透過"),
@@ -929,6 +933,7 @@ const messages = <String, (String, String)>{
   "请输入用户名": ("Enter username", "請輸入使用者名稱"),
   "请输入邮箱": ("Enter email", "請輸入郵箱"),
   "请输入验证码": ("Enter code", "請輸入驗證碼"),
+  "请输入有效数字": ("Enter a valid number", "請輸入有效數字"),
   "请选择": ("Choose", "請選擇"),
   "请选择书源": ("Choose a source", "請選擇書源"),
   "请选择分类": ("Select a category", "請選擇分類"),

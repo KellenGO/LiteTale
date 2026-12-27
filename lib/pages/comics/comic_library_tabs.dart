@@ -108,9 +108,17 @@ class ComicBookshelfView extends StatelessWidget {
                             ),
                       );
                       if (confirm == true) {
-                        await repository.removeBookmark(item.pathWord);
-                        ComicWorkspaceController.instance
-                            .notifyLibraryChanged();
+                        try {
+                          await repository.removeBookmark(item.pathWord);
+                          ComicWorkspaceController.instance
+                              .notifyLibraryChanged();
+                        } catch (_) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(context.ui('未能移除漫画，请重试。'))),
+                            );
+                          }
+                        }
                       }
                     },
                   );
@@ -361,14 +369,24 @@ class ComicHistoryEntryCard extends StatelessWidget {
                     AppButton.text(
                       onPressed: () async {
                         Navigator.pop(dialogContext);
-                        await onDelete();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(context.ui('已删除阅读历史')),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
+                        try {
+                          await onDelete();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(context.ui('已删除阅读历史')),
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          }
+                        } catch (_) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(context.ui('未能删除历史记录，请重试。')),
+                              ),
+                            );
+                          }
                         }
                       },
                       child: Text(context.ui('确定')),
@@ -406,13 +424,13 @@ class ComicHistoryEntryCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      context.uiField(context.ui('来源'), resolvedSourceLabel),
+                      context.uiField('来源', resolvedSourceLabel),
                       style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       context.uiField(
-                        context.ui('最后阅读'),
+                        '最后阅读',
                         formatHistoryRelativeTime(
                           context,
                           entry.updatedAt.toLocal(),

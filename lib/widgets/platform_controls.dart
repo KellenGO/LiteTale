@@ -739,7 +739,15 @@ class AppTextField extends StatelessWidget {
           ),
         ),
         if (decoration.errorText != null)
-          Text(decoration.errorText!, style: TextStyle(color: colors.error)),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              decoration.errorText!,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: colors.error),
+            ),
+          ),
       ],
     );
   }
