@@ -1,6 +1,9 @@
 import 'package:wild/l10n/app_strings.dart';
-import 'package:wild/widgets/platform_controls.dart';
+import 'package:wild/settings/settings_widgets.dart' show settingsAppBar;
 import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
+import 'package:wild/widgets/ios_top_bar_backdrop.dart';
+import 'package:wild/widgets/platform_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/theme/material_you.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
@@ -10,116 +13,142 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'account_cubit.dart';
 
 class AccountPage extends StatelessWidget {
-  const AccountPage({super.key});
+  const AccountPage({super.key, this.cubit});
+
+  final AccountCubit? cubit;
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) => AccountCubit()..loadUserDetail(),
-      child: Scaffold(
-        appBar: AppBar(title: Text(context.ui('账户'))),
-        body: BlocBuilder<AccountCubit, AccountState>(
-          builder: (context, state) {
-            switch (state.status) {
-              case AccountStatus.loading:
-                return const CenteredLoadingIndicator();
-              case AccountStatus.error:
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          state.errorMessage ?? context.ui('加载失败'),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 16),
-                        usesMaterialYou
-                            ? AppButton.tonal(
-                              onPressed: () {
-                                context.read<AccountCubit>().loadUserDetail();
-                              },
-                              child: Text(context.ui('重试')),
-                            )
-                            : AppButton.elevated(
-                              onPressed: () {
-                                context.read<AccountCubit>().loadUserDetail();
-                              },
-                              child: Text(context.ui('重试')),
-                            ),
-                      ],
-                    ),
-                  ),
-                );
-              case AccountStatus.loaded:
-                final userDetail = state.userDetail;
-                if (userDetail == null) {
-                  return AppEmptyState(
-                    icon: Icons.person_off_outlined,
-                    message: context.ui('未找到用户信息'),
-                  );
-                }
-                return LeftAlignedScrollView(
-                  topInset: 16,
-                  bottomInset: 24,
+    final scaffold = IosTopBarScaffold(
+      appBar:
+          usesAppleGlass
+              ? settingsAppBar(context, context.ui('账户'))
+              : AppBar(title: Text(context.ui('账户'))),
+      body: BlocBuilder<AccountCubit, AccountState>(
+        builder: (context, state) {
+          switch (state.status) {
+            case AccountStatus.loading:
+              return const CenteredLoadingIndicator();
+            case AccountStatus.error:
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      if (usesMaterialYou) ...[
-                        _buildHeroHeader(
-                          context,
-                          username: userDetail.username,
-                          nickname: userDetail.nickname,
-                          level: userDetail.level,
-                          title: userDetail.title,
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      _buildSection(context, '基本信息', [
-                        _buildInfoRow('用户名', userDetail.username),
-                        _buildInfoRow('昵称', userDetail.nickname),
-                        _buildInfoRow('用户ID', userDetail.userId),
-                        _buildInfoRow('等级', userDetail.level),
-                        _buildInfoRow('头衔', userDetail.title),
-                        _buildInfoRow('性别', userDetail.sex),
-                      ]),
+                      Text(
+                        state.errorMessage ?? context.ui('加载失败'),
+                        textAlign: TextAlign.center,
+                      ),
                       const SizedBox(height: 16),
-                      _buildSection(context, '联系方式', [
-                        _buildInfoRow('邮箱', userDetail.email),
-                        _buildInfoRow('QQ', userDetail.qq),
-                        _buildInfoRow('MSN', userDetail.msn),
-                        _buildInfoRow('网站', userDetail.web),
-                      ]),
-                      const SizedBox(height: 16),
-                      _buildSection(context, '账户信息', [
-                        _buildInfoRow('注册日期', userDetail.registerDate),
-                        _buildInfoRow('贡献值', userDetail.contributePoint),
-                        _buildInfoRow('经验值', userDetail.experienceValue),
-                        _buildInfoRow('持有积分', userDetail.holdingPoints),
-                        _buildInfoRow('好友数量', userDetail.quantityOfFriends),
-                        _buildInfoRow('邮件数量', userDetail.quantityOfMail),
-                        _buildInfoRow('收藏数量', userDetail.quantityOfCollection),
-                        _buildInfoRow(
-                          '每日推荐',
-                          userDetail.quantityOfRecommendDaily,
-                        ),
-                      ]),
-                      const SizedBox(height: 16),
-                      _buildSection(context, '个人签名', [
-                        _buildInfoRow('签名', userDetail.personalizedSignature),
-                        _buildInfoRow('描述', userDetail.personalizedDescription),
-                      ]),
-                      const SizedBox(height: 24),
+                      usesMaterialYou
+                          ? AppButton.tonal(
+                            onPressed: () {
+                              context.read<AccountCubit>().loadUserDetail();
+                            },
+                            child: Text(context.ui('重试')),
+                          )
+                          : AppButton.elevated(
+                            onPressed: () {
+                              context.read<AccountCubit>().loadUserDetail();
+                            },
+                            child: Text(context.ui('重试')),
+                          ),
                     ],
                   ),
+                ),
+              );
+            case AccountStatus.loaded:
+              final userDetail = state.userDetail;
+              if (userDetail == null) {
+                return AppEmptyState(
+                  icon: Icons.person_off_outlined,
+                  message: context.ui('未找到用户信息'),
                 );
-              default:
-                return const SizedBox();
-            }
-          },
-        ),
+              }
+              return LeftAlignedScrollView(
+                topInset: 16,
+                bottomInset: 24,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (usesMaterialYou || usesAppleGlass) ...[
+                      _buildHeroHeader(
+                        context,
+                        username: userDetail.username,
+                        nickname: userDetail.nickname,
+                        level: userDetail.level,
+                        title: userDetail.title,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    _buildSection(context, context.ui('基本信息'), [
+                      _buildInfoRow(context, '用户名', userDetail.username),
+                      _buildInfoRow(context, '昵称', userDetail.nickname),
+                      _buildInfoRow(context, '用户ID', userDetail.userId),
+                      _buildInfoRow(context, '等级', userDetail.level),
+                      _buildInfoRow(context, '头衔', userDetail.title),
+                      _buildInfoRow(context, '性别', userDetail.sex),
+                    ]),
+                    const SizedBox(height: 16),
+                    _buildSection(context, context.ui('联系方式'), [
+                      _buildInfoRow(context, '邮箱', userDetail.email),
+                      _buildInfoRow(context, 'QQ', userDetail.qq),
+                      _buildInfoRow(context, 'MSN', userDetail.msn),
+                      _buildInfoRow(context, '网站', userDetail.web),
+                    ]),
+                    const SizedBox(height: 16),
+                    _buildSection(context, context.ui('账户信息'), [
+                      _buildInfoRow(context, '注册日期', userDetail.registerDate),
+                      _buildInfoRow(context, '贡献值', userDetail.contributePoint),
+                      _buildInfoRow(context, '经验值', userDetail.experienceValue),
+                      _buildInfoRow(context, '持有积分', userDetail.holdingPoints),
+                      _buildInfoRow(
+                        context,
+                        '好友数量',
+                        userDetail.quantityOfFriends,
+                      ),
+                      _buildInfoRow(context, '邮件数量', userDetail.quantityOfMail),
+                      _buildInfoRow(
+                        context,
+                        '收藏数量',
+                        userDetail.quantityOfCollection,
+                      ),
+                      _buildInfoRow(
+                        context,
+                        '每日推荐',
+                        userDetail.quantityOfRecommendDaily,
+                      ),
+                    ]),
+                    const SizedBox(height: 16),
+                    _buildSection(context, context.ui('个人签名'), [
+                      _buildInfoRow(
+                        context,
+                        '签名',
+                        userDetail.personalizedSignature,
+                      ),
+                      _buildInfoRow(
+                        context,
+                        '描述',
+                        userDetail.personalizedDescription,
+                      ),
+                    ]),
+                    const SizedBox(height: 24),
+                  ],
+                ),
+              );
+            default:
+              return const SizedBox();
+          }
+        },
       ),
+    );
+    if (cubit != null) {
+      return BlocProvider.value(value: cubit!, child: scaffold);
+    }
+    return BlocProvider(
+      create: (context) => AccountCubit()..loadUserDetail(),
+      child: scaffold,
     );
   }
 
@@ -135,91 +164,109 @@ class AccountPage extends StatelessWidget {
     final displayName = nickname.trim().isNotEmpty ? nickname.trim() : username;
     final initial =
         displayName.characters.isEmpty ? '读' : displayName.characters.first;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Row(
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                initial,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: colors.onPrimaryContainer,
-                ),
+    final inner = Padding(
+      padding: const EdgeInsets.all(20),
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color:
+                  usesAppleGlass
+                      ? colors.primary.withValues(alpha: .14)
+                      : colors.primaryContainer,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              initial,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                color:
+                    usesAppleGlass ? colors.primary : colors.onPrimaryContainer,
               ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(displayName, style: theme.textTheme.titleLarge),
-                  if (username.isNotEmpty && username != displayName) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      '@$username',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(displayName, style: theme.textTheme.titleLarge),
+                if (username.isNotEmpty && username != displayName) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '@$username',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
                     ),
-                  ],
-                  if (level.isNotEmpty || title.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        if (level.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: ShapeDecoration(
-                              color: colors.secondaryContainer,
-                              shape: const StadiumBorder(),
-                            ),
-                            child: Text(
-                              level,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: colors.onSecondaryContainer,
-                              ),
-                            ),
-                          ),
-                        if (title.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: ShapeDecoration(
-                              color: colors.tertiaryContainer,
-                              shape: const StadiumBorder(),
-                            ),
-                            child: Text(
-                              title,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: colors.onTertiaryContainer,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ],
-              ),
+                if (level.isNotEmpty || title.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (level.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: ShapeDecoration(
+                            color:
+                                usesAppleGlass
+                                    ? colors.primary.withValues(alpha: .10)
+                                    : colors.secondaryContainer,
+                            shape: const StadiumBorder(),
+                          ),
+                          child: Text(
+                            level,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color:
+                                  usesAppleGlass
+                                      ? colors.primary
+                                      : colors.onSecondaryContainer,
+                            ),
+                          ),
+                        ),
+                      if (title.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: ShapeDecoration(
+                            color:
+                                usesAppleGlass
+                                    ? colors.surfaceContainerHighest
+                                    : colors.tertiaryContainer,
+                            shape: const StadiumBorder(),
+                          ),
+                          child: Text(
+                            title,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color:
+                                  usesAppleGlass
+                                      ? colors.onSurfaceVariant
+                                      : colors.onTertiaryContainer,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+    if (usesAppleGlass) {
+      return IosGroupedCardSurface(color: colors.surface, child: inner);
+    }
+    return Card(child: inner);
   }
 
   Widget _buildSection(
@@ -228,28 +275,32 @@ class AccountPage extends StatelessWidget {
     List<Widget> children,
   ) {
     final theme = Theme.of(context);
-    return AppleGlassCard(
-      child: Padding(
-        padding: EdgeInsets.all(usesMaterialYou ? 20 : 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: usesMaterialYou ? theme.colorScheme.primary : null,
-              ),
+    final colors = theme.colorScheme;
+    final body = Padding(
+      padding: EdgeInsets.all(usesMaterialYou || usesAppleGlass ? 20 : 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color:
+                  usesMaterialYou || usesAppleGlass ? colors.primary : null,
             ),
-            const SizedBox(height: 12),
-            ...children,
-          ],
-        ),
+          ),
+          const SizedBox(height: 12),
+          ...children,
+        ],
       ),
     );
+    if (usesAppleGlass) {
+      return IosGroupedCardSurface(color: colors.surface, child: body);
+    }
+    return AppleGlassCard(child: body);
   }
 
-  Widget _buildInfoRow(String label, String value) {
+  Widget _buildInfoRow(BuildContext context, String labelKey, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -257,19 +308,16 @@ class AccountPage extends StatelessWidget {
         children: [
           SizedBox(
             width: 80,
-            child: Builder(
-              builder:
-                  (context) => Text(
-                    label,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+            child: Text(
+              context.ui(labelKey),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           Expanded(
             child: Text(
-              value.isEmpty ? '未设置' : value,
+              value.isEmpty ? context.ui('未设置') : value,
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
           ),

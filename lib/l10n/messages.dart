@@ -1269,4 +1269,9 @@ const messages = <String, (String, String)>{
   "更早": ("Earlier", "更早"),
   "最近搜索": ("Recent searches", "最近搜尋"),
   "已复制版本信息": ("Version copied", "已複製版本資訊"),
+  "全选本卷": ("Select volume", "全選本卷"),
+  "取消本卷": ("Clear volume", "取消本卷"),
+  "复制日志": ("Copy logs", "複製日誌"),
+  "已全部下载": ("All saved", "已全部下載"),
+  "日志已复制": ("Logs copied", "日誌已複製"),
 };
