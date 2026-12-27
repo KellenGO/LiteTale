@@ -139,6 +139,37 @@ class ThemeCubit extends Cubit<ReaderTheme> {
     ));
   }
 
+  /// Atomically updates both paper background and ink colors in one emission
+  /// so preset switches never flash an intermediate mismatched frame.
+  Future<void> updatePaperColors({
+    required bool dark,
+    required Color background,
+    required Color text,
+  }) async {
+    try {
+      await _write(
+        key: dark ? _keyDarkBackgroundColor : _keyLightBackgroundColor,
+        value: background.toARGB32().toString(),
+      );
+      await _write(
+        key: dark ? _keyDarkTextColor : _keyLightTextColor,
+        value: text.toARGB32().toString(),
+      );
+    } catch (_) {
+      // Keep the visible choice if persistence is temporarily unavailable.
+    }
+    if (isClosed) return;
+    emit(
+      ReaderTheme(
+        themeMode: state.themeMode,
+        lightBackgroundColor: dark ? state.lightBackgroundColor : background,
+        lightTextColor: dark ? state.lightTextColor : text,
+        darkBackgroundColor: dark ? background : state.darkBackgroundColor,
+        darkTextColor: dark ? text : state.darkTextColor,
+      ),
+    );
+  }
+
   Future<void> setThemeMode(ReaderThemeMode mode) async {
     if (isClosed) return;
     // Update the visible theme before waiting for storage I/O.

@@ -11,7 +11,12 @@ import 'package:wild/cubits/app_accent_cubit.dart';
 import 'package:wild/cubits/font_settings_cubit.dart';
 import 'package:wild/cubits/reader_background_cubit.dart';
 import 'package:wild/pages/home/font_settings_page.dart';
+import 'package:wild/pages/novel/font_size_cubit.dart';
+import 'package:wild/pages/novel/font_weight_cubit.dart';
+import 'package:wild/pages/novel/line_height_cubit.dart';
 import 'package:wild/pages/novel/theme_cubit.dart';
+import 'package:wild/services/reader_typography.dart';
+import 'package:wild/theme/reader_paper_presets.dart';
 import 'package:wild/widgets/app_color_settings.dart';
 import 'package:wild/widgets/launcher_icon_settings.dart';
 import 'package:wild/settings/settings_preferences.dart';
@@ -56,6 +61,19 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
         darkPaper
             ? background.getDarkBackgroundPath()
             : background.getLightBackgroundPath();
+    final previewSize =
+        (context.watch<FontSizeCubit?>()?.state ?? 18.0).clamp(15.0, 24.0);
+    final previewWeight = readerFontWeight(
+      context.watch<FontWeightCubit?>()?.state ?? FontWeightCubit.defaultWeight,
+      systemBold: MediaQuery.boldTextOf(context),
+    );
+    final previewLineHeight =
+        (context.watch<LineHeightCubit?>()?.state ?? 1.6).clamp(1.2, 2.2);
+    final contrast = wcagContrastRatio(paperColor, inkColor);
+    final presets = darkPaper ? darkPaperPresets : lightPaperPresets;
+    final defaultPreset = presets.first;
+    final isDefaultPaper = defaultPreset.matches(paperColor, inkColor);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return IosTopBarScaffold(
       appBar: settingsAppBar(context, context.ui('主题与纸张')),
       body: LeftAlignedScrollView(
@@ -202,7 +220,12 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-              child: Container(
+              child: AnimatedContainer(
+                duration:
+                    reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   color: paperColor,
@@ -217,18 +240,82 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: colors.outlineVariant),
                 ),
-                child: Text(
-                  '在故事里，找到属于自己的片刻。\nEvery story begins with a page.',
-                  style: TextStyle(
-                    fontFamily: fonts.readerFamily,
-                    fontFamilyFallback: const ['LXGWNeoZhiSongPlus'],
-                    fontSize: 18,
-                    height: 1.6,
-                    color: inkColor,
-                    locale: hanLocale(preferences.hanVariant),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '在故事里，找到属于自己的片刻。\nEvery story begins with a page.',
+                      style: TextStyle(
+                        fontFamily: fonts.readerFamily,
+                        fontFamilyFallback: const ['LXGWNeoZhiSongPlus'],
+                        fontSize: previewSize,
+                        fontWeight: previewWeight,
+                        height: previewLineHeight,
+                        color: inkColor,
+                        locale: hanLocale(preferences.hanVariant),
+                      ),
+                    ),
+                    if (contrast < 4.5) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        key: const ValueKey('paper-contrast-warning'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: ShapeDecoration(
+                          color: colors.errorContainer,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.contrast_rounded,
+                              size: 14,
+                              color: colors.onErrorContainer,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                context.uiFormat('对比度偏低 {0}:1', [
+                                  contrast.toStringAsFixed(1),
+                                ]),
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(color: colors.onErrorContainer),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
+            ),
+            _PaperPresetStrip(
+              presets: presets,
+              paperColor: paperColor,
+              inkColor: inkColor,
+              showReset: !isDefaultPaper,
+              onSelect:
+                  (preset) => settingsAction(
+                    context,
+                    () => context.read<ThemeCubit>().updatePaperColors(
+                      dark: darkPaper,
+                      background: preset.background,
+                      text: preset.text,
+                    ),
+                  ),
+              onReset:
+                  () => settingsAction(
+                    context,
+                    () => context.read<ThemeCubit>().updatePaperColors(
+                      dark: darkPaper,
+                      background: defaultPreset.background,
+                      text: defaultPreset.text,
+                    ),
+                  ),
             ),
             if (usesAppleGlass) ...[
               SettingsSwitch(
@@ -500,6 +587,158 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PaperPresetStrip extends StatelessWidget {
+  const _PaperPresetStrip({
+    required this.presets,
+    required this.paperColor,
+    required this.inkColor,
+    required this.showReset,
+    required this.onSelect,
+    required this.onReset,
+  });
+
+  final List<ReaderPaperPreset> presets;
+  final Color paperColor;
+  final Color inkColor;
+  final bool showReset;
+  final ValueChanged<ReaderPaperPreset> onSelect;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < presets.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    _PaperPresetTile(
+                      preset: presets[i],
+                      selected: presets[i].matches(paperColor, inkColor),
+                      onTap: () => onSelect(presets[i]),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (showReset) ...[
+            const SizedBox(width: 4),
+            AppButton.text(
+              key: const ValueKey('paper-preset-reset'),
+              onPressed: onReset,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                minimumSize: const Size(0, 40),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                context.ui('恢复默认'),
+                style: textTheme.labelMedium?.copyWith(color: colors.primary),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PaperPresetTile extends StatelessWidget {
+  const _PaperPresetTile({
+    required this.preset,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ReaderPaperPreset preset;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final label = context.ui(preset.label);
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: label,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: ValueKey('paper-preset-${preset.id}'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration:
+                      MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 160),
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: preset.background,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected ? colors.primary : colors.outlineVariant,
+                      width: selected ? 2.5 : 1,
+                    ),
+                    boxShadow:
+                        selected
+                            ? [
+                              BoxShadow(
+                                color: colors.primary.withValues(alpha: .18),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ]
+                            : null,
+                  ),
+                  child: Text(
+                    'Aa',
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                      color: preset.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: selected ? colors.primary : colors.onSurfaceVariant,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

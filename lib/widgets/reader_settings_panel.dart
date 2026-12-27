@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:wild/cubits/font_settings_cubit.dart';
 import 'package:wild/cubits/reader_background_cubit.dart';
 import 'package:wild/cubits/reader_curl_cubit.dart';
 import 'package:wild/cubits/volume_control_cubit.dart';
@@ -18,6 +19,8 @@ import 'package:wild/pages/novel/reader_type_cubit.dart';
 import 'package:wild/pages/novel/right_padding_cubit.dart';
 import 'package:wild/pages/novel/theme_cubit.dart';
 import 'package:wild/pages/novel/top_bar_height_cubit.dart';
+import 'package:wild/services/reader_typography.dart';
+import 'package:wild/theme/reader_paper_presets.dart';
 import 'package:wild/settings/settings_preferences.dart';
 import 'package:wild/settings/settings_widgets.dart'
     show
@@ -274,6 +277,28 @@ class ReaderSettingsPanel extends StatelessWidget {
       final top = context.watch<TopBarHeightCubit>();
       final bottom = context.watch<BottomBarHeightCubit>();
       return [
+        if (section == ReaderSettingsSection.typography) ...[
+          _TypographyLivePreview(
+            fontSize: size.state,
+            fontWeight: weight.state,
+            lineHeight: line.state,
+            paragraphSpacing: spacing.state,
+            leftPadding: left.state,
+            rightPadding: right.state,
+          ),
+          _TypographyPresetRow(
+            fontSize: size.state,
+            lineHeight: line.state,
+            paragraphSpacing: spacing.state,
+            onSelect:
+                (preset) => _save(context, () async {
+                  await size.updateFontSize(preset.fontSize);
+                  await line.updateLineHeight(preset.lineHeight);
+                  await spacing.updateSpacing(preset.paragraphSpacing);
+                }),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (includeAll) const ReaderSettingLabel('排版'),
         ReaderSettingGroup(
           children: [
@@ -1176,6 +1201,163 @@ class _ReaderSettingSliderState extends State<ReaderSettingSlider> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _TypographyLivePreview extends StatelessWidget {
+  const _TypographyLivePreview({
+    required this.fontSize,
+    required this.fontWeight,
+    required this.lineHeight,
+    required this.paragraphSpacing,
+    required this.leftPadding,
+    required this.rightPadding,
+  });
+
+  final double fontSize;
+  final int fontWeight;
+  final double lineHeight;
+  final double paragraphSpacing;
+  final double leftPadding;
+  final double rightPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.watch<ThemeCubit?>()?.state;
+    final fonts = context.watch<FontSettingsCubit?>()?.state;
+    final preferences = context.watch<SettingsPreferencesCubit?>()?.state;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
+    final paperColor =
+        theme == null
+            ? (dark ? const Color(0xFF1A1A1A) : Colors.white)
+            : (dark ? theme.darkBackgroundColor : theme.lightBackgroundColor);
+    final inkColor =
+        theme == null
+            ? (dark ? const Color(0xFFE0E0E0) : Colors.black87)
+            : (dark ? theme.darkTextColor : theme.lightTextColor);
+    final style = TextStyle(
+      fontFamily: fonts?.readerFamily,
+      fontFamilyFallback: const ['LXGWNeoZhiSongPlus'],
+      fontSize: fontSize.clamp(12.0, 32.0),
+      fontWeight: readerFontWeight(
+        fontWeight,
+        systemBold: MediaQuery.boldTextOf(context),
+      ),
+      height: lineHeight,
+      color: inkColor,
+      locale: preferences == null ? null : hanLocale(preferences.hanVariant),
+    );
+    final horizontalLeft = (leftPadding * 0.5).clamp(8.0, 32.0);
+    final horizontalRight = (rightPadding * 0.5).clamp(8.0, 32.0);
+    return Container(
+      key: const ValueKey('reader-typography-preview'),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.fromLTRB(horizontalLeft, 16, horizontalRight, 16),
+      decoration: BoxDecoration(
+        color: paperColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('清晨的风掠过旧书页，窗外的樱花落了满地。', style: style),
+          SizedBox(height: paragraphSpacing.clamp(0.0, 40.0)),
+          Text('合上日记本时，走廊尽头的钟声刚好响起。', style: style),
+        ],
+      ),
+    );
+  }
+}
+
+class _TypographyPresetRow extends StatelessWidget {
+  const _TypographyPresetRow({
+    required this.fontSize,
+    required this.lineHeight,
+    required this.paragraphSpacing,
+    required this.onSelect,
+  });
+
+  final double fontSize;
+  final double lineHeight;
+  final double paragraphSpacing;
+  final ValueChanged<ReaderTypographyPreset> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final apple = usesAppleGlass;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final preset in readerTypographyPresets)
+          Builder(
+            builder: (context) {
+              final selected = preset.matches(
+                fontSize: fontSize,
+                lineHeight: lineHeight,
+                paragraphSpacing: paragraphSpacing,
+              );
+              final label = context.ui(preset.label);
+              final bg =
+                  selected
+                      ? (apple
+                          ? colors.primary.withValues(alpha: .14)
+                          : colors.secondaryContainer)
+                      : (apple
+                          ? CupertinoColors.tertiarySystemFill.resolveFrom(
+                            context,
+                          )
+                          : colors.surfaceContainerHigh);
+              final fg =
+                  selected
+                      ? (apple ? colors.primary : colors.onSecondaryContainer)
+                      : colors.onSurfaceVariant;
+              return Semantics(
+                selected: selected,
+                button: true,
+                label: label,
+                child: Material(
+                  color: bg,
+                  shape: StadiumBorder(
+                    side: BorderSide(
+                      color:
+                          selected
+                              ? (apple ? colors.primary : Colors.transparent)
+                              : Colors.transparent,
+                      width: selected && apple ? 1.2 : 0,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    key: ValueKey('typography-preset-${preset.id}'),
+                    onTap: () => onSelect(preset),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: fg,
+                              fontWeight:
+                                  selected ? FontWeight.w600 : FontWeight.w500,
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
     );
   }
 }
