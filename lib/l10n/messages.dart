@@ -1403,4 +1403,5 @@ const messages = <String, (String, String)>{
   "在浏览器打开原站章节": ("Open chapter in browser", "在瀏覽器開啟原站章節"),
   "继续阅读：{0}": ("Continue reading: {0}", "繼續閱讀：{0}"),
   "操作失败：{0}": ("Action failed: {0}", "操作失敗：{0}"),
+  "已复制书名": ("Title copied", "已複製書名"),
 };

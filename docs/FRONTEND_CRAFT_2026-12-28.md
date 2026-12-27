@@ -9,7 +9,7 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 - `AboutPage`: **no contributors added** (stays only in GitHub `main` README per `AGENTS.md`).
 - Dual-platform parity (`usesAppleGlass` iOS + `usesMaterialYou` Android), light & dark themes, reduced-motion support, `zh-Hans` / `zh-Hant` / `en` localization, and narrow-screen `320px @ 1.6x–1.8x textScale` overflow checks across new suites.
 
-## Completed Milestones (17 Commits)
+## Completed Milestones (18 Commits)
 
 | # | Commit | Area | Key Improvements |
 |---|--------|------|------------------|
@@ -30,6 +30,7 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 | 15 | `df22677` | Source Pickers & Comic Settings | Instant search in `showDiscoverySourcePickerSheet` (when >6 sources) + badge l10n; header search toggle in `showSourcePicker` (keeps initial Scrollable clean); scrollable empty states; localized `ComicReaderSettingsPanel` description |
 | 16 | `eff5459` | Comic Search & Recovery Card | `IosTopBarScaffold` + pull-to-refresh + `已找到 {0}(+) 部` summary in `ComicSearchPage`; `SourceAccessRecoveryCard` full l10n + `IosSolidCard` surface; localized `SourceWebsiteLink` chapter action |
 | 17 | `e9cdd77` | Comic History Timeline & Novel Detail l10n | Recency timeline headers + relative timestamps in `ComicHistoryView` / `ComicHistoryEntryCard` (consistent with `HistoryPage`), deterministic `now` forwarding from `HistoryPage`, localized iOS semantics label, and `NovelInfoPage` error snackbar l10n |
+| 18 | _(this commit)_ | Wenku8 Discovery Refresh & Detail Copy | Pull-to-refresh parity on `ToplistPage` & `ArticlelistPage` (both populated and empty states); `BookDetailsView` long-press title copy + iOS metadata l10n (`Anime adaptation`, `Updated ...`) + fixed double translation |
 
 ## Real Pre-Existing Bugs Fixed
 - `NovelDownloadPage`: 12px horizontal overflow in status pill at `320px @ 1.6x`.

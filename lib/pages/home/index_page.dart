@@ -223,7 +223,9 @@ class _IndexPageState extends State<IndexPage>
                       leading: Padding(
                         padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
                         child: Tooltip(
-                          message: '切换书源：${activeSource.value.label}',
+                          message: context.uiFormat('切换书源：{0}', [
+                            activeSource.value.label,
+                          ]),
                           child: AppButton.tonalIcon(
                             key: const ValueKey('discovery-source-switch'),
                             onPressed: _pickSource,
@@ -516,7 +518,16 @@ class _IndexPageState extends State<IndexPage>
 }
 
 class ToplistPage extends StatefulWidget {
-  const ToplistPage({super.key});
+  const ToplistPage({super.key, this.pageLoader, this.preferenceLoader});
+
+  @visibleForTesting
+  final Future<PageStatsNovelCover> Function({
+    required String sort,
+    required int page,
+  })?
+  pageLoader;
+  @visibleForTesting
+  final Future<String> Function(String key)? preferenceLoader;
 
   @override
   State<ToplistPage> createState() => _ToplistPageState();
@@ -556,9 +567,11 @@ class _ToplistPageState extends State<ToplistPage> {
     final revision = sourceRevision.value;
     final request = _request;
     try {
-      final savedSort = await loadProperty(
-        key: _keySort,
-      ).timeout(const Duration(seconds: 2));
+      final savedSort = await (widget.preferenceLoader ??
+              ((key) => loadProperty(key: key)))(
+            _keySort,
+          )
+          .timeout(const Duration(seconds: 2));
       if (!mounted || revision != sourceRevision.value || request != _request) {
         return;
       }
@@ -603,7 +616,7 @@ class _ToplistPageState extends State<ToplistPage> {
     });
 
     try {
-      final page = await toplist(
+      final page = await (widget.pageLoader ?? toplist)(
         sort: sort,
         page: refresh ? 1 : (_currentPage?.currentPage ?? 0) + 1,
       );
@@ -702,63 +715,80 @@ class _ToplistPageState extends State<ToplistPage> {
                     requestKey: _request,
                   )
                   : _currentPage!.records.isEmpty
-                  ? AppEmptyState(
-                    icon: Icons.leaderboard_outlined,
-                    message: context.ui('暂无排行书目'),
-                  )
-                  : NotificationListener<ScrollNotification>(
-                    onNotification: (notification) {
-                      if (notification is ScrollEndNotification &&
-                          notification.metrics.pixels >=
-                              notification.metrics.maxScrollExtent - 200 &&
-                          !_isLoading &&
-                          _error == null &&
-                          _currentPage!.currentPage < _currentPage!.maxPage) {
-                        _loadToplist();
-                      }
-                      return true;
-                    },
-                    child: GridView.builder(
+                  ? RefreshIndicator.adaptive(
+                    onRefresh: () => _loadToplist(refresh: true),
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: IosDockInsets.scrollPadding(
                         context,
-                        const EdgeInsets.all(8),
+                        const EdgeInsets.all(24),
                       ),
-                      gridDelegate: const BookGridDelegate(
-                        childAspectRatio: 207 / 307,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                      ),
-                      itemCount:
-                          _currentPage!.records.length +
-                          (_currentPage!.currentPage < _currentPage!.maxPage
-                              ? 1
-                              : 0),
-                      itemBuilder: (context, index) {
-                        if (index >= _currentPage!.records.length) {
-                          if (_error case final error?) {
-                            return _Wenku8CatalogError(
-                              error: error,
-                              onRetry: _loadToplist,
-                              inline: true,
-                            );
-                          }
-                          if (_isLoading) {
-                            return SourceLoadingIndicator(
-                              source: SourceId.wenku8,
-                              requestKey: _request,
-                              size: 24,
-                            );
-                          }
-                          return const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(16.0),
-                              child: AppLoadingIndicator(size: 24),
-                            ),
-                          );
+                      children: [
+                        const SizedBox(height: 120),
+                        AppEmptyState(
+                          icon: Icons.leaderboard_outlined,
+                          message: context.ui('暂无排行书目'),
+                        ),
+                      ],
+                    ),
+                  )
+                  : RefreshIndicator.adaptive(
+                    onRefresh: () => _loadToplist(refresh: true),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification is ScrollEndNotification &&
+                            notification.metrics.pixels >=
+                                notification.metrics.maxScrollExtent - 200 &&
+                            !_isLoading &&
+                            _error == null &&
+                            _currentPage!.currentPage < _currentPage!.maxPage) {
+                          _loadToplist();
                         }
-                        final novel = _currentPage!.records[index];
-                        return NovelCoverCard(novel: novel);
+                        return true;
                       },
+                      child: GridView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: IosDockInsets.scrollPadding(
+                          context,
+                          const EdgeInsets.all(8),
+                        ),
+                        gridDelegate: const BookGridDelegate(
+                          childAspectRatio: 207 / 307,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                        ),
+                        itemCount:
+                            _currentPage!.records.length +
+                            (_currentPage!.currentPage < _currentPage!.maxPage
+                                ? 1
+                                : 0),
+                        itemBuilder: (context, index) {
+                          if (index >= _currentPage!.records.length) {
+                            if (_error case final error?) {
+                              return _Wenku8CatalogError(
+                                error: error,
+                                onRetry: _loadToplist,
+                                inline: true,
+                              );
+                            }
+                            if (_isLoading) {
+                              return SourceLoadingIndicator(
+                                source: SourceId.wenku8,
+                                requestKey: _request,
+                                size: 24,
+                              );
+                            }
+                            return const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(16.0),
+                                child: AppLoadingIndicator(size: 24),
+                              ),
+                            );
+                          }
+                          final novel = _currentPage!.records[index];
+                          return NovelCoverCard(novel: novel);
+                        },
+                      ),
                     ),
                   ),
         ),
@@ -768,7 +798,14 @@ class _ToplistPageState extends State<ToplistPage> {
 }
 
 class ArticlelistPage extends StatefulWidget {
-  const ArticlelistPage({super.key});
+  const ArticlelistPage({super.key, this.pageLoader});
+
+  @visibleForTesting
+  final Future<PageStatsNovelCover> Function({
+    required int fullflag,
+    required int page,
+  })?
+  pageLoader;
 
   @override
   State<ArticlelistPage> createState() => _ArticlelistPageState();
@@ -804,7 +841,7 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
     });
 
     try {
-      final page = await articlelist(
+      final page = await (widget.pageLoader ?? articlelist)(
         fullflag: 1,
         page: refresh ? 1 : (_currentPage?.currentPage ?? 0) + 1,
       );
@@ -846,58 +883,78 @@ class _ArticlelistPageState extends State<ArticlelistPage> {
         : _currentPage == null
         ? SourceLoadingIndicator(source: SourceId.wenku8, requestKey: _request)
         : _currentPage!.records.isEmpty
-        ? Center(child: Text(context.ui('暂无完结书目')))
-        : NotificationListener<ScrollNotification>(
-          onNotification: (notification) {
-            if (notification is ScrollEndNotification &&
-                notification.metrics.pixels >=
-                    notification.metrics.maxScrollExtent - 200 &&
-                !_isLoading &&
-                _error == null &&
-                _currentPage!.currentPage < _currentPage!.maxPage) {
-              _loadArticlelist();
-            }
-            return true;
-          },
-          child: GridView.builder(
+        ? RefreshIndicator.adaptive(
+          onRefresh: () => _loadArticlelist(refresh: true),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: IosDockInsets.scrollPadding(
               context,
-              const EdgeInsets.all(8),
+              const EdgeInsets.all(24),
             ),
-            gridDelegate: const BookGridDelegate(
-              childAspectRatio: 207 / 307,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-            ),
-            itemCount:
-                _currentPage!.records.length +
-                (_currentPage!.currentPage < _currentPage!.maxPage ? 1 : 0),
-            itemBuilder: (context, index) {
-              if (index >= _currentPage!.records.length) {
-                if (_error case final error?) {
-                  return _Wenku8CatalogError(
-                    error: error,
-                    onRetry: _loadArticlelist,
-                    inline: true,
-                  );
-                }
-                if (_isLoading) {
-                  return SourceLoadingIndicator(
-                    source: SourceId.wenku8,
-                    requestKey: _request,
-                    size: 24,
-                  );
-                }
-                return const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(16.0),
-                    child: AppLoadingIndicator(size: 24),
-                  ),
-                );
+            children: [
+              const SizedBox(height: 120),
+              AppEmptyState(
+                icon: Icons.library_books_outlined,
+                message: context.ui('暂无完结书目'),
+              ),
+            ],
+          ),
+        )
+        : RefreshIndicator.adaptive(
+          onRefresh: () => _loadArticlelist(refresh: true),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification is ScrollEndNotification &&
+                  notification.metrics.pixels >=
+                      notification.metrics.maxScrollExtent - 200 &&
+                  !_isLoading &&
+                  _error == null &&
+                  _currentPage!.currentPage < _currentPage!.maxPage) {
+                _loadArticlelist();
               }
-              final novel = _currentPage!.records[index];
-              return NovelCoverCard(novel: novel);
+              return true;
             },
+            child: GridView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: IosDockInsets.scrollPadding(
+                context,
+                const EdgeInsets.all(8),
+              ),
+              gridDelegate: const BookGridDelegate(
+                childAspectRatio: 207 / 307,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+              ),
+              itemCount:
+                  _currentPage!.records.length +
+                  (_currentPage!.currentPage < _currentPage!.maxPage ? 1 : 0),
+              itemBuilder: (context, index) {
+                if (index >= _currentPage!.records.length) {
+                  if (_error case final error?) {
+                    return _Wenku8CatalogError(
+                      error: error,
+                      onRetry: _loadArticlelist,
+                      inline: true,
+                    );
+                  }
+                  if (_isLoading) {
+                    return SourceLoadingIndicator(
+                      source: SourceId.wenku8,
+                      requestKey: _request,
+                      size: 24,
+                    );
+                  }
+                  return const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(16.0),
+                      child: AppLoadingIndicator(size: 24),
+                    ),
+                  );
+                }
+                final novel = _currentPage!.records[index];
+                return NovelCoverCard(novel: novel);
+              },
+            ),
           ),
         );
   }

@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:html/parser.dart' as html;
 import 'package:wild/models/book_detail_hint.dart';
@@ -1607,12 +1608,29 @@ class _BookDetailsHeaderState extends State<BookDetailsHeader> {
                   children: [
                     Builder(
                       builder: (context) {
-                        final titleText = Text(
-                          title,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            height: 1.3,
-                            color: apple ? colors.onSurface : null,
+                        final titleText = GestureDetector(
+                          onLongPress:
+                              info == null
+                                  ? null
+                                  : () async {
+                                    await Clipboard.setData(
+                                      ClipboardData(text: title),
+                                    );
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        behavior: SnackBarBehavior.floating,
+                                        content: Text(context.ui('已复制书名')),
+                                      ),
+                                    );
+                                  },
+                          child: Text(
+                            title,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              height: 1.3,
+                              color: apple ? colors.onSurface : null,
+                            ),
                           ),
                         );
                         final anim = widget.revealAnimation;
@@ -1670,14 +1688,17 @@ class _BookDetailsHeaderState extends State<BookDetailsHeader> {
                                     _DetailMetadata([
                                       widget.source.label,
                                       if (status.isNotEmpty) status,
-                                      if (info?.isAnimated ?? false) '动画化',
+                                      if (info?.isAnimated ?? false)
+                                        context.ui('动画化'),
                                     ]),
                                     if (info?.finUpdate.trim().isNotEmpty ??
                                         false)
                                       Padding(
                                         padding: const EdgeInsets.only(top: 4),
                                         child: _DetailMetadata([
-                                          '更新 ${info!.finUpdate.trim()}',
+                                          context.uiFormat('更新 {0}', [
+                                            info!.finUpdate.trim(),
+                                          ]),
                                         ]),
                                       ),
                                   ]
@@ -1704,10 +1725,10 @@ class _BookDetailsHeaderState extends State<BookDetailsHeader> {
                                       Padding(
                                         padding: const EdgeInsets.only(top: 8),
                                         child: Text(
-                                          context.uiFormat(
-                                            context.ui('{0} 卷 · {1} 章'),
-                                            [widget.volumes, widget.chapters],
-                                          ),
+                                          context.uiFormat('{0} 卷 · {1} 章', [
+                                            widget.volumes,
+                                            widget.chapters,
+                                          ]),
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(
                                                 color: colors.onSurfaceVariant,
