@@ -1295,4 +1295,33 @@ const messages = <String, (String, String)>{
   "回复 {0}": ("{0} replies", "回覆 {0}"),
   "复制评论": ("Copy comment", "複製評論"),
   "已复制评论": ("Comment copied", "已複製評論"),
+  "已用缓存": ("Cache used", "已用快取"),
+  "图片": ("Images", "圖片"),
+  "保留账号、书架和阅读记录": ("Keeps accounts, shelves, and history", "保留帳號、書架與閱讀紀錄"),
+  "接口与详情缓存已清除": ("API & detail cache cleared", "介面與詳情快取已清除"),
+  "章节正文缓存已清除": ("Chapter text cache cleared", "章節正文快取已清除"),
+  "封面与插图缓存已清除": ("Cover & image cache cleared", "封面與插圖快取已清除"),
+  "全部缓存已清除": ("All caches cleared", "全部快取已清除"),
+  "图片缓存上限已设为 {0} MB": ("Image cache limit set to {0} MB", "圖片快取上限已設為 {0} MB"),
+  "下次打开页面时会重新获取目录和列表数据。": (
+    "Catalog and list data will reload next time.",
+    "下次開啟頁面時會重新取得目錄與清單資料。",
+  ),
+  "当前已缓存 {0} 本详情与目录（含文库8接口缓存）。清除后下次打开页面时会重新获取目录和列表数据。": (
+    "{0} cached book details and catalogs (including Wenku8 API cache). Data will reload next time.",
+    "目前已快取 {0} 本詳情與目錄（含文庫8介面快取）。清除後下次開啟頁面時會重新取得目錄與清單資料。",
+  ),
+  "当前已缓存 {0} 章正文。保留离线下载、本地 EPUB、书架和阅读进度；下次阅读对应章节时将重新加载。": (
+    "{0} cached chapters. Keeps offline downloads, local EPUBs, shelves, and progress; chapters will reload when opened.",
+    "目前已快取 {0} 章正文。保留離線下載、本機 EPUB、書架與閱讀進度；下次閱讀對應章節時將重新載入。",
+  ),
+  "当前已缓存 {0} 张封面与插图。保留离线下载与本地 EPUB；下次查看时将重新加载图片。": (
+    "{0} cached covers and illustrations. Keeps offline downloads and local EPUBs; images will reload when viewed.",
+    "目前已快取 {0} 張封面與插圖。保留離線下載與本機 EPUB；下次檢視時將重新載入圖片。",
+  ),
+  "将清除 {0} 本详情、{1} 章正文及 {2} 张图片缓存，但保留账号、书架、阅读记录、书签笔记、离线下载与本地 EPUB。": (
+    "Clears {0} details, {1} chapters, and {2} images. Keeps accounts, shelves, history, marks, offline downloads, and local EPUBs.",
+    "將清除 {0} 本詳情、{1} 章正文及 {2} 張圖片快取，但保留帳號、書架、閱讀紀錄、書籤筆記、離線下載與本機 EPUB。",
+  ),
+  "评论加载失败：{0}": ("Failed to load comments: {0}", "評論載入失敗：{0}"),
 };

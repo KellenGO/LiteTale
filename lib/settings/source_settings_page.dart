@@ -11,6 +11,7 @@ import 'package:wild/widgets/left_aligned_scrollable.dart';
 import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/source_settings.dart';
 import 'rule_source_manager.dart';
 import 'package:wild/pages/comics/comic_source_manager_page.dart';
@@ -137,7 +138,7 @@ class _ManageSourcesPage extends StatelessWidget {
                   MaterialSettingsRow(
                     icon: Icons.cleaning_services_outlined,
                     title: context.ui('清除接口缓存'),
-                    description: '保留账号、书架和阅读记录',
+                    description: context.ui('保留账号、书架和阅读记录'),
                     trailing: null,
                     onTap: () => _clearCache(context),
                   ),
@@ -218,10 +219,12 @@ class CacheSettingsPage extends StatelessWidget {
                 () => _confirmClear(
                   context,
                   title: context.ui('清除章节正文缓存'),
-                  message:
-                      '当前已缓存 ${stats.chapterCount} 章正文。保留离线下载、本地 EPUB、书架和阅读进度；下次阅读对应章节时将重新加载。',
+                  message: context.uiFormat(
+                    '当前已缓存 {0} 章正文。保留离线下载、本地 EPUB、书架和阅读进度；下次阅读对应章节时将重新加载。',
+                    [stats.chapterCount],
+                  ),
                   action: clearChapterCache,
-                  success: '章节正文缓存已清除',
+                  success: context.ui('章节正文缓存已清除'),
                 ),
           ),
           buildRow(
@@ -234,10 +237,12 @@ class CacheSettingsPage extends StatelessWidget {
                 () => _confirmClear(
                   context,
                   title: context.ui('清除封面与插图缓存'),
-                  message:
-                      '当前已缓存 ${stats.imageCount} 张封面与插图。保留离线下载与本地 EPUB；下次查看时将重新加载图片。',
+                  message: context.uiFormat(
+                    '当前已缓存 {0} 张封面与插图。保留离线下载与本地 EPUB；下次查看时将重新加载图片。',
+                    [stats.imageCount],
+                  ),
                   action: clearImageCache,
-                  success: '封面与插图缓存已清除',
+                  success: context.ui('封面与插图缓存已清除'),
                 ),
           ),
           buildRow(
@@ -250,10 +255,12 @@ class CacheSettingsPage extends StatelessWidget {
                 () => _confirmClear(
                   context,
                   title: context.ui('清除全部缓存'),
-                  message:
-                      '将清除 ${stats.detailCount} 本详情、${stats.chapterCount} 章正文及 ${stats.imageCount} 张图片缓存，但保留账号、书架、阅读记录、书签笔记、离线下载与本地 EPUB。',
+                  message: context.uiFormat(
+                    '将清除 {0} 本详情、{1} 章正文及 {2} 张图片缓存，但保留账号、书架、阅读记录、书签笔记、离线下载与本地 EPUB。',
+                    [stats.detailCount, stats.chapterCount, stats.imageCount],
+                  ),
                   action: clearAllAppCaches,
-                  success: '全部缓存已清除',
+                  success: context.ui('全部缓存已清除'),
                 ),
           ),
         ];
@@ -271,13 +278,26 @@ class CacheSettingsPage extends StatelessWidget {
             materialIcon: Icons.bookmark_outline_rounded,
             cupertinoIcon: CupertinoIcons.bookmark,
             title: context.ui('常驻保护书籍'),
-            value: '${stats.pinnedBookCount} 本',
+            value: context.uiFormat('{0} 本', [stats.pinnedBookCount]),
           ),
         ];
+
+        final overview = _CacheStorageOverview(
+          totalBytes: stats.totalBytes,
+          detailBytes: stats.detailBytes,
+          chapterBytes: stats.chapterBytes,
+          imageBytes: stats.imageBytes,
+          totalSize: totalSize,
+          detailSize: detailSize,
+          chapterSize: chapterSize,
+          imageSize: imageSize,
+          apple: apple,
+        );
 
         final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            overview,
             if (apple) ...[
               IosSettingsSection(
                 key: const ValueKey('cache-settings-section'),
@@ -320,6 +340,144 @@ class CacheSettingsPage extends StatelessWidget {
   }
 }
 
+class _CacheStorageOverview extends StatelessWidget {
+  const _CacheStorageOverview({
+    required this.totalBytes,
+    required this.detailBytes,
+    required this.chapterBytes,
+    required this.imageBytes,
+    required this.totalSize,
+    required this.detailSize,
+    required this.chapterSize,
+    required this.imageSize,
+    required this.apple,
+  });
+
+  final int totalBytes;
+  final int detailBytes;
+  final int chapterBytes;
+  final int imageBytes;
+  final String totalSize;
+  final String detailSize;
+  final String chapterSize;
+  final String imageSize;
+  final bool apple;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final segments = <(Color, int)>[
+      if (detailBytes > 0) (colors.primary, detailBytes),
+      if (chapterBytes > 0) (colors.tertiary, chapterBytes),
+      if (imageBytes > 0) (colors.secondary, imageBytes),
+    ];
+
+    Widget legendItem(Color color, String label, String size) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$label $size',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+
+    final body = Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.ui('已用缓存'),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Text(
+                totalSize,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            key: const ValueKey('cache-storage-bar'),
+            borderRadius: BorderRadius.circular(4),
+            child: SizedBox(
+              height: 8,
+              child:
+                  totalBytes <= 0 || segments.isEmpty
+                      ? ColoredBox(
+                        color: colors.surfaceContainerHighest.withValues(
+                          alpha: .7,
+                        ),
+                      )
+                      : Row(
+                        children: [
+                          for (var i = 0; i < segments.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 2),
+                            Flexible(
+                              flex: ((segments[i].$2 * 1000) / totalBytes)
+                                  .round()
+                                  .clamp(15, 1000),
+                              child: ColoredBox(
+                                color: segments[i].$1,
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            children: [
+              legendItem(colors.primary, context.ui('详情'), detailSize),
+              legendItem(colors.tertiary, context.ui('正文'), chapterSize),
+              legendItem(colors.secondary, context.ui('图片'), imageSize),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (apple) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 4),
+        child: IosGroupedCardSurface(
+          key: const ValueKey('cache-storage-overview'),
+          child: body,
+        ),
+      );
+    }
+    return IosSolidCard(
+      key: const ValueKey('cache-storage-overview'),
+      margin: const EdgeInsets.only(top: 12, bottom: 4),
+      child: body,
+    );
+  }
+}
+
 String _formatCacheBytes(int bytes) {
   if (bytes <= 0) return '0 B';
   if (bytes < 1024) return '$bytes B';
@@ -333,10 +491,13 @@ Future<void> _clearCache(BuildContext context, {int? detailCount}) =>
       title: context.ui('清除接口与详情缓存'),
       message:
           detailCount == null
-              ? '下次打开页面时会重新获取目录和列表数据。'
-              : '当前已缓存 $detailCount 本详情与目录（含文库8接口缓存）。清除后下次打开页面时会重新获取目录和列表数据。',
+              ? context.ui('下次打开页面时会重新获取目录和列表数据。')
+              : context.uiFormat(
+                '当前已缓存 {0} 本详情与目录（含文库8接口缓存）。清除后下次打开页面时会重新获取目录和列表数据。',
+                [detailCount],
+              ),
       action: cleanAllWebCache,
-      success: '接口与详情缓存已清除',
+      success: context.ui('接口与详情缓存已清除'),
     );
 
 Future<void> _confirmClear(
@@ -381,7 +542,7 @@ Future<void> _pickImageQuota(BuildContext context, int currentMb) async {
     await settingsAction(
       context,
       () => SourceCacheStore.instance.setMaxImageBytes(selected * 1024 * 1024),
-      success: '图片缓存上限已设为 $selected MB',
+      success: context.uiFormat('图片缓存上限已设为 {0} MB', [selected]),
     );
   }
 }

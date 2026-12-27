@@ -996,22 +996,104 @@ class _ComicChapterPanel extends StatefulWidget {
 }
 
 class _ComicChapterPanelState extends State<_ComicChapterPanel> {
+  final _searchController = TextEditingController();
+  late List<ComicChapter> _visible;
+  String _query = '';
+  bool _reversed = false;
   bool _positioned = false;
+
+  double _rowExtent(BuildContext context) =>
+      72.0 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildVisible();
+  }
+
+  @override
+  void didUpdateWidget(_ComicChapterPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chapters != widget.chapters) {
+      _rebuildVisible();
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _rebuildVisible() {
+    final needle = _query.trim().toLowerCase();
+    final ordered = _reversed ? widget.chapters.reversed : widget.chapters;
+    _visible =
+        needle.isEmpty
+            ? ordered.toList()
+            : ordered
+                .where((ch) => ch.name.toLowerCase().contains(needle))
+                .toList();
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _rebuildVisible();
+    });
+  }
+
+  void _scrollToCurrent({bool animate = false}) {
+    final hasCurrent = _visible.any((ch) => ch.id == widget.currentChapterId);
+    if (!hasCurrent && _query.isNotEmpty) {
+      _searchController.clear();
+      setState(() {
+        _query = '';
+        _rebuildVisible();
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _jumpOrAnimateToCurrent(animate: animate);
+      });
+      return;
+    }
+    _jumpOrAnimateToCurrent(animate: animate);
+  }
+
+  void _jumpOrAnimateToCurrent({required bool animate}) {
+    if (!mounted || !widget.scrollController.hasClients) return;
+    final index = _visible.indexWhere((ch) => ch.id == widget.currentChapterId);
+    if (index < 0) return;
+    final extent = _rowExtent(context);
+    final target = (index * extent - 48).clamp(
+      0.0,
+      widget.scrollController.position.maxScrollExtent,
+    );
+    if (!animate || MediaQuery.disableAnimationsOf(context)) {
+      widget.scrollController.jumpTo(target);
+    } else {
+      widget.scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final extent = 72.0 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
+    final extent = _rowExtent(context);
     if (!_positioned) {
       _positioned = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !widget.scrollController.hasClients) return;
-        final index = widget.chapters.indexWhere(
+        final index = _visible.indexWhere(
           (ch) => ch.id == widget.currentChapterId,
         );
         if (index > 0) {
           widget.scrollController.jumpTo(
-            (index * extent - 100).clamp(
+            (index * extent - 48).clamp(
               0.0,
               widget.scrollController.position.maxScrollExtent,
             ),
@@ -1065,55 +1147,171 @@ class _ComicChapterPanelState extends State<_ComicChapterPanel> {
                   ),
                 ),
               ],
+              if (widget.chapters.length > 1)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 40),
+                          child: TextField(
+                            key: const ValueKey('comic-reader-chapter-search'),
+                            controller: _searchController,
+                            textInputAction: TextInputAction.search,
+                            onChanged:
+                                (value) => setState(() {
+                                  _query = value;
+                                  _rebuildVisible();
+                                }),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              filled: true,
+                              fillColor: colors.surfaceContainerHighest
+                                  .withValues(alpha: .55),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 8,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none,
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 34,
+                                minHeight: 34,
+                              ),
+                              prefixIcon: const Icon(
+                                Icons.search_rounded,
+                                size: 18,
+                              ),
+                              hintText: context.ui('搜索章节'),
+                              suffixIconConstraints: const BoxConstraints(
+                                minWidth: 34,
+                                minHeight: 34,
+                              ),
+                              suffixIcon:
+                                  _query.isNotEmpty
+                                      ? IconButton(
+                                        padding: EdgeInsets.zero,
+                                        visualDensity: VisualDensity.compact,
+                                        tooltip: context.ui('清除搜索'),
+                                        onPressed: _clearSearch,
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          size: 16,
+                                        ),
+                                      )
+                                      : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('comic-reader-chapter-locate'),
+                        visualDensity: VisualDensity.compact,
+                        tooltip: context.ui('定位当前章节'),
+                        icon: const Icon(Icons.my_location_rounded, size: 20),
+                        onPressed: () => _scrollToCurrent(animate: true),
+                      ),
+                      IconButton(
+                        key: const ValueKey('comic-reader-chapter-reverse'),
+                        visualDensity: VisualDensity.compact,
+                        tooltip: context.ui(_reversed ? '正序' : '倒序'),
+                        icon: Icon(
+                          Icons.swap_vert_rounded,
+                          size: 20,
+                          color: _reversed ? colors.primary : null,
+                        ),
+                        onPressed:
+                            () => setState(() {
+                              _reversed = !_reversed;
+                              _rebuildVisible();
+                            }),
+                      ),
+                    ],
+                  ),
+                ),
               Expanded(
                 child: ScrollConfiguration(
                   behavior: ScrollConfiguration.of(
                     context,
                   ).copyWith(overscroll: false),
-                  child: ListView.builder(
-                    controller: widget.scrollController,
-                    itemExtent: extent,
-                    itemCount: widget.chapters.length,
-                    itemBuilder: (context, index) {
-                      final ch = widget.chapters[index];
-                      final selected = ch.id == widget.currentChapterId;
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        child: Material(
-                          color:
-                              selected
-                                  ? colors.secondaryContainer
-                                  : Theme.of(context).platform ==
-                                      TargetPlatform.android
-                                  ? materialRaisedSurface(colors)
-                                  : Colors.transparent,
-                          borderRadius: BorderRadius.circular(
-                            Theme.of(context).platform == TargetPlatform.android
-                                ? 16
-                                : 12,
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: ListTile(
-                            key: ValueKey('comic-reader-chapter-$index'),
-                            title: Text(
-                              ch.name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                  child:
+                      _visible.isEmpty
+                          ? ListView(
+                            controller: widget.scrollController,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 24,
                             ),
-                            selected: selected,
-                            selectedColor: colors.onSecondaryContainer,
-                            tileColor: Colors.transparent,
-                            selectedTileColor: Colors.transparent,
-                            trailing: selected ? const Icon(Icons.check) : null,
-                            onTap: () => widget.onSelect(ch),
+                            children: [
+                              AppEmptyState(
+                                icon: Icons.search_off_rounded,
+                                message: context.ui('未找到匹配章节'),
+                              ),
+                              const SizedBox(height: 12),
+                              Center(
+                                child: AppButton.tonal(
+                                  key: const ValueKey(
+                                    'comic-reader-chapter-search-reset',
+                                  ),
+                                  onPressed: _clearSearch,
+                                  child: Text(context.ui('清除搜索')),
+                                ),
+                              ),
+                            ],
+                          )
+                          : ListView.builder(
+                            controller: widget.scrollController,
+                            itemExtent: extent,
+                            itemCount: _visible.length,
+                            itemBuilder: (context, index) {
+                              final ch = _visible[index];
+                              final selected = ch.id == widget.currentChapterId;
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                child: Material(
+                                  color:
+                                      selected
+                                          ? colors.secondaryContainer
+                                          : Theme.of(context).platform ==
+                                              TargetPlatform.android
+                                          ? materialRaisedSurface(colors)
+                                          : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(
+                                    Theme.of(context).platform ==
+                                            TargetPlatform.android
+                                        ? 16
+                                        : 12,
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: ListTile(
+                                    key: ValueKey(
+                                      'comic-reader-chapter-$index',
+                                    ),
+                                    title: Text(
+                                      ch.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    selected: selected,
+                                    selectedColor: colors.onSecondaryContainer,
+                                    tileColor: Colors.transparent,
+                                    selectedTileColor: Colors.transparent,
+                                    trailing:
+                                        selected
+                                            ? const Icon(Icons.check)
+                                            : null,
+                                    onTap: () => widget.onSelect(ch),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                        ),
-                      );
-                    },
-                  ),
                 ),
               ),
             ],

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/comics/comics.dart';
 import 'package:wild/cubits/comics/comic_comments_cubit.dart';
@@ -26,14 +27,17 @@ Map<String, Object?> _nativeCommentsConfiguration(
   final dark = comicReaderBarBrightness(context) == Brightness.dark;
   final accent = theme.colorScheme.primary.toARGB32();
   final title =
-      '$chapterName · 评论${state.total == null ? '' : ' ${state.total}'}';
+      state.total == null
+          ? context.uiFormat('{0} · 评论', [chapterName])
+          : context.uiFormat('{0} · 评论 {1}', [chapterName, state.total]);
 
   final commentRows = <Map<String, Object?>>[
     for (final comment in state.items)
       {
         'id': 'comment:${comment.key}',
         'kind': 'comment',
-        'title': comment.userName.isEmpty ? '读者' : comment.userName,
+        'title':
+            comment.userName.isEmpty ? context.ui('读者') : comment.userName,
         'description': comment.createdAt,
         'value': comment.text,
       },
@@ -45,7 +49,7 @@ Map<String, Object?> _nativeCommentsConfiguration(
     final message =
         issue != null && issue.message.isNotEmpty
             ? issue.message
-            : '评论加载失败：${state.error}';
+            : context.uiFormat('评论加载失败：{0}', [state.error]);
     footerRows.add({
       'id': 'comments-error',
       'kind': 'message',
@@ -57,27 +61,27 @@ Map<String, Object?> _nativeCommentsConfiguration(
         'id': 'verify',
         'kind': 'action',
         'icon': 'checkmark.shield',
-        'title': '原站验证',
+        'title': context.ui('原站验证'),
       });
     }
     footerRows.add({
       'id': 'retry',
       'kind': 'action',
       'stayOpen': true,
-      'title': '重试',
+      'title': context.ui('重试'),
     });
   } else if (state.loading) {
     footerRows.add({
       'id': 'comments-loading',
       'kind': 'message',
-      'title': '加载中…',
+      'title': context.ui('加载中…'),
       'value': true,
     });
   } else if (state.items.isEmpty) {
     footerRows.add({
       'id': 'comments-empty',
       'kind': 'message',
-      'title': '这一话还没有评论',
+      'title': context.ui('这一话还没有评论'),
       'value': false,
     });
   } else if (state.hasMore) {
@@ -85,7 +89,7 @@ Map<String, Object?> _nativeCommentsConfiguration(
       'id': 'more',
       'kind': 'action',
       'stayOpen': true,
-      'title': '加载更多评论',
+      'title': context.ui('加载更多评论'),
     });
   }
 
@@ -250,6 +254,17 @@ class ComicChapterCommentsPanel extends StatelessWidget {
         : const SizedBox(height: 8);
   }
 
+  Future<void> _copyComment(BuildContext context, String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(context.ui('已复制评论')),
+      ),
+    );
+  }
+
   Widget _buildCommentContent(
     BuildContext context, {
     required ComicChapterComment comment,
@@ -260,8 +275,7 @@ class ComicChapterCommentsPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Text(
@@ -273,13 +287,54 @@ class ComicChapterCommentsPanel extends StatelessWidget {
             ),
             if (comment.createdAt.isNotEmpty) ...[
               const SizedBox(width: 8),
-              Text(
-                comment.createdAt,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 120),
+                  child: Text(
+                    comment.createdAt,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               ),
             ],
+            if (comment.text.trim().isNotEmpty)
+              if (usesAppleGlass)
+                Semantics(
+                  button: true,
+                  label: context.ui('复制评论'),
+                  child: CupertinoButton(
+                    key: ValueKey('comic-comment-copy-${comment.key}'),
+                    padding: const EdgeInsets.only(left: 8),
+                    minSize: 28,
+                    pressedOpacity: .6,
+                    onPressed: () => _copyComment(context, comment.text),
+                    child: Icon(
+                      CupertinoIcons.doc_on_doc,
+                      size: 16,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
+                IconButton(
+                  key: ValueKey('comic-comment-copy-${comment.key}'),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 28,
+                    height: 28,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 16,
+                  color: colors.onSurfaceVariant,
+                  tooltip: context.ui('复制评论'),
+                  onPressed: () => _copyComment(context, comment.text),
+                  icon: const Icon(Icons.copy_rounded),
+                ),
           ],
         ),
         const SizedBox(height: 6),
