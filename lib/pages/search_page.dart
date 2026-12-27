@@ -1,5 +1,8 @@
 import 'package:wild/l10n/app_strings.dart';
+import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/platform_controls.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/theme/material_you.dart';
 import 'package:wild/widgets/source_website.dart';
@@ -310,6 +313,29 @@ class _SearchPageState extends State<SearchPage> {
                 '${_results!.currentPage < _results!.maxPage ? context.ui('可继续查找后续目录') : context.ui('已到目录末页')}',
                 textAlign: TextAlign.center,
               ),
+            )
+          else if (_results!.records.isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                key: const ValueKey('search-results-summary'),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: Text(
+                  _results!.maxPage > 1
+                      ? context.uiFormat('已找到 {0} 本 · 第 {1}/{2} 页', [
+                        _results!.records.length,
+                        _results!.currentPage,
+                        _results!.maxPage,
+                      ])
+                      : context.uiFormat('已找到 {0} 本', [
+                        _results!.records.length,
+                      ]),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
             ),
           Expanded(
             child: NotificationListener<ScrollNotification>(
@@ -364,14 +390,112 @@ class _SearchPageState extends State<SearchPage> {
       );
     }
     if (_searchController.text.trim().isEmpty && _histories.isNotEmpty) {
+      final header = Padding(
+        key: const ValueKey('search-history-header'),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            context.ui('最近搜索'),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+      if (usesAppleGlass) {
+        final colors = Theme.of(context).colorScheme;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          children: [
+            header,
+            IosGroupedCardSurface(
+              color: colors.surface,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < _histories.length; i++) ...[
+                    if (i > 0)
+                      iosGroupedDivider(
+                        context,
+                        indent: const EdgeInsetsDirectional.only(start: 48),
+                      ),
+                    Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: () {
+                          _searchController.text = _histories[i].searchKey;
+                          _searchType = _histories[i].searchType;
+                          _search();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _histories[i].searchType == 'author'
+                                    ? CupertinoIcons.person
+                                    : CupertinoIcons.clock,
+                                size: 18,
+                                color: colors.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _histories[i].searchKey,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodyLarge,
+                                    ),
+                                    Text(
+                                      _histories[i].searchType == 'author'
+                                          ? context.ui('作者搜索')
+                                          : context.ui('书名搜索'),
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.labelSmall?.copyWith(
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                CupertinoIcons.arrow_up_left,
+                                size: 16,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        );
+      }
       if (usesMaterialYou) {
         final colors = Theme.of(context).colorScheme;
         return ListView.separated(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-          itemCount: _histories.length,
+          itemCount: _histories.length + 1,
           separatorBuilder: (_, __) => const SizedBox(height: 8),
           itemBuilder: (context, i) {
-            final history = _histories[i];
+            if (i == 0) return header;
+            final history = _histories[i - 1];
             return Material(
               color: materialRaisedSurface(colors),
               borderRadius: BorderRadius.circular(materialControlRadius),
@@ -415,9 +539,10 @@ class _SearchPageState extends State<SearchPage> {
       }
       return ListView.builder(
         padding: const EdgeInsets.all(16),
-        itemCount: _histories.length,
+        itemCount: _histories.length + 1,
         itemBuilder: (context, i) {
-          final history = _histories[i];
+          if (i == 0) return header;
+          final history = _histories[i - 1];
           return ListTile(
             leading: Icon(
               history.searchType == 'author'
@@ -518,7 +643,7 @@ class _SearchPageState extends State<SearchPage> {
                 suffixIcon: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (usesMaterialYou && _searchController.text.isNotEmpty)
+                    if (_searchController.text.isNotEmpty)
                       AppIconButton(
                         tooltip: context.ui('清空'),
                         icon: const Icon(Icons.close_rounded, size: 18),

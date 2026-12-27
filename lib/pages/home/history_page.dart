@@ -13,7 +13,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/sources/source_api.dart' as w8;
 import 'package:wild/sources/book_source.dart';
 import 'package:wild/services/read_request.dart';
-import 'package:intl/intl.dart';
+import 'package:wild/utils/history_timeline.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/theme/ios_dock_insets.dart';
 import 'package:wild/theme/material_you.dart';
@@ -49,9 +49,10 @@ String historyChapterCapsuleLabel(w8.ReadingHistory history) {
 }
 
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({super.key, this.sourceScope});
+  const HistoryPage({super.key, this.sourceScope, this.now});
 
   final String? sourceScope;
+  final DateTime Function()? now;
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -454,15 +455,36 @@ class _HistoryPageState extends State<HistoryPage> {
           message: context.ui('暂无阅读历史'),
         );
       }
+      final current = (widget.now ?? DateTime.now)();
+      final timeline = groupHistoryByRecency(
+        filteredComics,
+        timestampOf: (entry) => entry.progress.updatedAt,
+        now: current,
+      );
+      final seenBuckets = <HistoryRecencyBucket>{};
       return RefreshIndicator.adaptive(
         onRefresh: _loadAllComicHistory,
         child: ListView.builder(
           key: PageStorageKey('history/comics/$effectiveValue'),
           cacheExtent: apple ? 160 : null,
           padding: listPadding,
-          itemCount: filteredComics.length,
+          itemCount: timeline.length,
           itemBuilder: (context, index) {
-            final comicEntry = filteredComics[index];
+            final row = timeline[index];
+            if (row is HistoryTimelineHeader<AllComicHistoryEntry>) {
+              final firstOfBucket = seenBuckets.add(row.bucket);
+              return _HistoryDateHeader(
+                key:
+                    firstOfBucket
+                        ? ValueKey('history-group-${row.bucket.name}')
+                        : null,
+                bucket: row.bucket,
+                count: row.count,
+                isFirst: index == 0,
+              );
+            }
+            final comicEntry =
+                (row as HistoryTimelineItem<AllComicHistoryEntry>).item;
             return ComicHistoryEntryCard(
               key: ValueKey(comicEntry.key),
               entry: comicEntry.progress,
@@ -500,22 +522,50 @@ class _HistoryPageState extends State<HistoryPage> {
           message: context.ui('暂无阅读历史'),
         );
       }
-      final indexes = {
-        for (var i = 0; i < filtered.length; i++) filtered[i].novelId: i,
-      };
+      final current = (widget.now ?? DateTime.now)();
+      final timeline = groupHistoryByRecency(
+        filtered,
+        timestampOf:
+            (h) => DateTime.fromMillisecondsSinceEpoch(
+              _historyTimestampMs(h.lastReadAt),
+            ),
+        now: current,
+      );
+      final indexes = <String, int>{};
+      for (var i = 0; i < timeline.length; i++) {
+        final row = timeline[i];
+        if (row is HistoryTimelineItem<w8.ReadingHistory>) {
+          indexes[row.item.novelId] = i;
+        }
+      }
+      final seenBuckets = <HistoryRecencyBucket>{};
       return RefreshIndicator.adaptive(
         onRefresh: () => cubit.load(),
         child: ListView.builder(
           cacheExtent: apple ? 160 : null,
           padding: apple || usesMaterialYou ? listPadding : null,
-          itemCount: filtered.length,
+          itemCount: timeline.length,
           findChildIndexCallback:
               (key) => key is ValueKey<String> ? indexes[key.value] : null,
           itemBuilder: (context, index) {
-            final history = filtered[index];
+            final row = timeline[index];
+            if (row is HistoryTimelineHeader<w8.ReadingHistory>) {
+              final firstOfBucket = seenBuckets.add(row.bucket);
+              return _HistoryDateHeader(
+                key:
+                    firstOfBucket
+                        ? ValueKey('history-group-${row.bucket.name}')
+                        : null,
+                bucket: row.bucket,
+                count: row.count,
+                isFirst: index == 0,
+              );
+            }
+            final history = (row as HistoryTimelineItem<w8.ReadingHistory>).item;
             return _HistoryItem(
               key: ValueKey(history.novelId),
               history: history,
+              now: current,
             );
           },
         ),
@@ -556,15 +606,47 @@ class _HistoryPageState extends State<HistoryPage> {
       );
     }
 
+    final current = (widget.now ?? DateTime.now)();
+    final timeline = groupHistoryByRecency(
+      combined,
+      timestampOf: (item) => DateTime.fromMillisecondsSinceEpoch(item.ts),
+      now: current,
+    );
+    final seenBuckets = <HistoryRecencyBucket>{};
     return RefreshIndicator.adaptive(
       onRefresh: () => Future.wait([cubit.load(), _loadAllComicHistory()]),
       child: ListView.builder(
         key: const PageStorageKey('history/all'),
         cacheExtent: apple ? 160 : null,
         padding: listPadding,
-        itemCount: combined.length,
+        itemCount: timeline.length,
         itemBuilder: (context, index) {
-          final item = combined[index];
+          final row = timeline[index];
+          if (row
+              is HistoryTimelineHeader<
+                ({int ts, w8.ReadingHistory? novel, AllComicHistoryEntry? comic})
+              >) {
+            final firstOfBucket = seenBuckets.add(row.bucket);
+            return _HistoryDateHeader(
+              key:
+                  firstOfBucket
+                      ? ValueKey('history-group-${row.bucket.name}')
+                      : null,
+              bucket: row.bucket,
+              count: row.count,
+              isFirst: index == 0,
+            );
+          }
+          final item =
+              (row
+                      as HistoryTimelineItem<
+                        ({
+                          int ts,
+                          w8.ReadingHistory? novel,
+                          AllComicHistoryEntry? comic,
+                        })
+                      >)
+                  .item;
           if (item.comic case final comicEntry?) {
             return ComicHistoryEntryCard(
               key: ValueKey(comicEntry.key),
@@ -585,6 +667,7 @@ class _HistoryPageState extends State<HistoryPage> {
             key: ValueKey('novel-${history.novelId}'),
             history: history,
             showSource: true,
+            now: current,
           );
         },
       ),
@@ -688,22 +771,73 @@ String _historySourceLabel(
   return source?.label ?? '全部书源';
 }
 
+class _HistoryDateHeader extends StatelessWidget {
+  const _HistoryDateHeader({
+    super.key,
+    required this.bucket,
+    required this.count,
+    required this.isFirst,
+  });
+
+  final HistoryRecencyBucket bucket;
+  final int count;
+  final bool isFirst;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, isFirst ? 4 : 14, 20, 4),
+      child: Row(
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              context.ui(historyRecencyLabelKey(bucket)),
+              style: (usesAppleGlass
+                      ? textTheme.labelLarge
+                      : textTheme.titleSmall)
+                  ?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '$count',
+            style: textTheme.labelSmall?.copyWith(
+              color: colors.onSurfaceVariant.withValues(alpha: .72),
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _HistoryItem extends StatelessWidget {
   final w8.ReadingHistory history;
   final bool showSource;
+  final DateTime? now;
 
   const _HistoryItem({
     super.key,
     required this.history,
     this.showSource = false,
+    this.now,
   });
 
   @override
   Widget build(BuildContext context) {
-    final dateFormat = DateFormat('yyyy-MM-dd HH:mm');
-    final lastReadAt = DateTime.fromMillisecondsSinceEpoch(
-      _historyTimestampMs(history.lastReadAt),
-    );
+    final tsMs = _historyTimestampMs(history.lastReadAt);
+    final lastReadAt = DateTime.fromMillisecondsSinceEpoch(tsMs);
+    final formattedTime =
+        tsMs <= 0
+            ? '—'
+            : formatHistoryRelativeTime(context, lastReadAt, now: now);
     final colorScheme = Theme.of(context).colorScheme;
     final historyCubit = context.read<HistoryCubit>();
     final source = w8.trySourceOf(history.novelId);
@@ -869,10 +1003,7 @@ class _HistoryItem extends StatelessWidget {
                     ],
                     const SizedBox(height: 4),
                     Text(
-                      context.uiField(
-                        context.ui('最后阅读'),
-                        dateFormat.format(lastReadAt),
-                      ),
+                      context.uiField(context.ui('最后阅读'), formattedTime),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
