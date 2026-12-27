@@ -247,6 +247,68 @@ class ReadingStatisticsSnapshot {
 
   Map<int, int> hoursForDay(DateTime date) =>
       secondsByDayAndHour[_dateOnly(date)] ?? const <int, int>{};
+
+  int currentStreak(DateTime today) {
+    final normalizedToday = _dateOnly(today);
+    var cursor = normalizedToday;
+    if ((secondsByDay[cursor] ?? 0) <= 0) {
+      final yesterday = cursor.subtract(const Duration(days: 1));
+      if ((secondsByDay[yesterday] ?? 0) <= 0) return 0;
+      cursor = yesterday;
+    }
+    var streak = 0;
+    while ((secondsByDay[cursor] ?? 0) > 0) {
+      streak++;
+      cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
+    }
+    return streak;
+  }
+
+  int get longestStreak {
+    final days =
+        secondsByDay.entries
+            .where((entry) => entry.value > 0)
+            .map((entry) => DateTime.utc(entry.key.year, entry.key.month, entry.key.day))
+            .toList()
+          ..sort();
+    if (days.isEmpty) return 0;
+    var best = 1;
+    var current = 1;
+    for (var i = 1; i < days.length; i++) {
+      final diff = days[i].difference(days[i - 1]).inDays;
+      if (diff == 1) {
+        current++;
+        if (current > best) best = current;
+      } else if (diff > 1) {
+        current = 1;
+      }
+    }
+    return best;
+  }
+
+  int get averageDailySeconds =>
+      activeDays == 0 ? 0 : (totalSeconds / activeDays).round();
+
+  int? peakHourForDay(DateTime date) {
+    final hours = hoursForDay(date);
+    int? bestHour;
+    var bestSeconds = 0;
+    for (var hour = 0; hour < 24; hour++) {
+      final seconds = hours[hour] ?? 0;
+      if (seconds > bestSeconds) {
+        bestSeconds = seconds;
+        bestHour = hour;
+      }
+    }
+    return bestHour;
+  }
+
+  List<MapEntry<String, int>> get rankedBooks =>
+      secondsByBook.entries.where((entry) => entry.value > 0).toList()
+        ..sort((a, b) {
+          final byTime = b.value.compareTo(a.value);
+          return byTime != 0 ? byTime : a.key.compareTo(b.key);
+        });
 }
 
 class _SessionProgress {

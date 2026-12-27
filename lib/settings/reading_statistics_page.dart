@@ -289,9 +289,13 @@ class _StatisticsActivityAndHourlyState
                       )),
                       date: selectedDate,
                       today: widget.today,
+                      earliestDate: _dateOnly(
+                        widget.today.subtract(const Duration(days: 364)),
+                      ),
                       totalSeconds: todaysSeconds,
                       rankedBooks: rankedBooks,
                       titlesByBook: widget.snapshot.titlesByBook,
+                      onSelectDate: widget.onSelectDate,
                     ),
                   ),
                 ],
@@ -338,16 +342,20 @@ class _SelectedDayDetails extends StatelessWidget {
     super.key,
     required this.date,
     required this.today,
+    required this.earliestDate,
     required this.totalSeconds,
     required this.rankedBooks,
     required this.titlesByBook,
+    required this.onSelectDate,
   });
 
   final DateTime date;
   final DateTime today;
+  final DateTime earliestDate;
   final int totalSeconds;
   final List<MapEntry<String, int>> rankedBooks;
   final Map<String, String> titlesByBook;
+  final ValueChanged<DateTime> onSelectDate;
 
   @override
   Widget build(BuildContext context) {
@@ -358,36 +366,113 @@ class _SelectedDayDetails extends StatelessWidget {
             : colors.primaryContainer;
     final badgeForeground =
         usesAppleGlass ? colors.primary : colors.onPrimaryContainer;
+    final canPrev = date.isAfter(earliestDate);
+    final canNext = date.isBefore(today);
+    final isToday = date == today;
+    final topSeconds = rankedBooks.isEmpty ? 0 : rankedBooks.first.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
           children: [
-            Expanded(
-              child: Text(
-                _relativeDayTitle(date, today),
-                style: Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
+            Text(
+              _relativeDayTitle(date, today),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
             ),
-            const SizedBox(width: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: badgeBackground,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                _formatDuration(totalSeconds),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: badgeForeground,
-                  fontWeight: FontWeight.w600,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeBackground,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    _formatDuration(totalSeconds),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: badgeForeground,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 4),
+                _DayStepButton(
+                  key: const ValueKey('statistics-day-prev'),
+                  icon:
+                      usesAppleGlass
+                          ? CupertinoIcons.chevron_left
+                          : Icons.chevron_left_rounded,
+                  tooltip: context.ui('前一天'),
+                  onPressed:
+                      canPrev
+                          ? () => onSelectDate(
+                            DateTime(date.year, date.month, date.day - 1),
+                          )
+                          : null,
+                ),
+                _DayStepButton(
+                  key: const ValueKey('statistics-day-next'),
+                  icon:
+                      usesAppleGlass
+                          ? CupertinoIcons.chevron_right
+                          : Icons.chevron_right_rounded,
+                  tooltip: context.ui('后一天'),
+                  onPressed:
+                      canNext
+                          ? () => onSelectDate(
+                            DateTime(date.year, date.month, date.day + 1),
+                          )
+                          : null,
+                ),
+              ],
             ),
           ],
         ),
+        if (!isToday) ...[
+          const SizedBox(height: 6),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Material(
+              color:
+                  usesAppleGlass
+                      ? colors.primary.withValues(alpha: .10)
+                      : colors.secondaryContainer,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const ValueKey('statistics-day-today'),
+                onTap: () => onSelectDate(today),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    context.ui('回到今天'),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color:
+                          usesAppleGlass
+                              ? colors.primary
+                              : colors.onSecondaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         if (rankedBooks.isEmpty)
           Text(
@@ -402,26 +487,97 @@ class _SelectedDayDetails extends StatelessWidget {
               .map(
                 (entry) => Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Text(
-                          titlesByBook[entry.key] ?? entry.key,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              titlesByBook[entry.key] ?? entry.key,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            _formatDuration(entry.value),
+                            style: Theme.of(
+                              context,
+                            ).textTheme.labelMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (rankedBooks.length >= 2 && topSeconds > 0) ...[
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: SizedBox(
+                            height: 3,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                ColoredBox(
+                                  color: colors.outlineVariant.withValues(
+                                    alpha: .28,
+                                  ),
+                                ),
+                                FractionallySizedBox(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  widthFactor: (entry.value / topSeconds).clamp(
+                                    0.03,
+                                    1.0,
+                                  ),
+                                  child: ColoredBox(
+                                    color: colors.primary.withValues(
+                                      alpha: .65,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        _formatDuration(entry.value),
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(color: colors.onSurfaceVariant),
-                      ),
+                      ],
                     ],
                   ),
                 ),
               ),
       ],
+    );
+  }
+}
+
+class _DayStepButton extends StatelessWidget {
+  const _DayStepButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+      iconSize: 18,
+      color: colors.onSurfaceVariant,
+      disabledColor: colors.onSurfaceVariant.withValues(alpha: .32),
+      icon: Icon(icon),
     );
   }
 }
@@ -782,12 +938,12 @@ class _ReadingStatisticsDetailPageState
     final colors = Theme.of(context).colorScheme;
     return BlocBuilder<ReadingStatisticsCubit, ReadingStatisticsState>(
       builder: (context, state) {
-        final snapshot = _snapshotFor(
-          context.read<ReadingStatisticsCubit>(),
-          state,
-        );
+        final cubit = context.read<ReadingStatisticsCubit>();
+        final snapshot = _snapshotFor(cubit, state);
+        final today = _dateOnly(cubit.currentTime);
         final buckets = _bucketsFor(snapshot);
         final dayHours = snapshot.hoursForDay(widget.date);
+        final empty = snapshot.isEmpty;
         final periodLabel = switch (_period) {
           _StatisticsPeriod.days => '近 7 天',
           _StatisticsPeriod.weeks => '本月各周',
@@ -858,20 +1014,61 @@ class _ReadingStatisticsDetailPageState
                 _SectionCard(
                   title: context.ui('统计摘要'),
                   subtitle: context.uiFormat('{0} · 本地累积', [sourceLabel]),
-                  child: LayoutBuilder(
-                    builder:
-                        (context, constraints) => _MetricsGrid(
-                          constraints: constraints,
-                          totalValue: _formatDuration(snapshot.totalSeconds),
-                          sessionValue: '${snapshot.sessionCount} 次',
-                          daysValue: '${snapshot.activeDays} 天',
-                          totalLabel: '阅读时长',
-                          sessionLabel: '阅读会话',
-                          daysLabel: '活跃天数',
-                          color: colors.onSurface,
-                          mutedColor: colors.onSurfaceVariant,
-                        ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      LayoutBuilder(
+                        builder:
+                            (context, constraints) => _MetricsGrid(
+                              constraints: constraints,
+                              totalValue: _formatDuration(
+                                snapshot.totalSeconds,
+                              ),
+                              sessionValue: '${snapshot.sessionCount} 次',
+                              daysValue: '${snapshot.activeDays} 天',
+                              totalLabel: '阅读时长',
+                              sessionLabel: '阅读会话',
+                              daysLabel: '活跃天数',
+                              color: colors.onSurface,
+                              mutedColor: colors.onSurfaceVariant,
+                            ),
+                      ),
+                      const SizedBox(height: 14),
+                      Divider(
+                        height: 1,
+                        color: colors.outlineVariant.withValues(alpha: .55),
+                      ),
+                      const SizedBox(height: 14),
+                      LayoutBuilder(
+                        key: const ValueKey('statistics-rhythm-metrics'),
+                        builder:
+                            (context, constraints) => _MetricsGrid(
+                              constraints: constraints,
+                              totalValue:
+                                  empty
+                                      ? '—'
+                                      : '${snapshot.currentStreak(today)} 天',
+                              sessionValue:
+                                  empty ? '—' : '${snapshot.longestStreak} 天',
+                              daysValue:
+                                  empty
+                                      ? '—'
+                                      : _formatDuration(
+                                        snapshot.averageDailySeconds,
+                                      ),
+                              totalLabel: context.ui('当前连续'),
+                              sessionLabel: context.ui('最长连续'),
+                              daysLabel: context.ui('日均阅读'),
+                              color: colors.onSurface,
+                              mutedColor: colors.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
                   ),
+                ),
+                const SizedBox(height: 14),
+                _TopBooksCard(
+                  snapshot: snapshot,
                 ),
               ],
             ),
@@ -1166,30 +1363,312 @@ class _EmptyChart extends StatelessWidget {
   }
 }
 
-class _HourlyChart extends StatelessWidget {
+class _TopBooksCard extends StatelessWidget {
+  const _TopBooksCard({required this.snapshot});
+
+  final ReadingStatisticsSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final ranked = snapshot.rankedBooks.take(8).toList();
+    return KeyedSubtree(
+      key: const ValueKey('statistics-top-books-card'),
+      child: _SectionCard(
+        title: context.ui('书籍时长排行'),
+        child:
+            ranked.isEmpty
+                ? _EmptyChart(
+                  message: context.ui('开始阅读后，这里会按时长排列读过的书。'),
+                )
+                : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < ranked.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 12),
+                      Builder(
+                        builder: (context) {
+                          final entry = ranked[i];
+                          final title =
+                              snapshot.titlesByBook[entry.key] ?? entry.key;
+                          final sessions =
+                              snapshot.sessionsByBook[entry.key] ?? 0;
+                          final share =
+                              snapshot.totalSeconds > 0
+                                  ? (entry.value * 100 / snapshot.totalSeconds)
+                                      .round()
+                                  : 0;
+                          final maxSeconds = ranked.first.value;
+                          final ratio =
+                              maxSeconds > 0
+                                  ? (entry.value / maxSeconds).clamp(0.03, 1.0)
+                                  : 0.0;
+                          final topRank = i < 3;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 22,
+                                    height: 22,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color:
+                                          topRank
+                                              ? (usesAppleGlass
+                                                  ? colors.primary.withValues(
+                                                    alpha: .14,
+                                                  )
+                                                  : colors.primaryContainer)
+                                              : colors.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      '${i + 1}',
+                                      textScaler: TextScaler.noScaling,
+                                      style: textTheme.labelSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color:
+                                            topRank
+                                                ? (usesAppleGlass
+                                                    ? colors.primary
+                                                    : colors.onPrimaryContainer)
+                                                : colors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 2,
+                                          children: [
+                                            Text(
+                                              _formatDuration(entry.value),
+                                              style: textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures(),
+                                                    ],
+                                                  ),
+                                            ),
+                                            Text(
+                                              '$share%',
+                                              style: textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures(),
+                                                    ],
+                                                  ),
+                                            ),
+                                            if (sessions > 0)
+                                              Text(
+                                                context.uiFormat('{0} 次会话', [
+                                                  sessions,
+                                                ]),
+                                                style: textTheme.labelSmall
+                                                    ?.copyWith(
+                                                      color:
+                                                          colors
+                                                              .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(2),
+                                child: SizedBox(
+                                  height: 4,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      ColoredBox(
+                                        color: colors.outlineVariant.withValues(
+                                          alpha: .28,
+                                        ),
+                                      ),
+                                      FractionallySizedBox(
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        widthFactor: ratio,
+                                        child: ColoredBox(
+                                          color:
+                                              topRank
+                                                  ? colors.primary
+                                                  : colors.primary.withValues(
+                                                    alpha: .55,
+                                                  ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+      ),
+    );
+  }
+}
+
+class _HourlyChart extends StatefulWidget {
   const _HourlyChart({required this.values});
   final Map<int, int> values;
 
   @override
+  State<_HourlyChart> createState() => _HourlyChartState();
+}
+
+class _HourlyChartState extends State<_HourlyChart> {
+  int? _selectedHour;
+
+  @override
+  void didUpdateWidget(covariant _HourlyChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.values != widget.values) {
+      _selectedHour = null;
+    }
+  }
+
+  int? _peakHour() {
+    int? bestHour;
+    var bestSeconds = 0;
+    for (var hour = 0; hour < 24; hour++) {
+      final seconds = widget.values[hour] ?? 0;
+      if (seconds > bestSeconds) {
+        bestSeconds = seconds;
+        bestHour = hour;
+      }
+    }
+    return bestHour;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (values.values.every((value) => value == 0)) {
+    if (widget.values.values.every((value) => value == 0)) {
       return _EmptyChart(message: context.ui('这一天还没有阅读时段。'));
     }
     final colors = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 126,
-      width: double.infinity,
-      child: RepaintBoundary(
-        child: CustomPaint(
-          painter: _HourlyPainter(
-            values: values,
-            bar: colors.primary,
-            selected: colors.tertiary,
-            grid: colors.outlineVariant,
-            label: colors.onSurfaceVariant,
+    final textTheme = Theme.of(context).textTheme;
+    final selected = _selectedHour;
+    final peak = _peakHour();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (selected != null || peak != null) ...[
+          Padding(
+            key: const ValueKey('statistics-hourly-readout'),
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                if (selected != null) ...[
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: colors.tertiary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '${_hourRangeLabel(selected)} · ${_formatDuration(widget.values[selected] ?? 0)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  Expanded(
+                    child: Text(
+                      '${context.uiFormat('峰值 {0}', [_hourRangeLabel(peak!)])} · ${_formatDuration(widget.values[peak] ?? 0)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        SizedBox(
+          height: 126,
+          width: double.infinity,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return GestureDetector(
+                key: const ValueKey('statistics-hourly-surface'),
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (details) {
+                  const left = 6.0;
+                  const right = 6.0;
+                  final usable = constraints.maxWidth - left - right;
+                  if (usable <= 0) return;
+                  final hour = ((details.localPosition.dx - left) /
+                          (usable / 24))
+                      .floor()
+                      .clamp(0, 23);
+                  setState(
+                    () => _selectedHour = _selectedHour == hour ? null : hour,
+                  );
+                },
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _HourlyPainter(
+                      values: widget.values,
+                      selectedHour: selected,
+                      bar: colors.primary,
+                      selected: colors.tertiary,
+                      grid: colors.outlineVariant,
+                      label: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -1257,14 +1736,24 @@ class _StackedBookChartState extends State<_StackedBookChart> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (selectedBucket != null)
+        if (selectedBucket != null) ...[
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(bottom: 6),
             child: Text(
               '${selectedBucket.label} · ${_formatDuration(selectedBucket.secondsByBook.values.fold<int>(0, (sum, value) => sum + value))}',
-              style: Theme.of(context).textTheme.labelLarge,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
+          _StackedBreakdown(
+            key: const ValueKey('statistics-stacked-breakdown'),
+            bucket: selectedBucket,
+            bookIds: _displayedBooks,
+            palette: palette,
+            titles: widget.titles,
+          ),
+        ],
         SizedBox(
           height: 188,
           child: LayoutBuilder(
@@ -1327,6 +1816,96 @@ class _StackedBookChartState extends State<_StackedBookChart> {
     0,
     (sum, bucket) => sum + (bucket.secondsByBook[bookId] ?? 0),
   );
+}
+
+class _StackedBreakdown extends StatelessWidget {
+  const _StackedBreakdown({
+    super.key,
+    required this.bucket,
+    required this.bookIds,
+    required this.palette,
+    required this.titles,
+  });
+
+  final _StackBucket bucket;
+  final List<String> bookIds;
+  final List<Color> palette;
+  final Map<String, String> titles;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
+    final entries = <({Color color, String label, int seconds})>[];
+    for (var i = 0; i < bookIds.length; i++) {
+      final id = bookIds[i];
+      final seconds =
+          id == '__other__'
+              ? _otherSeconds(bucket, bookIds)
+              : bucket.secondsByBook[id] ?? 0;
+      if (seconds <= 0) continue;
+      entries.add((
+        color: palette[i % palette.length],
+        label: id == '__other__' ? context.ui('其他书籍') : (titles[id] ?? id),
+        seconds: seconds,
+      ));
+    }
+    if (entries.isEmpty) return const SizedBox.shrink();
+    final visible = entries.take(4).toList();
+    if (entries.length > 4) {
+      final restSeconds = entries
+          .skip(4)
+          .fold<int>(0, (sum, item) => sum + item.seconds);
+      visible.add((
+        color: colors.outlineVariant,
+        label: context.ui('其他书籍'),
+        seconds: restSeconds,
+      ));
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        children: [
+          for (final item in visible)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: item.color,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  child: Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  _formatDuration(item.seconds),
+                  style: textTheme.labelSmall?.copyWith(
+                    color: colors.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _LegendItem extends StatelessWidget {
@@ -1489,12 +2068,14 @@ class _HeatmapPainter extends CustomPainter {
 class _HourlyPainter extends CustomPainter {
   _HourlyPainter({
     required this.values,
+    required this.selectedHour,
     required this.bar,
     required this.selected,
     required this.grid,
     required this.label,
   });
   final Map<int, int> values;
+  final int? selectedHour;
   final Color bar;
   final Color selected;
   final Color grid;
@@ -1504,7 +2085,7 @@ class _HourlyPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const left = 6.0;
     const right = 6.0;
-    const top = 10.0;
+    const top = 14.0;
     const bottom = 22.0;
     final chartHeight = size.height - top - bottom;
     final maxSeconds = values.values.fold<int>(0, math.max);
@@ -1518,23 +2099,42 @@ class _HourlyPainter extends CustomPainter {
       paint.strokeWidth = 1;
       canvas.drawLine(Offset(left, y), Offset(size.width - right, y), paint);
     }
+    _drawText(
+      canvas,
+      _shortDuration(maxSeconds),
+      const Offset(left, 1),
+      label,
+      fontSize: 9.5,
+    );
+    final hasSelection = selectedHour != null;
     for (var hour = 0; hour < 24; hour++) {
       final seconds = values[hour] ?? 0;
       final height = chartHeight * seconds / maxSeconds;
       final x = left + hour * slot + (slot - barWidth) / 2;
-      paint.color = seconds == 0 ? grid.withValues(alpha: .35) : bar;
+      final isSelected = selectedHour == hour;
+      paint.color =
+          isSelected
+              ? selected
+              : seconds == 0
+              ? grid.withValues(alpha: .35)
+              : hasSelection
+              ? bar.withValues(alpha: .48)
+              : bar;
+      final barTop = top + chartHeight - math.max(2, height);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            x,
-            top + chartHeight - height,
-            barWidth,
-            math.max(2, height),
-          ),
+          Rect.fromLTWH(x, barTop, barWidth, math.max(2, height)),
           const Radius.circular(3),
         ),
         paint,
       );
+      if (isSelected) {
+        canvas.drawCircle(
+          Offset(x + barWidth / 2, barTop - 4),
+          2.2,
+          Paint()..color = selected,
+        );
+      }
       if (hour % 4 == 0) {
         _drawText(
           canvas,
@@ -1551,6 +2151,7 @@ class _HourlyPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _HourlyPainter old) =>
       old.values != values ||
+      old.selectedHour != selectedHour ||
       old.bar != bar ||
       old.selected != selected ||
       old.grid != grid ||
@@ -1577,7 +2178,7 @@ class _StackedPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const left = 4.0;
     const right = 4.0;
-    const top = 12.0;
+    const top = 16.0;
     const bottom = 28.0;
     final chartHeight = size.height - top - bottom;
     final slot = (size.width - left - right) / buckets.length;
@@ -1594,28 +2195,51 @@ class _StackedPainter extends CustomPainter {
       paint.strokeWidth = 1;
       canvas.drawLine(Offset(left, y), Offset(size.width - right, y), paint);
     }
+    _drawText(
+      canvas,
+      _shortDuration(maxTotal),
+      const Offset(left, 1),
+      labels,
+      fontSize: 9.5,
+    );
     for (var index = 0; index < buckets.length; index++) {
       final bucket = buckets[index];
       final x = left + index * slot + (slot - barWidth) / 2;
+      final totalSeconds = _bucketTotal(bucket, bookIds);
+      final totalHeight = chartHeight * totalSeconds / maxTotal;
       var stackHeight = 0.0;
-      for (var bookIndex = 0; bookIndex < bookIds.length; bookIndex++) {
-        final seconds =
-            bookIds[bookIndex] == '__other__'
-                ? _otherSeconds(bucket, bookIds)
-                : bucket.secondsByBook[bookIds[bookIndex]] ?? 0;
-        if (seconds == 0) continue;
-        final height = chartHeight * seconds / maxTotal;
-        paint.color = colors[bookIndex % colors.length];
-        canvas.drawRect(
-          Rect.fromLTWH(
+      if (totalHeight > 0) {
+        canvas.save();
+        canvas.clipRRect(
+          RRect.fromLTRBAndCorners(
             x,
-            top + chartHeight - stackHeight - height,
-            barWidth,
-            height,
+            top + chartHeight - totalHeight,
+            x + barWidth,
+            top + chartHeight,
+            topLeft: const Radius.circular(4),
+            topRight: const Radius.circular(4),
           ),
-          paint,
         );
-        stackHeight += height;
+        for (var bookIndex = 0; bookIndex < bookIds.length; bookIndex++) {
+          final seconds =
+              bookIds[bookIndex] == '__other__'
+                  ? _otherSeconds(bucket, bookIds)
+                  : bucket.secondsByBook[bookIds[bookIndex]] ?? 0;
+          if (seconds == 0) continue;
+          final height = chartHeight * seconds / maxTotal;
+          paint.color = colors[bookIndex % colors.length];
+          canvas.drawRect(
+            Rect.fromLTWH(
+              x,
+              top + chartHeight - stackHeight - height,
+              barWidth,
+              height,
+            ),
+            paint,
+          );
+          stackHeight += height;
+        }
+        canvas.restore();
       }
       if (index == selectedIndex) {
         paint.color = labels;
@@ -1840,4 +2464,21 @@ String _formatDuration(int seconds) {
   if (hours > 0) return '$hours 小时';
   if (minutes > 0) return '$minutes 分钟';
   return '$seconds 秒';
+}
+
+String _shortDuration(int seconds) {
+  if (seconds >= 3600) {
+    final hours = seconds / 3600;
+    return hours == hours.roundToDouble()
+        ? '${hours.round()}h'
+        : '${hours.toStringAsFixed(1)}h';
+  }
+  if (seconds >= 60) return '${(seconds / 60).round()}m';
+  return '${seconds}s';
+}
+
+String _hourRangeLabel(int hour) {
+  final start = hour.toString().padLeft(2, '0');
+  final end = ((hour + 1) % 24).toString().padLeft(2, '0');
+  return '$start:00–$end:00';
 }

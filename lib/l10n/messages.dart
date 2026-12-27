@@ -1214,4 +1214,17 @@ const messages = <String, (String, String)>{
   "羊皮": ("Parchment", "羊皮"),
   "紧凑": ("Compact", "緊湊"),
   "霜灰": ("Mist", "霜灰"),
+  "{0} 次会话": ("{0} sessions", "{0} 次工作階段"),
+  "书籍时长排行": ("Top books", "書籍時長排行"),
+  "前一天": ("Previous day", "前一天"),
+  "后一天": ("Next day", "後一天"),
+  "回到今天": ("Today", "回到今天"),
+  "开始阅读后，这里会按时长排列读过的书。": (
+    "Books you read will appear here ranked by time.",
+    "開始閱讀後，這裡會按時長排列讀過的書。",
+  ),
+  "峰值 {0}": ("Peak {0}", "峰值 {0}"),
+  "当前连续": ("Current streak", "當前連續"),
+  "日均阅读": ("Daily average", "日均閱讀"),
+  "最长连续": ("Longest streak", "最長連續"),
 };
