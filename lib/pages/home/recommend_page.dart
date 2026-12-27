@@ -1,6 +1,7 @@
 import 'package:wild/l10n/app_strings.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -86,7 +87,7 @@ class RecommendPage extends StatelessWidget {
                                   state.cause is HuanmengApiException ||
                                   state.cause is HuanmengSourceException
                               ? state.message
-                              : '当前书源暂时无法加载推荐，请检查网络后重试。',
+                              : context.ui('当前书源暂时无法加载推荐，请检查网络后重试。'),
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyLarge,
                         ),
@@ -176,11 +177,17 @@ class SearchOnlySourceNotice extends StatelessWidget {
             const SizedBox(height: 12),
             Text(context.ui('此书源通过搜索查找书籍，未提供首页推荐。')),
             const SizedBox(height: 16),
-            AppButton.filledIcon(
-              onPressed: onSearch,
-              icon: const Icon(Icons.search),
-              label: Text(context.ui('搜索书名或作者')),
-            ),
+            usesAppleGlass
+                ? IosAccentPillButton(
+                  onPressed: onSearch,
+                  icon: Icons.search,
+                  label: context.ui('搜索书名或作者'),
+                )
+                : AppButton.filledIcon(
+                  onPressed: onSearch,
+                  icon: const Icon(Icons.search),
+                  label: Text(context.ui('搜索书名或作者')),
+                ),
           ],
         ),
       ),

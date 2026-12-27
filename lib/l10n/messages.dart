@@ -1348,4 +1348,13 @@ const messages = <String, (String, String)>{
     "部分分類資訊未匯入，目錄與正文規則已保留。",
   ),
   "暂无书目": ("No books yet", "暫無書目"),
+  "导出失败，请重试": ("Export failed. Please retry.", "匯出失敗，請重試"),
+  "未能保存到相册，可使用右侧“导出原图”保存到文件": (
+    "Couldn't save to Photos. Use Export on the right to save as a file.",
+    "未能儲存至相簿，可使用右側「匯出原圖」儲存為檔案",
+  ),
+  "当前书源暂时无法加载推荐，请检查网络后重试。": (
+    "This source couldn't load recommendations. Check your connection and retry.",
+    "目前書源暫時無法載入推薦，請檢查網路後重試。",
+  ),
 };

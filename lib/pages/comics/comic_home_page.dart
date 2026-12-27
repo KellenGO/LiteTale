@@ -138,7 +138,7 @@ class _ComicHomePageState extends State<ComicHomePage>
   }
 
   Widget _buildIosSegments() {
-    final labels = [for (final tab in _tabs) tab.label];
+    final labels = [for (final tab in _tabs) context.ui(tab.label)];
     void selectTab(int index) {
       _tabController.animateTo(index);
       setState(() => _selectedSegment = index);

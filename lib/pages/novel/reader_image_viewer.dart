@@ -488,7 +488,7 @@ class _ReaderImageViewerState extends State<ReaderImageViewer>
               if (!_closing)
                 _error == null
                     ? const IgnorePointer(child: CenteredLoadingIndicator())
-                    : _loadError(_error!, '重试'),
+                    : _loadError(context.ui(_error!), context.ui('重试')),
             ] else
               ClipRect(
                 child: IgnorePointer(
@@ -551,15 +551,18 @@ class _ReaderImageViewerState extends State<ReaderImageViewer>
                 bottom: 0,
                 left: 16,
                 right: 16,
-                child: IgnorePointer(
-                  child: SafeArea(
-                    top: false,
-                    minimum: const EdgeInsets.only(bottom: 12),
-                    child: Center(
-                      child:
-                          _saving
-                              ? const CenteredLoadingIndicator()
-                              : DecoratedBox(
+                child: SafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.only(bottom: 12),
+                  child: Center(
+                    child:
+                        _saving
+                            ? const IgnorePointer(
+                              child: CenteredLoadingIndicator(),
+                            )
+                            : GestureDetector(
+                              onTap: () => setState(() => _message = null),
+                              child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   color: Colors.black87,
                                   borderRadius: BorderRadius.circular(20),
@@ -570,13 +573,13 @@ class _ReaderImageViewerState extends State<ReaderImageViewer>
                                     vertical: 10,
                                   ),
                                   child: Text(
-                                    _message!,
+                                    context.ui(_message!),
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(color: Colors.white),
                                   ),
                                 ),
                               ),
-                    ),
+                            ),
                   ),
                 ),
               ),
@@ -668,15 +671,20 @@ class _PreviewActions extends StatelessWidget {
               onPressed: onPressed,
             );
 
-    final close = action('关闭预览', CupertinoIcons.xmark, Icons.close, onClose);
+    final close = action(
+      context.ui('关闭预览'),
+      CupertinoIcons.xmark,
+      Icons.close,
+      onClose,
+    );
     final save = action(
-      '保存到相册',
+      context.ui('保存到相册'),
       CupertinoIcons.arrow_down_to_line,
       Icons.download_rounded,
       onSave,
     );
     final export = action(
-      '导出原图',
+      context.ui('导出原图'),
       CupertinoIcons.share,
       Icons.ios_share_rounded,
       onExport,
