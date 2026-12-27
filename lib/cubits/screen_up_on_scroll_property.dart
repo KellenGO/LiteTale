@@ -3,6 +3,7 @@ import 'package:wild/widgets/platform_controls.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:wild/l10n/app_strings.dart';
 import '../src/rust/api/database.dart';
 
 const key = "_screenUpOnScrollProperty";
@@ -27,7 +28,7 @@ Widget screenUpOnScrollSetting() {
     return StatefulBuilder(
       builder: (BuildContext context, void Function(void Function()) setState) {
         return AppSwitchListTile(
-          title: Text("滚屏时保持亮屏"),
+          title: Text(context.ui('滚屏时保持亮屏')),
           value: _screenUpOnScrollProperty,
           onChanged: (v) {
             setState(() {

@@ -3,6 +3,7 @@ import 'package:wild/widgets/platform_controls.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:wild/l10n/app_strings.dart';
 import '../src/rust/api/database.dart';
 
 const key = "_screenUpOnReadingProperty";
@@ -27,7 +28,7 @@ Widget screenUpOnReadingSetting() {
     return StatefulBuilder(
       builder: (BuildContext context, void Function(void Function()) setState) {
         return AppSwitchListTile(
-          title: Text("打开阅读器时保持亮屏"),
+          title: Text(context.ui('打开阅读器时保持亮屏')),
           value: _screenUpOnReadingProperty,
           onChanged: (v) {
             setState(() {

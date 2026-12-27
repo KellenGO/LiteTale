@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:wild/comics/comics.dart';
+import 'package:wild/l10n/app_strings.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/source_access_recovery.dart';
 
@@ -739,7 +740,10 @@ class _ComicRepositoryBuilderState extends State<ComicRepositoryBuilder> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('拷贝漫画初始化失败：${snapshot.error}'),
+                  Text(
+                    context.uiFormat('拷贝漫画初始化失败：{0}', [snapshot.error]),
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 12),
                   FilledButton.tonal(
                     onPressed: () {
@@ -747,7 +751,7 @@ class _ComicRepositoryBuilderState extends State<ComicRepositoryBuilder> {
                         _future = controller.ensureRepository();
                       });
                     },
-                    child: const Text('重试'),
+                    child: Text(context.ui('重试')),
                   ),
                 ],
               ),

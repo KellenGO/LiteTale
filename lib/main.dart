@@ -347,7 +347,7 @@ class _YourAppState extends State<YourApp> with WidgetsBindingObserver {
                             if (args is Map<String, dynamic> &&
                                 args.containsKey('tag')) {
                               return Scaffold(
-                                appBar: AppBar(title: Text("分类")),
+                                appBar: AppBar(title: Text(context.ui('分类'))),
                                 body: CategoryPage(
                                   initialTag: args['tag'] as String,
                                 ),
@@ -357,7 +357,7 @@ class _YourAppState extends State<YourApp> with WidgetsBindingObserver {
                           },
                           '/articlelist':
                               (context) => Scaffold(
-                                appBar: AppBar(title: const Text('完结')),
+                                appBar: AppBar(title: Text(context.ui('完结'))),
                                 body: const ArticlelistPage(),
                               ),
                           '/recommend': (context) => const RecommendPage(),

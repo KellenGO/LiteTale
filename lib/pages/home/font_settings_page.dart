@@ -109,9 +109,39 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
               ),
               if (state.restoreWarning != null) ...[
                 const SizedBox(height: 12),
-                Text(
-                  state.restoreWarning!,
-                  style: TextStyle(color: colors.error),
+                Container(
+                  key: const ValueKey('font-restore-warning'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer.withValues(
+                      alpha:
+                          Theme.of(context).brightness == Brightness.dark
+                              ? 0.42
+                              : 0.72,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: 18,
+                        color: colors.onErrorContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          state.restoreWarning!,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
               for (final scope in FontScope.values) ...[
