@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/l10n/app_strings.dart';
 import 'package:wild/pages/home/history_cubit.dart';
 import 'package:wild/pages/home/history_page.dart';
+import 'package:wild/pages/local_epub_library_page.dart';
 import 'package:wild/pages/search_page.dart';
+import 'package:wild/services/epub/local_epub_library.dart';
 import 'package:wild/sources/source_api.dart';
 import 'package:wild/src/rust/api/wenku8.dart' as rust;
 import 'package:wild/src/rust/frb_generated.dart';
@@ -13,6 +15,7 @@ import 'package:wild/src/rust/wenku8/models.dart' as models;
 import 'package:wild/theme/ios_glass_theme.dart';
 import 'package:wild/theme/material_you.dart';
 import 'package:wild/utils/history_timeline.dart';
+import 'package:wild/widgets/platform_controls.dart';
 
 class _MockHistoryApi extends Fake implements RustLibApi {
   _MockHistoryApi(this.items);
@@ -241,6 +244,7 @@ void main() {
         tester.view.physicalSize = const Size(390, 844);
         addTearDown(tester.view.reset);
 
+        var searchCalls = 0;
         await tester.pumpWidget(
           wrap(
             platform: platform,
@@ -258,23 +262,25 @@ void main() {
                       searchTime: 2,
                     ),
                   ],
-              searcher:
-                  ({
-                    required searchType,
-                    required searchKey,
-                    required page,
-                  }) async => const PageStatsNovelCover(
-                    currentPage: 1,
-                    maxPage: 3,
-                    records: [
-                      models.NovelCover(
-                        aid: '1',
-                        title: '魔女之旅',
-                        img: '',
-                        detailUrl: '',
-                      ),
-                    ],
-                  ),
+              searcher: ({
+                required searchType,
+                required searchKey,
+                required page,
+              }) async {
+                searchCalls++;
+                return const PageStatsNovelCover(
+                  currentPage: 1,
+                  maxPage: 3,
+                  records: [
+                    models.NovelCover(
+                      aid: '1',
+                      title: '魔女之旅',
+                      img: '',
+                      detailUrl: '',
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         );
@@ -298,6 +304,15 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('已找到 1 本 · 第 1/3 页'), findsOneWidget);
+        expect(searchCalls, 1);
+
+        // Pull-to-refresh triggers a fresh search call.
+        final indicator = tester.widget<RefreshIndicator>(
+          find.byType(RefreshIndicator),
+        );
+        await indicator.onRefresh();
+        await tester.pumpAndSettle();
+        expect(searchCalls, 2);
 
         // Clear restores recent searches header.
         await tester.tap(find.byIcon(Icons.close_rounded));
@@ -311,4 +326,48 @@ void main() {
       variant: TargetPlatformVariant.only(platform),
     );
   }
+
+  testWidgets(
+    'iOS LocalEpubLibraryPage renders contextual AppEmptyState in English at 320px @ 1.6x',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: const [
+            AppStrings.simplified,
+            AppStrings.traditional,
+            Locale('en'),
+          ],
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: iosGlassTheme(Brightness.light),
+          builder: (context, child) {
+            final media = MediaQuery.of(context);
+            return MediaQuery(
+              data: media.copyWith(textScaler: const TextScaler.linear(1.6)),
+              child: child!,
+            );
+          },
+          home: LocalEpubLibraryPage(
+            library: LocalEpubLibrary(useIsolates: false),
+            startInComics: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppEmptyState), findsOneWidget);
+      expect(find.text('No local comics yet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

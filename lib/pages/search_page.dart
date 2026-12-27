@@ -139,6 +139,7 @@ class _SearchPageState extends State<SearchPage> {
       return;
     }
     final page = more ? _results!.currentPage + 1 : 1;
+    final timeoutMsg = context.ui('搜索超时，请检查网络后重试');
     final request = ++_request;
     _readRequest?.cancel();
     _releaseSearchChallenge();
@@ -169,7 +170,7 @@ class _SearchPageState extends State<SearchPage> {
             .timeout(
               const Duration(seconds: 135),
               onTimeout: () {
-                final error = Exception('搜索超时，请检查网络后重试');
+                final error = Exception(timeoutMsg);
                 readRequest.cancel(error);
                 throw error;
               },
@@ -348,17 +349,23 @@ class _SearchPageState extends State<SearchPage> {
                 }
                 return false;
               },
-              child: GridView.builder(
-                key: ValueKey('$_submittedType:$_submittedKey'),
-                padding: const EdgeInsets.all(12),
-                gridDelegate: const BookGridDelegate(
-                  childAspectRatio: 207 / 307,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
+              child: RefreshIndicator.adaptive(
+                onRefresh:
+                    () => _search(more: false, openSearchVerification: false),
+                child: GridView.builder(
+                  key: ValueKey('$_submittedType:$_submittedKey'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(12),
+                  gridDelegate: const BookGridDelegate(
+                    childAspectRatio: 207 / 307,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: _results!.records.length,
+                  itemBuilder:
+                      (context, i) =>
+                          NovelCoverCard(novel: _results!.records[i]),
                 ),
-                itemCount: _results!.records.length,
-                itemBuilder:
-                    (context, i) => NovelCoverCard(novel: _results!.records[i]),
               ),
             ),
           ),

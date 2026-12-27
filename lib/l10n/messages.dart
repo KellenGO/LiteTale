@@ -23,6 +23,7 @@ const messages = <String, (String, String)>{
     "Wild 衍生程式碼採用 GNU GPL v3；應用圖示來自 Novella，並按 GNU AGPL v3 許可使用。",
   ),
   "{0} 卷 · {1} 章": ("Volumes {0} · Chapters {1}", "{0} 卷 · {1} 章"),
+  "{0} · {1} 页": ("{0} · {1} pages", "{0} · {1} 頁"),
   "{0} 天": ("{0} d", "{0} 天"),
   "{0} 次": ("{0}×", "{0} 次"),
   "{0} 章": ("Chapters {0}", "{0} 章"),
@@ -449,6 +450,10 @@ const messages = <String, (String, String)>{
   "搜索书名或作者": ("Search by title or author", "搜尋書名或作者"),
   "搜索书架": ("Search shelf", "搜尋書架"),
   "搜索未完成": ("Search incomplete", "搜尋未完成"),
+  "搜索超时，请检查网络后重试": (
+    "Search timed out. Check your connection and retry.",
+    "搜尋逾時，請檢查網路後重試",
+  ),
   "搜索漫画": ("Find comics", "搜尋漫畫"),
   "搜索筛选": ("Search filters", "搜尋篩選"),
   "搜索结果": ("Search results", "搜尋結果"),

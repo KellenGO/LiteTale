@@ -1194,48 +1194,88 @@ class _LocalEpubLibraryPageState extends State<LocalEpubLibraryPage> {
             SliverToBoxAdapter(child: EpubImportPanel(queue: _queue)),
             if (error != null)
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: Column(
-                    children: [
-                      Text(
-                        error,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                child: Builder(
+                  builder: (context) {
+                    final colors = Theme.of(context).colorScheme;
+                    final dark =
+                        Theme.of(context).brightness == Brightness.dark;
+                    return Container(
+                      margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
                       ),
-                      if (_library.initializationError != null ||
-                          _organization.loadError != null)
-                        AppButton.text(
-                          onPressed:
-                              !_canEdit
-                                  ? null
-                                  : () => _organize(
-                                    _library.initializationError != null
-                                        ? _library.retryInitialization
-                                        : _organization.retryInitialization,
-                                  ),
-                          child: Text(context.ui('重试')),
+                      decoration: BoxDecoration(
+                        color: colors.errorContainer.withValues(
+                          alpha: dark ? 0.42 : 0.72,
                         ),
-                    ],
-                  ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.error_outline_rounded,
+                                size: 18,
+                                color: colors.onErrorContainer,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  error,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: colors.onErrorContainer),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_library.initializationError != null ||
+                              _organization.loadError != null)
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: AppButton.text(
+                                onPressed:
+                                    !_canEdit
+                                        ? null
+                                        : () => _organize(
+                                          _library.initializationError != null
+                                              ? _library.retryInitialization
+                                              : _organization
+                                                  .retryInitialization,
+                                        ),
+                                child: Text(context.ui('重试')),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
             if (ids.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Text(
-                    searching
-                        ? context.ui('没有匹配的书籍')
-                        : !root
-                        ? context.ui('文件夹为空')
-                        : comics
-                        ? context.ui('还没有本地漫画')
-                        : context.ui('还没有本地小说'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 56,
+                    horizontal: 24,
+                  ),
+                  child: AppEmptyState(
+                    icon:
+                        searching
+                            ? Icons.search_off_rounded
+                            : !root
+                            ? Icons.folder_open_rounded
+                            : Icons.auto_stories_outlined,
+                    message:
+                        searching
+                            ? context.ui('没有匹配的书籍')
+                            : !root
+                            ? context.ui('文件夹为空')
+                            : comics
+                            ? context.ui('还没有本地漫画')
+                            : context.ui('还没有本地小说'),
                   ),
                 ),
               )
@@ -1379,9 +1419,18 @@ class _LocalEpubLibraryPageState extends State<LocalEpubLibraryPage> {
                               vertical: 3,
                             ),
                             child: Text(
-                              '${book.format == 'pdf' ? 'PDF' : '漫画'} · ${_library.comicIndex(book.id)!.assets.length} 页',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(color: colors.onPrimaryContainer),
+                              context.uiFormat('{0} · {1} 页', [
+                                book.format == 'pdf' ? 'PDF' : context.ui('漫画'),
+                                _library.comicIndex(book.id)!.assets.length,
+                              ]),
+                              style: Theme.of(
+                                context,
+                              ).textTheme.labelSmall?.copyWith(
+                                color: colors.onPrimaryContainer,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
                           ),
                         ),
