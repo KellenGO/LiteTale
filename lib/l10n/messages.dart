@@ -1357,4 +1357,10 @@ const messages = <String, (String, String)>{
     "This source couldn't load recommendations. Check your connection and retry.",
     "目前書源暫時無法載入推薦，請檢查網路後重試。",
   ),
+  "搜索漫画源": ("Search comic sources", "搜尋漫畫源"),
+  "未找到匹配的漫画源": ("No matching comic sources", "找不到符合的漫畫源"),
+  "已选 {0} 项": ("{0} selected", "已選 {0} 項"),
+  "已加入漫画书架": ("Added to comic shelf", "已加入漫畫書架"),
+  "已从漫画书架移除": ("Removed from comic shelf", "已從漫畫書架移除"),
+  "刷新失败：{0}": ("Refresh failed: {0}", "重新整理失敗：{0}"),
 };

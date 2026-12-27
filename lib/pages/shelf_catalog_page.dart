@@ -228,7 +228,7 @@ class _ShelfCatalogPageState extends State<ShelfCatalogPage> {
                 label: context.ui('分类'),
                 selected: _category?.toString() ?? 'all',
                 items: [
-                  const {'label': '全部', 'value': 'all'},
+                  {'label': context.ui('全部'), 'value': 'all'},
                   for (final category in _categories)
                     {
                       'label': '${category['Name']}',
@@ -275,7 +275,11 @@ class _ShelfCatalogPageState extends State<ShelfCatalogPage> {
       if (widget.mode == 'rank' && _source == SourceId.lightNovelShelf)
         if (usesAppleGlass)
           AppleGlassFilterBar(
-            labels: const ['日榜', '周榜', '月榜'],
+            labels: [
+              context.ui('日榜'),
+              context.ui('周榜'),
+              context.ui('月榜'),
+            ],
             index: const [1, 7, 31].indexOf(_days),
             onSelect: (index) {
               _days = const [1, 7, 31][index];
@@ -306,7 +310,7 @@ class _ShelfCatalogPageState extends State<ShelfCatalogPage> {
       if (_source == SourceId.bili && widget.mode == 'rank')
         if (usesAppleGlass)
           AppleGlassFilterBar(
-            labels: const ['周点击榜', '月点击榜'],
+            labels: [context.ui('周点击榜'), context.ui('月点击榜')],
             index: _days == 31 ? 1 : 0,
             onSelect: (index) {
               _days = index == 1 ? 31 : 7;
@@ -349,23 +353,48 @@ class _ShelfCatalogPageState extends State<ShelfCatalogPage> {
                 : _page == null
                 ? const SizedBox.shrink()
                 : _page!.records.isEmpty
-                ? Center(child: Text(context.ui('暂无书籍')))
+                ? RefreshIndicator.adaptive(
+                  onRefresh: _load,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      const SizedBox(height: 120),
+                      AppEmptyState(
+                        icon: Icons.menu_book_outlined,
+                        message: context.ui('暂无书籍'),
+                      ),
+                    ],
+                  ),
+                )
                 : RefreshIndicator.adaptive(
                   onRefresh: _load,
-                  child: GridView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: IosDockInsets.scrollPadding(
-                      context,
-                      const EdgeInsets.all(12),
+                  child: NotificationListener<ScrollEndNotification>(
+                    onNotification: (notification) {
+                      if (notification.metrics.pixels >=
+                              notification.metrics.maxScrollExtent - 240 &&
+                          !_loading &&
+                          _error == null &&
+                          _page!.currentPage < _page!.maxPage) {
+                        _load(more: true);
+                      }
+                      return false;
+                    },
+                    child: GridView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: IosDockInsets.scrollPadding(
+                        context,
+                        const EdgeInsets.all(12),
+                      ),
+                      gridDelegate: const BookGridDelegate(
+                        childAspectRatio: 207 / 307,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                      ),
+                      itemCount: _page!.records.length,
+                      itemBuilder:
+                          (_, i) => NovelCoverCard(novel: _page!.records[i]),
                     ),
-                    gridDelegate: const BookGridDelegate(
-                      childAspectRatio: 207 / 307,
-                      crossAxisSpacing: 8,
-                      mainAxisSpacing: 8,
-                    ),
-                    itemCount: _page!.records.length,
-                    itemBuilder:
-                        (_, i) => NovelCoverCard(novel: _page!.records[i]),
                   ),
                 ),
       ),

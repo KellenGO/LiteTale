@@ -246,7 +246,7 @@ class _ComicDetailPageState extends State<ComicDetailPage>
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(saved ? '已加入漫画书架' : '已从漫画书架移除'),
+        content: Text(context.ui(saved ? '已加入漫画书架' : '已从漫画书架移除')),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -258,7 +258,11 @@ class _ComicDetailPageState extends State<ComicDetailPage>
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(error == null ? context.ui('目录已刷新') : '刷新失败: $error'),
+        content: Text(
+          error == null
+              ? context.ui('目录已刷新')
+              : context.uiFormat('刷新失败：{0}', [error]),
+        ),
       ),
     );
   }
