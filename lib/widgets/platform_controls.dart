@@ -972,9 +972,14 @@ class AppDropdownButtonFormField<T> extends StatelessWidget {
               },
             ),
             if (state.errorText != null)
-              Text(
-                state.errorText!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  state.errorText!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
               ),
           ],
         );

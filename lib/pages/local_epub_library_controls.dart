@@ -246,12 +246,41 @@ class _LocalEpubCollectionsPageState extends State<LocalEpubCollectionsPage> {
                   label: Text(context.ui('新建分类')),
                 ),
             if (_error ?? store.loadError case final String error)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+              Builder(
+                builder: (context) {
+                  final colors = Theme.of(context).colorScheme;
+                  final dark = Theme.of(context).brightness == Brightness.dark;
+                  return Container(
+                    margin: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.errorContainer.withValues(
+                        alpha: dark ? 0.42 : 0.72,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 18,
+                          color: colors.onErrorContainer,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            error,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onErrorContainer),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             if (widget.library.imports.isRunning)
               Padding(
