@@ -1404,4 +1404,9 @@ const messages = <String, (String, String)>{
   "继续阅读：{0}": ("Continue reading: {0}", "繼續閱讀：{0}"),
   "操作失败：{0}": ("Action failed: {0}", "操作失敗：{0}"),
   "已复制书名": ("Title copied", "已複製書名"),
+  "音色列表暂时无法加载，请重试": ("Couldn't load voices. Please retry.", "音色清單暫時無法載入，請重試"),
+  "百炼设置暂未保存，请重试": ("Couldn't save Bailian settings. Please retry.", "百煉設定暫未儲存，請重試"),
+  "配置百炼 API Key": ("Configure Bailian API Key", "設定百煉 API Key"),
+  "更换百炼 API Key": ("Change Bailian API Key", "更換百煉 API Key"),
+  "请输入有效的百炼 API Key": ("Enter a valid Bailian API Key", "請輸入有效的百煉 API Key"),
 };

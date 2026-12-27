@@ -6,6 +6,7 @@ import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/comics/comics.dart';
 import 'package:wild/cubits/comics/comic_detail_cubit.dart';
@@ -1487,7 +1488,7 @@ class _ComicDetailsHeader extends StatelessWidget {
           summary.site.displayName,
           if (summary.status.isNotEmpty) summary.status,
           if (summary.freeType.isNotEmpty) summary.freeType,
-          if (detail?.isLocked == true) '已锁定',
+          if (detail?.isLocked == true) context.ui('已锁定'),
           if (detail?.isVip == true) 'VIP',
         ];
 
@@ -1502,12 +1503,29 @@ class _ComicDetailsHeader extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      summary.title,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        height: 1.3,
-                        color: apple ? colors.onSurface : null,
+                    GestureDetector(
+                      onLongPress:
+                          summary.title.trim().isEmpty
+                              ? null
+                              : () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: summary.title),
+                                );
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    behavior: SnackBarBehavior.floating,
+                                    content: Text(context.ui('已复制书名')),
+                                  ),
+                                );
+                              },
+                      child: Text(
+                        summary.title,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          height: 1.3,
+                          color: apple ? colors.onSurface : null,
+                        ),
                       ),
                     ),
                     if (summary.authorLabel.isNotEmpty)

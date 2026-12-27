@@ -50,7 +50,9 @@ class _ListeningVoicePanel extends StatefulWidget {
 class _ListeningVoicePanelState extends State<_ListeningVoicePanel> {
   List<ListeningVoice>? _extraVoices;
   late Future<QwenTtsSettings?> _qwenSettings = QwenTtsSettings.load();
-  bool _loading = false, _previewing = false, _editing = false;
+  bool _loading = false, _editing = false;
+  ListeningVoice? _previewingVoice;
+  bool get _previewing => _previewingVoice != null;
   String? _message;
 
   Future<void> _load() async {
@@ -71,7 +73,7 @@ class _ListeningVoicePanelState extends State<_ListeningVoicePanel> {
 
   Future<void> _preview(ListeningVoice voice) async {
     setState(() {
-      _previewing = true;
+      _previewingVoice = voice;
       _message = null;
     });
     try {
@@ -86,7 +88,7 @@ class _ListeningVoicePanelState extends State<_ListeningVoicePanel> {
         });
       }
     } finally {
-      if (mounted) setState(() => _previewing = false);
+      if (mounted) setState(() => _previewingVoice = null);
     }
   }
 
@@ -176,7 +178,9 @@ class _ListeningVoicePanelState extends State<_ListeningVoicePanel> {
             future: _qwenSettings,
             builder: (context, snapshot) {
               final settings = snapshot.data;
-              final title = settings == null ? '配置百炼 API Key' : '更换百炼 API Key';
+              final title = context.ui(
+                settings == null ? '配置百炼 API Key' : '更换百炼 API Key',
+              );
               void configure() => _configureQwen(settings);
               final qwenRows = [
                 for (final voice in ListeningVoice.qwenPresets)
@@ -222,8 +226,36 @@ class _ListeningVoicePanelState extends State<_ListeningVoicePanel> {
           ),
           if (_message case final message?)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Text(message, style: theme.textTheme.bodySmall),
+              padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
+              child: Container(
+                key: const ValueKey('voice-panel-error-banner'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 18,
+                      color: theme.colorScheme.onErrorContainer,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        context.ui(message),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
         ],
       ),
@@ -242,12 +274,20 @@ class _ListeningVoicePanelState extends State<_ListeningVoicePanel> {
             color: color,
             size: 16,
           ),
-        AppIconButton(
-          tooltip: context.uiFormat('试听 {0}', [voice.name]),
-          onPressed:
-              _previewing || configure != null ? null : () => _preview(voice),
-          icon: Icon(usesAppleGlass ? CupertinoIcons.play : Icons.play_arrow),
-        ),
+        if (_previewingVoice?.id == voice.id)
+          SizedBox(
+            key: ValueKey('voice-preview-loading-${voice.id}'),
+            width: 40,
+            height: 40,
+            child: const Center(child: AppLoadingIndicator(size: 16)),
+          )
+        else
+          AppIconButton(
+            tooltip: context.uiFormat('试听 {0}', [voice.name]),
+            onPressed:
+                _previewing || configure != null ? null : () => _preview(voice),
+            icon: Icon(usesAppleGlass ? CupertinoIcons.play : Icons.play_arrow),
+          ),
       ],
     );
     void select() => Navigator.of(context).pop(voice);
@@ -284,6 +324,7 @@ class _QwenSettingsDialog extends StatefulWidget {
 class _QwenSettingsDialogState extends State<_QwenSettingsDialog> {
   final _key = TextEditingController();
   late QwenTtsRegion _region = widget.region ?? QwenTtsRegion.beijing;
+  bool _obscureKey = true;
   String? _error;
 
   void _save() {
@@ -338,13 +379,23 @@ class _QwenSettingsDialogState extends State<_QwenSettingsDialog> {
           const SizedBox(height: 12),
           AppTextField(
             controller: _key,
-            obscureText: true,
+            obscureText: _obscureKey,
             autocorrect: false,
             enableSuggestions: false,
             onSubmitted: (_) => _save(),
             decoration: InputDecoration(
               labelText: 'API Key',
-              errorText: _error,
+              errorText: _error == null ? null : context.ui(_error!),
+              suffixIcon: IconButton(
+                key: const ValueKey('qwen-apikey-toggle'),
+                tooltip: context.ui(_obscureKey ? '显示密码' : '隐藏密码'),
+                icon: Icon(
+                  _obscureKey
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+                onPressed: () => setState(() => _obscureKey = !_obscureKey),
+              ),
             ),
           ),
         ],
