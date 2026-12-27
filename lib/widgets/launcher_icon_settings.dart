@@ -70,49 +70,54 @@ class _LauncherIconSettingsState extends State<LauncherIconSettings> {
             runSpacing: 10,
             children: [
               for (final entry in launcherIconChoices.entries)
-                Semantics(
-                  button: true,
-                  selected: _selected == entry.key,
-                  label: context.uiFormat('{0}应用图标', [entry.value]),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: _busy ? null : () => _choose(entry.key),
-                    child: Container(
-                      width: 100,
-                      padding: const EdgeInsets.fromLTRB(8, 9, 8, 10),
-                      decoration: BoxDecoration(
-                        color:
-                            _selected == entry.key
-                                ? colors.secondaryContainer
-                                : colors.surfaceContainerLow,
+                Builder(
+                  builder: (context) {
+                    final label = context.ui(entry.value);
+                    return Semantics(
+                      button: true,
+                      selected: _selected == entry.key,
+                      label: context.uiFormat('{0}应用图标', [label]),
+                      child: InkWell(
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color:
-                              _selected == entry.key
-                                  ? colors.primary
-                                  : colors.outlineVariant,
-                          width: _selected == entry.key ? 2 : 1,
+                        onTap: _busy ? null : () => _choose(entry.key),
+                        child: Container(
+                          width: 100,
+                          padding: const EdgeInsets.fromLTRB(8, 9, 8, 10),
+                          decoration: BoxDecoration(
+                            color:
+                                _selected == entry.key
+                                    ? colors.secondaryContainer
+                                    : colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color:
+                                  _selected == entry.key
+                                      ? colors.primary
+                                      : colors.outlineVariant,
+                              width: _selected == entry.key ? 2 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Image.asset(
+                                'assets/icon_previews/${entry.key}.png',
+                                width: 62,
+                                height: 62,
+                                filterQuality: FilterQuality.medium,
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                label,
+                                maxLines: 1,
+                                style: Theme.of(context).textTheme.labelMedium,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Image.asset(
-                            'assets/icon_previews/${entry.key}.png',
-                            width: 62,
-                            height: 62,
-                            filterQuality: FilterQuality.medium,
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            entry.value,
-                            maxLines: 1,
-                            style: Theme.of(context).textTheme.labelMedium,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
             ],
           ),

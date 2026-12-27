@@ -135,7 +135,7 @@ class AppColorSettings extends StatelessWidget {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              entry.value.$1,
+                              context.ui(entry.value.$1),
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
                           ],
@@ -173,7 +173,7 @@ class AppColorSettings extends StatelessWidget {
                     appAccentColors.entries
                         .map(
                           (entry) => ChoiceChip(
-                            label: Text(entry.value.$1),
+                            label: Text(context.ui(entry.value.$1)),
                             avatar: CircleAvatar(
                               backgroundColor: entry.value.$2,
                               radius: 9,
@@ -195,7 +195,7 @@ class AppColorSettings extends StatelessWidget {
                 ),
                 label: Text(
                   selected.startsWith('custom:')
-                      ? '自定义颜色（已选择）'
+                      ? context.ui('自定义颜色（已选择）')
                       : context.ui('自定义颜色'),
                 ),
                 onPressed: chooseCustom,

@@ -796,7 +796,7 @@ class SettingsSectionLabel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
       child: Text(
-        label,
+        context.ui(label),
         style: theme.textTheme.labelLarge?.copyWith(
           color: usesMaterialYou ? theme.colorScheme.primary : null,
           fontWeight: usesMaterialYou ? FontWeight.w700 : FontWeight.w600,
@@ -1115,6 +1115,7 @@ Future<Color?> pickSettingsColor(
                             Radius.circular(12),
                           ),
                           enableAlpha: false,
+                          portraitOnly: true,
                           hexInputBar: hexInputBar,
                           labelTypes: labelTypes,
                           displayThumbColor: true,
@@ -1149,7 +1150,7 @@ Future<Color?> pickSettingsColor(
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           onPressed: () => Navigator.pop(dialogContext, value),
                           child: Text(
-                            confirmLabel,
+                            dialogContext.ui(confirmLabel),
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
@@ -1170,7 +1171,7 @@ Future<Color?> pickSettingsColor(
                       const SizedBox(width: 8),
                       FilledButton(
                         onPressed: () => Navigator.pop(dialogContext, value),
-                        child: Text(confirmLabel),
+                        child: Text(dialogContext.ui(confirmLabel)),
                       ),
                     ],
                   ),

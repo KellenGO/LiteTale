@@ -119,7 +119,10 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                 icon: Icons.palette_outlined,
                 title: context.ui('应用配色'),
                 description: 'iOS 系统颜色，自动适配深浅色',
-                option: iosAccentColors[iosAccentKey(accent)]?.$1,
+                option: switch (iosAccentColors[iosAccentKey(accent)]) {
+                  final color? => context.ui(color.$1),
+                  null => null,
+                },
                 filled: false,
                 onTap: () => showAppColors(context),
                 trailing: _ColorDot(colors.primary),
@@ -157,10 +160,11 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                   SettingsEntry(
                     icon: Icons.palette_outlined,
                     title: context.ui('应用配色'),
-                    option:
-                        accent == 'system'
-                            ? '跟随系统'
-                            : appAccentColors[accent]?.$1 ?? '自定义颜色',
+                    option: context.ui(
+                      accent == 'system'
+                          ? '跟随系统'
+                          : appAccentColors[accent]?.$1 ?? '自定义颜色',
+                    ),
                     filled: false,
                     onTap: () => showAppColors(context),
                     trailing: _ColorDot(colors.primary),
@@ -783,47 +787,50 @@ class _ThemeModeTile extends StatelessWidget {
   final Color seed;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    button: true,
-    label: label,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Column(
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 116),
-            child: AspectRatio(
-              aspectRatio: 0.66,
-              child: CustomPaint(
-                painter: _ThemePreviewPainter(mode, seed, selected),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                size: 18,
-                color: selected ? Theme.of(context).colorScheme.primary : null,
-              ),
-              const SizedBox(width: 3),
-              Flexible(
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.labelMedium,
+  Widget build(BuildContext context) {
+    final text = context.ui(label);
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: text,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Column(
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 116),
+              child: AspectRatio(
+                aspectRatio: 0.66,
+                child: CustomPaint(
+                  painter: _ThemePreviewPainter(mode, seed, selected),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-        ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                  size: 18,
+                  color: selected ? Theme.of(context).colorScheme.primary : null,
+                ),
+                const SizedBox(width: 3),
+                Flexible(
+                  child: Text(
+                    text,
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _ThemePreviewPainter extends CustomPainter {
