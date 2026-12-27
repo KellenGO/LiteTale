@@ -86,6 +86,11 @@ const messages = <String, (String, String)>{
   "五": ("Fri", "五"),
   "人气": ("Popularity", "人氣"),
   "仅支持 Android": ("Android only", "僅支援 Android"),
+  "需 Android 12+": ("Requires Android 12+", "需 Android 12+"),
+  "iOS 系统颜色，自动适配深浅色": (
+    "iOS system colors that adapt to light and dark mode",
+    "iOS 系統顏色，自動適配深淺色",
+  ),
   "仅支持未加密文件，每本最大 128 MB。": (
     "Unencrypted files only, up to 128 MB per book.",
     "僅支援未加密檔案，每本最大 128 MB。",
@@ -105,6 +110,14 @@ const messages = <String, (String, String)>{
   "使用与账号": ("Account & usage", "使用與帳號"),
   "使用文库8账号，同步你的书架": ("Sign in to Wenku8 to sync your shelf", "使用文庫8帳號，同步你的書架"),
   "使用此书源": ("Use this source", "使用此書源"),
+  "使用内置纸张或自行导入图片": (
+    "Use built-in paper textures or import an image",
+    "使用內建紙張或自行匯入圖片",
+  ),
+  "分别选择全局界面与阅读字体": (
+    "Choose separate fonts for the app and reader",
+    "分別選擇全域介面與閱讀字型",
+  ),
   "使用轻书架的邮箱和密码登录。登录状态会保留，切换书源时无需重复登录。": (
     "Use your Light Shelf email and password. You stay signed in when switching sources.",
     "使用輕書架的郵箱和密碼登入。登入狀態會保留，切換書源時無需重複登入。",
@@ -900,6 +913,8 @@ const messages = <String, (String, String)>{
   "自定义颜色": ("Custom color", "自定義顏色"),
   "自定义主题颜色": ("Custom accent color", "自訂主題顏色"),
   "自定义颜色（已选择）": ("Custom color (selected)", "自訂顏色（已選擇）"),
+  "自定义阅读纸张颜色": ("Customize reading paper color", "自訂閱讀紙張顏色"),
+  "自定义阅读文字颜色": ("Customize reading text color", "自訂閱讀文字顏色"),
   "获取更多在线音色": ("More online voices", "獲取更多線上音色"),
   "行高": ("Line height", "行高"),
   "表单已改变": ("Form changed", "表單已改變"),
