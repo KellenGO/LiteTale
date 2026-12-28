@@ -1,4 +1,5 @@
 import 'package:wild/l10n/app_strings.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:wild/widgets/reader_chapter_sheet.dart';
 import 'package:wild/widgets/reader_controls.dart';
@@ -984,6 +985,31 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                       if (isWeRead && !isFullscreen) {
                                         _weReadChrome.collapsePanel();
                                       }
+                                      if (isWeRead &&
+                                          isFullscreen &&
+                                          prefs.tapToTurn &&
+                                          _scrollController.hasClients) {
+                                        final h = MediaQuery.sizeOf(context).height;
+                                        final y = details.globalPosition.dy;
+                                        final pos = _scrollController.position;
+                                        final delta = pos.viewportDimension * 0.8;
+                                        if (y < h * 0.22) {
+                                          final target = (pos.pixels - delta).clamp(
+                                            pos.minScrollExtent,
+                                            pos.maxScrollExtent,
+                                          );
+                                          _scrollController.jumpTo(target);
+                                          return;
+                                        }
+                                        if (y > h * 0.78) {
+                                          final target = (pos.pixels + delta).clamp(
+                                            pos.minScrollExtent,
+                                            pos.maxScrollExtent,
+                                          );
+                                          _scrollController.jumpTo(target);
+                                          return;
+                                        }
+                                      }
                                       context.read<FullscreenCubit>().toggle();
                                     },
                                     child:
@@ -1088,6 +1114,28 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                             )
                                             : const SizedBox.shrink(),
                                   ),
+                                  if (isWeRead &&
+                                      (state is HtmlReaderLoading ||
+                                          state is HtmlReaderError))
+                                    Positioned(
+                                      top: 0,
+                                      left: 6,
+                                      child: SafeArea(
+                                        bottom: false,
+                                        child: IconButton(
+                                          key: const ValueKey(
+                                            'weread-scroll-back',
+                                          ),
+                                          tooltip: context.ui('返回'),
+                                          onPressed:
+                                              () => Navigator.maybePop(context),
+                                          icon: Icon(
+                                            CupertinoIcons.back,
+                                            color: textColor,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   if (isWeRead &&
                                       state is HtmlReaderLoaded &&
                                       weReadSettings.showHeader)

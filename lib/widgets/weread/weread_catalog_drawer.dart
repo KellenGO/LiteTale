@@ -269,37 +269,53 @@ class _WeReadCatalogDrawerState extends State<_WeReadCatalogDrawer> {
                   ),
                 ),
 
-                // 3-tab bar: 目录 | 笔记 | 书签
+                // 3-tab bar: 目录 | 笔记 | 书签 with live offline mark counts
                 DecoratedBox(
                   decoration: BoxDecoration(
                     border: Border(
                       bottom: BorderSide(color: palette.divider, width: 0.6),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      _DrawerTab(
-                        key: const ValueKey('weread-drawer-tab-toc'),
-                        label: context.ui('目录'),
-                        selected: _tab == 0,
-                        palette: palette,
-                        onTap: () => setState(() => _tab = 0),
-                      ),
-                      _DrawerTab(
-                        key: const ValueKey('weread-drawer-tab-notes'),
-                        label: context.ui('笔记'),
-                        selected: _tab == 1,
-                        palette: palette,
-                        onTap: () => setState(() => _tab = 1),
-                      ),
-                      _DrawerTab(
-                        key: const ValueKey('weread-drawer-tab-bookmarks'),
-                        label: context.ui('书签'),
-                        selected: _tab == 2,
-                        palette: palette,
-                        onTap: () => setState(() => _tab = 2),
-                      ),
-                    ],
+                  child: ListenableBuilder(
+                    listenable: widget.markStore,
+                    builder: (_, _) {
+                      final marks = widget.markStore.marks(widget.bookId);
+                      final noteCount =
+                          marks.where((m) => !m.isBookmark).length;
+                      final bookmarkCount =
+                          marks.where((m) => m.isBookmark).length;
+                      return Row(
+                        children: [
+                          _DrawerTab(
+                            key: const ValueKey('weread-drawer-tab-toc'),
+                            label: context.ui('目录'),
+                            selected: _tab == 0,
+                            palette: palette,
+                            onTap: () => setState(() => _tab = 0),
+                          ),
+                          _DrawerTab(
+                            key: const ValueKey('weread-drawer-tab-notes'),
+                            label:
+                                noteCount > 0
+                                    ? '${context.ui('笔记')} $noteCount'
+                                    : context.ui('笔记'),
+                            selected: _tab == 1,
+                            palette: palette,
+                            onTap: () => setState(() => _tab = 1),
+                          ),
+                          _DrawerTab(
+                            key: const ValueKey('weread-drawer-tab-bookmarks'),
+                            label:
+                                bookmarkCount > 0
+                                    ? '${context.ui('书签')} $bookmarkCount'
+                                    : context.ui('书签'),
+                            selected: _tab == 2,
+                            palette: palette,
+                            onTap: () => setState(() => _tab = 2),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
 
@@ -691,21 +707,12 @@ class _TocTabState extends State<_TocTab> {
                                 ),
                               ],
                               Expanded(
-                                child: Text(
+                                child: _highlightedChapterTitle(
                                   chapter.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight:
-                                        selected
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                    color:
-                                        selected
-                                            ? palette.accent
-                                            : palette.ink,
-                                  ),
+                                  _query.trim(),
+                                  selected ? palette.accent : palette.ink,
+                                  palette.accent,
+                                  selected,
                                 ),
                               ),
                             ],
@@ -718,6 +725,53 @@ class _TocTabState extends State<_TocTab> {
       ],
     );
   }
+}
+
+Widget _highlightedChapterTitle(
+  String title,
+  String query,
+  Color baseColor,
+  Color accentColor,
+  bool selected,
+) {
+  final style = TextStyle(
+    fontSize: 14,
+    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+    color: baseColor,
+  );
+  if (query.isEmpty) {
+    return Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
+  final index = title.toLowerCase().indexOf(query.toLowerCase());
+  if (index < 0) {
+    return Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
+  final end = (index + query.length).clamp(index, title.length);
+  return RichText(
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    text: TextSpan(
+      style: style,
+      children: [
+        if (index > 0) TextSpan(text: title.substring(0, index)),
+        TextSpan(
+          text: title.substring(index, end),
+          style: TextStyle(color: accentColor, fontWeight: FontWeight.w600),
+        ),
+        if (end < title.length) TextSpan(text: title.substring(end)),
+      ],
+    ),
+  );
 }
 
 class _NotesTab extends StatefulWidget {
@@ -983,6 +1037,38 @@ class _NotesTabState extends State<_NotesTab> {
                                           ),
                                         ),
                                       ),
+                                      if (!mark.encodedQuote &&
+                                          excerpt.isNotEmpty)
+                                        GestureDetector(
+                                          onTap: () async {
+                                            final payload =
+                                                mark.note.trim().isNotEmpty
+                                                    ? '$excerpt\n\n${mark.note.trim()}'
+                                                    : excerpt;
+                                            final messenger =
+                                                ScaffoldMessenger.maybeOf(
+                                                  context,
+                                                );
+                                            final notice = context.ui('已复制到剪贴板');
+                                            await Clipboard.setData(
+                                              ClipboardData(text: payload),
+                                            );
+                                            messenger?.showSnackBar(
+                                              SnackBar(content: Text(notice)),
+                                            );
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            child: Icon(
+                                              CupertinoIcons.doc_on_doc,
+                                              size: 13.5,
+                                              color: palette.secondaryInk,
+                                            ),
+                                          ),
+                                        ),
                                       GestureDetector(
                                         onTap: () async {
                                           final updated =

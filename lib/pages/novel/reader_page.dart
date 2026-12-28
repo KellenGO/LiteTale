@@ -7,7 +7,9 @@ import 'package:wild/widgets/reader_content_reveal.dart';
 import 'package:wild/widgets/reader_settings_panel.dart';
 import 'package:wild/cubits/weread_reader_settings_cubit.dart';
 import 'package:wild/pages/home/bookshelf_cubit.dart';
+import 'package:wild/pages/novel/novel_downloading_page.dart';
 import 'package:wild/pages/novel/reader_route.dart' show ReaderPositionSnapshot;
+import 'package:wild/sources/source_api.dart' as source_api;
 import 'package:wild/services/ios_device_reader_bridge.dart';
 import 'package:wild/services/weread_book_progress.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
@@ -1657,12 +1659,49 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                     onDownloadOrReload:
                                         _bookSource == SourceId.localEpub
                                             ? null
+                                            : _bookSource == SourceId.wenku8
+                                            ? () => unawaited(() async {
+                                              final nav = Navigator.of(
+                                                widget.panelContext,
+                                              );
+                                              source_api.ExistsDownload? exists;
+                                              try {
+                                                exists =
+                                                    await source_api
+                                                        .existsDownload(
+                                                          novelId:
+                                                              loadedState.aid,
+                                                        );
+                                              } catch (_) {
+                                                exists = null;
+                                              }
+                                              if (!mounted) return;
+                                              await nav.push<void>(
+                                                MaterialPageRoute(
+                                                  builder:
+                                                      (_) =>
+                                                          NovelDownloadingPage(
+                                                            novelId:
+                                                                loadedState.aid,
+                                                            existsDownload:
+                                                                exists,
+                                                            novelInfo:
+                                                                cubit.novelInfo,
+                                                            volumes:
+                                                                loadedState
+                                                                    .volumes,
+                                                          ),
+                                                ),
+                                              );
+                                            }())
                                             : () => unawaited(
                                               cubit.reloadCurrentChapter(),
                                             ),
                                     downloadOrReloadLabel:
                                         _bookSource == SourceId.localEpub
                                             ? '本地书籍'
+                                            : _bookSource == SourceId.wenku8
+                                            ? '离线下载'
                                             : '刷新本章',
                                     onExportNotes: _exportAllNotes,
                                     onResetTypography: _resetWeReadTypography,

@@ -4,13 +4,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/cubits/reader_background_cubit.dart';
 import 'package:wild/cubits/weread_reader_settings_cubit.dart';
 import 'package:wild/l10n/app_strings.dart';
+import 'package:wild/services/ios_device_reader_bridge.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 
 /// WeRead inline Theme & Brightness sub-panel:
 /// - Row 1: Brightness slider + "系统" toggle
 /// - Row 2: 7 WeRead paper swatches with active ring
 /// - Row 3: Eye-care mode toggle (+ warmth slider) & custom paper background
-class WeReadThemePanel extends StatelessWidget {
+class WeReadThemePanel extends StatefulWidget {
   const WeReadThemePanel({
     super.key,
     required this.palette,
@@ -26,6 +27,25 @@ class WeReadThemePanel extends StatelessWidget {
     WeReadReaderSettings Function(WeReadReaderSettings current)
   >
   onUpdateSettings;
+
+  @override
+  State<WeReadThemePanel> createState() => _WeReadThemePanelState();
+}
+
+class _WeReadThemePanelState extends State<WeReadThemePanel> {
+  double? _systemBrightness;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.settings.followSystemBrightness) {
+      IosDeviceReaderBridge.instance.getScreenBrightness().then((value) {
+        if (mounted && value != null) {
+          setState(() => _systemBrightness = value.clamp(0.05, 1.0));
+        }
+      });
+    }
+  }
 
   Future<void> _pickBackground(BuildContext context, bool isDark) async {
     final cubit = context.read<ReaderBackgroundCubit>();
@@ -44,6 +64,14 @@ class WeReadThemePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final settings = widget.settings;
+    final onSelectTheme = widget.onSelectTheme;
+    final onUpdateSettings = widget.onUpdateSettings;
+    final displayedBrightness =
+        settings.followSystemBrightness && _systemBrightness != null
+            ? _systemBrightness!
+            : settings.brightness;
     final bgCubit = context.watch<ReaderBackgroundCubit?>();
     final hasBg =
         bgCubit != null &&
@@ -78,7 +106,7 @@ class WeReadThemePanel extends StatelessWidget {
                   data: sliderTheme,
                   child: Slider(
                     key: const ValueKey('weread-brightness-slider'),
-                    value: settings.brightness.clamp(0.05, 1.0),
+                    value: displayedBrightness.clamp(0.05, 1.0),
                     min: 0.05,
                     max: 1.0,
                     onChanged:
