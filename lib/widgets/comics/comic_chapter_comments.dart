@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/comics/comics.dart';
 import 'package:wild/cubits/comics/comic_comments_cubit.dart';
@@ -36,7 +35,6 @@ Map<String, Object?> _nativeCommentsConfiguration(
       {
         'id': 'comment:${comment.key}',
         'kind': 'comment',
-        'copyLabel': context.ui('复制评论'),
         'title':
             comment.userName.isEmpty ? context.ui('读者') : comment.userName,
         'description': comment.createdAt,
@@ -125,20 +123,6 @@ Future<void> showComicChapterComments(
       updates: cubit.stream.where((_) => context.mounted).map(buildConfig),
       onChange: (event) async {
         final id = event['id'];
-        if (event['value'] == 'copy') {
-          for (final item in cubit.state.items) {
-            if ('comment:${item.key}' == id) {
-              try {
-                await Clipboard.setData(ClipboardData(text: item.text));
-              } on PlatformException {
-                if (!context.mounted) return const {};
-                return {'error': context.ui('操作未能完成，请重试')};
-              }
-              break;
-            }
-          }
-          return const {};
-        }
         if (id == 'more') {
           await cubit.load();
         } else if (id == 'retry') {
@@ -269,17 +253,6 @@ class ComicChapterCommentsPanel extends StatelessWidget {
         : const SizedBox(height: 8);
   }
 
-  Future<void> _copyComment(BuildContext context, String text) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(context.ui('已复制评论')),
-      ),
-    );
-  }
-
   Widget _buildCommentContent(
     BuildContext context, {
     required ComicChapterComment comment,
@@ -317,43 +290,10 @@ class ComicChapterCommentsPanel extends StatelessWidget {
                 ),
               ),
             ],
-            if (comment.text.trim().isNotEmpty)
-              if (usesAppleGlass)
-                Semantics(
-                  button: true,
-                  label: context.ui('复制评论'),
-                  child: CupertinoButton(
-                    key: ValueKey('comic-comment-copy-${comment.key}'),
-                    padding: const EdgeInsets.only(left: 8),
-                    minSize: 28,
-                    pressedOpacity: .6,
-                    onPressed: () => _copyComment(context, comment.text),
-                    child: Icon(
-                      CupertinoIcons.doc_on_doc,
-                      size: 16,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                )
-              else
-                IconButton(
-                  key: ValueKey('comic-comment-copy-${comment.key}'),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 28,
-                    height: 28,
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 16,
-                  color: colors.onSurfaceVariant,
-                  tooltip: context.ui('复制评论'),
-                  onPressed: () => _copyComment(context, comment.text),
-                  icon: const Icon(Icons.copy_rounded),
-                ),
           ],
         ),
         const SizedBox(height: 6),
-        SelectableText(comment.text),
+        Text(comment.text),
       ],
     ),
   );

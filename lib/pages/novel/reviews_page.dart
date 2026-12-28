@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:wild/models/source_comment.dart';
 import 'package:wild/services/read_request.dart';
 import 'package:wild/sources/book_source.dart';
@@ -431,26 +430,6 @@ class _CommentTile extends StatefulWidget {
 class _CommentTileState extends State<_CommentTile> {
   bool _revealed = false, _expanded = false, _replies = false;
 
-  bool get _canCopy {
-    final comment = widget.comment;
-    if (comment.spoiler && !_revealed) return false;
-    return comment.content.trim().isNotEmpty || comment.title.trim().isNotEmpty;
-  }
-
-  Future<void> _copyComment() async {
-    final comment = widget.comment;
-    final title = comment.title.trim();
-    final text = title.isEmpty ? comment.content : '$title\n${comment.content}';
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(context.ui('已复制评论')),
-      ),
-    );
-  }
-
   @override
   void didUpdateWidget(_CommentTile oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -480,35 +459,13 @@ class _CommentTileState extends State<_CommentTile> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          comment.author.isEmpty
-                              ? context.ui('匿名读者')
-                              : comment.author,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (_canCopy)
-                        IconButton(
-                          key: ValueKey('comment-copy-${comment.id}'),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 28,
-                            height: 28,
-                          ),
-                          visualDensity: VisualDensity.compact,
-                          iconSize: 16,
-                          color: theme.colorScheme.onSurfaceVariant,
-                          tooltip: context.ui('复制评论'),
-                          onPressed: _copyComment,
-                          icon: const Icon(Icons.copy_rounded),
-                        ),
-                    ],
+                  Text(
+                    comment.author.isEmpty
+                        ? context.ui('匿名读者')
+                        : comment.author,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   if (comment.time.isNotEmpty) ...[
                     const SizedBox(height: 4),
@@ -529,7 +486,7 @@ class _CommentTileState extends State<_CommentTile> {
                           style: theme.textTheme.titleMedium,
                         ),
                       ),
-                    SelectableText(
+                    Text(
                       comment.content,
                       style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
                       maxLines:
@@ -589,7 +546,7 @@ class _CommentTileState extends State<_CommentTile> {
                                   style: theme.textTheme.bodySmall,
                                 ),
                               const SizedBox(height: 6),
-                              SelectableText(
+                              Text(
                                 reply.content,
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   height: 1.5,
@@ -694,7 +651,7 @@ class _CommentTileState extends State<_CommentTile> {
               ),
             ),
           const SizedBox(height: 4),
-          SelectableText(
+          Text(
             content,
             style: theme.textTheme.bodyMedium?.copyWith(
               height: 1.5,
@@ -718,38 +675,14 @@ class _CommentTileState extends State<_CommentTile> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        author,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: colors.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    if (_canCopy)
-                      Semantics(
-                        button: true,
-                        label: context.ui('复制评论'),
-                        child: CupertinoButton(
-                          key: ValueKey('comment-copy-${comment.id}'),
-                          padding: const EdgeInsets.only(left: 8),
-                          minSize: 28,
-                          pressedOpacity: .6,
-                          onPressed: _copyComment,
-                          child: Icon(
-                            CupertinoIcons.doc_on_doc,
-                            size: 16,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                  ],
+                Text(
+                  author,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 if (comment.time.isNotEmpty) ...[
                   const SizedBox(height: 2),
@@ -779,7 +712,7 @@ class _CommentTileState extends State<_CommentTile> {
                     ),
                     const SizedBox(height: 4),
                   ],
-                  SelectableText(
+                  Text(
                     comment.content,
                     style: contentStyle,
                     maxLines:

@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -228,29 +227,13 @@ void main() {
     });
   });
 
-  group('ComicChapterCommentsPanel copy action & layout', () {
+  group('ComicChapterCommentsPanel without copy action & layout', () {
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
       testWidgets(
-        '$platform copies comment text and fits 320px @ 1.6x without overflow',
+        '$platform shows non-selectable comment text and fits 320px @ 1.6x without overflow',
         (tester) async {
           debugDefaultTargetPlatformOverride = platform;
           addTearDown(() => debugDefaultTargetPlatformOverride = null);
-
-          String? copied;
-          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            SystemChannels.platform,
-            (call) async {
-              if (call.method == 'Clipboard.setData') {
-                final args = call.arguments as Map<dynamic, dynamic>;
-                copied = args['text'] as String?;
-              }
-              return null;
-            },
-          );
-          addTearDown(
-            () => tester.binding.defaultBinaryMessenger
-                .setMockMethodCallHandler(SystemChannels.platform, null),
-          );
 
           tester.view.physicalSize = const Size(320, 700);
           tester.view.devicePixelRatio = 1;
@@ -288,14 +271,10 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(
-            find.byKey(const ValueKey('comic-comment-copy-k1')),
-            findsOneWidget,
-          );
-          await tester.tap(find.byKey(const ValueKey('comic-comment-copy-k1')));
-          await tester.pumpAndSettle();
-          expect(copied, '这一话分镜真棒！');
-          expect(find.text('已复制评论'), findsOneWidget);
+          expect(find.text('这一话分镜真棒！'), findsOneWidget);
+          expect(find.byTooltip('复制评论'), findsNothing);
+          expect(find.bySemanticsLabel('复制评论'), findsNothing);
+          expect(find.byType(SelectableText), findsNothing);
           expect(tester.takeException(), isNull);
         },
         variant: TargetPlatformVariant({platform}),

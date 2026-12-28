@@ -1366,8 +1366,6 @@ const messages = <String, (String, String)>{
   "收起回复 / 引用": ("Hide replies / quotes", "收起回覆 / 引用"),
   "查看回复 / 引用（{0}）": ("View replies / quotes ({0})", "檢視回覆 / 引用（{0}）"),
   "回复 {0}": ("{0} replies", "回覆 {0}"),
-  "复制评论": ("Copy comment", "複製評論"),
-  "已复制评论": ("Comment copied", "已複製評論"),
   "已用缓存": ("Cache used", "已用快取"),
   "图片": ("Images", "圖片"),
   "保留账号、书架和阅读记录": ("Keeps accounts, shelves, and history", "保留帳號、書架與閱讀紀錄"),

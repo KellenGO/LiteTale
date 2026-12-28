@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/l10n/app_strings.dart';
@@ -169,29 +168,13 @@ void main() {
     });
   });
 
-  group('ReviewsPage copy action & localization', () {
+  group('ReviewsPage without copy action & localization', () {
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
       testWidgets(
-        '$platform copies comment title+body, hides copy on spoilers, and fits 320px @ 1.6x',
+        '$platform shows comments without copying, respects spoilers, and fits 320px @ 1.6x',
         (tester) async {
           debugDefaultTargetPlatformOverride = platform;
           addTearDown(() => debugDefaultTargetPlatformOverride = null);
-
-          String? copied;
-          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            SystemChannels.platform,
-            (call) async {
-              if (call.method == 'Clipboard.setData') {
-                final args = call.arguments as Map<dynamic, dynamic>;
-                copied = args['text'] as String?;
-              }
-              return null;
-            },
-          );
-          addTearDown(
-            () => tester.binding.defaultBinaryMessenger
-                .setMockMethodCallHandler(SystemChannels.platform, null),
-          );
 
           tester.view.physicalSize = const Size(320, 844);
           tester.view.devicePixelRatio = 1;
@@ -236,17 +219,18 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.byKey(const ValueKey('comment-copy-c1')), findsOneWidget);
-          expect(find.byKey(const ValueKey('comment-copy-c2')), findsNothing);
-
-          await tester.tap(find.byKey(const ValueKey('comment-copy-c1')));
-          await tester.pumpAndSettle();
-          expect(copied, '评论标题\n评论正文内容');
-          expect(find.text('已复制评论'), findsOneWidget);
+          expect(find.text('评论标题'), findsOneWidget);
+          expect(find.text('评论正文内容'), findsOneWidget);
+          expect(find.text('隐藏的剧透'), findsNothing);
+          expect(find.byTooltip('复制评论'), findsNothing);
+          expect(find.bySemanticsLabel('复制评论'), findsNothing);
+          expect(find.byType(SelectableText), findsNothing);
 
           await tester.tap(find.text('含剧透，点击查看'));
           await tester.pumpAndSettle();
-          expect(find.byKey(const ValueKey('comment-copy-c2')), findsOneWidget);
+          expect(find.text('隐藏的剧透'), findsOneWidget);
+          expect(find.byKey(const ValueKey('comment-copy-c2')), findsNothing);
+          expect(find.byType(SelectableText), findsNothing);
           expect(tester.takeException(), isNull);
         },
         variant: TargetPlatformVariant({platform}),
