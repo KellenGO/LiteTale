@@ -8,8 +8,10 @@ import 'package:wild/widgets/reader_settings_panel.dart';
 import 'package:wild/cubits/reader_curl_cubit.dart';
 import 'package:wild/cubits/weread_reader_settings_cubit.dart';
 import 'package:wild/pages/home/bookshelf_cubit.dart';
+import 'package:wild/pages/novel/novel_downloading_page.dart';
 import 'package:wild/pages/novel/reader_route.dart' show ReaderPositionSnapshot;
 import 'package:wild/pages/novel/reader_type_cubit.dart';
+import 'package:wild/sources/source_api.dart' as source_api;
 import 'package:wild/services/ios_device_reader_bridge.dart';
 import 'package:wild/services/weread_book_progress.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
@@ -1450,6 +1452,55 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                                 SourceId
                                                                     .localEpub
                                                             ? null
+                                                            : sourceOf(
+                                                                  cubit
+                                                                      .initialAid,
+                                                                ) ==
+                                                                SourceId.wenku8
+                                                            ? () => unawaited(
+                                                              () async {
+                                                                final nav =
+                                                                    Navigator.of(
+                                                                      context,
+                                                                    );
+                                                                source_api.ExistsDownload?
+                                                                exists;
+                                                                try {
+                                                                  exists =
+                                                                      await source_api
+                                                                          .existsDownload(
+                                                                            novelId:
+                                                                                cubit
+                                                                                    .initialAid,
+                                                                          );
+                                                                } catch (_) {
+                                                                  exists = null;
+                                                                }
+                                                                if (!mounted) {
+                                                                  return;
+                                                                }
+                                                                await nav.push<
+                                                                  void
+                                                                >(
+                                                                  MaterialPageRoute(
+                                                                    builder:
+                                                                        (_) => NovelDownloadingPage(
+                                                                          novelId:
+                                                                              cubit
+                                                                                  .initialAid,
+                                                                          existsDownload:
+                                                                              exists,
+                                                                          novelInfo:
+                                                                              cubit
+                                                                                  .novelInfo,
+                                                                          volumes:
+                                                                              cubit
+                                                                                  .initialVolumes,
+                                                                        ),
+                                                                  ),
+                                                                );
+                                                              }(),
+                                                            )
                                                             : () => unawaited(
                                                               cubit
                                                                   .reloadCurrentChapter(),
@@ -1462,6 +1513,12 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                                 SourceId
                                                                     .localEpub
                                                             ? '本地书籍'
+                                                            : sourceOf(
+                                                                  cubit
+                                                                      .initialAid,
+                                                                ) ==
+                                                                SourceId.wenku8
+                                                            ? '离线下载'
                                                             : '刷新本章',
                                                     onExportNotes:
                                                         _exportAllNotes,
@@ -1850,14 +1907,28 @@ class _ReaderContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final readerFamily = context.select(
-      (FontSettingsCubit cubit) => cubit.state.readerFamily,
+    final fontSettingsState = context.select(
+      (FontSettingsCubit cubit) => cubit.state,
     );
+    final readerFamily = fontSettingsState.readerFamily;
+    final weReadPreset =
+        useWeReadIosReader(context)
+            ? weReadSettingsOf(context).readerFontPreset
+            : null;
     final reader = context.read<HtmlReaderCubit>().state;
+    final requestedFamily =
+        reader is HtmlReaderLoaded
+            ? (reader.sourceFont ??
+                (weReadPreset == 'system' && fontSettingsState.reader == null
+                    ? (Platform.isIOS || Platform.isMacOS
+                        ? 'PingFang SC'
+                        : 'sans-serif')
+                    : readerFamily))
+            : readerFamily;
     final fontFamily =
         reader is HtmlReaderLoaded
             ? readerFamilyForText(
-              reader.sourceFont ?? readerFamily,
+              requestedFamily,
               reader.rawContent,
               language: LocalEpubLibrary.instance.book(reader.aid)?.language,
             )

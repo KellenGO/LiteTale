@@ -563,4 +563,229 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeRead top bar, bottom bar, and all 3 sub-panels do not overflow on iPhone SE (320x568) at 1.4x text scale',
+    (tester) async {
+      const seSize = Size(320, 568);
+      await tester.binding.setSurfaceSize(seSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = WeReadChromeController();
+      final volumes = _sampleVolumes('100');
+      final progress = WeReadBookProgress(
+        volumes: volumes,
+        currentAid: '100',
+        currentCid: 'c2',
+        chapterFraction: 0.4,
+      );
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: seSize,
+            textScaler: TextScaler.linear(1.4),
+          ),
+          child: _buildHost(
+            child: Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: WeReadTopBar(
+                    visible: true,
+                    title: '一个非常非常长的书名测试溢出保护',
+                    palette: palette,
+                    isBookmarked: true,
+                    showAddToShelf: true,
+                    onAddToShelf: () {},
+                    onBack: () {},
+                    onToggleBookmark: () {},
+                    onSearch: () {},
+                    onMore: () {},
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: WeReadBottomBar(
+                    visible: true,
+                    controller: controller,
+                    palette: palette,
+                    isDark: false,
+                    onCatalog: () {},
+                    onToggleNight: () {},
+                    progressPanelBuilder:
+                        (_) => WeReadProgressPanel(
+                          palette: palette,
+                          bookProgress: progress,
+                          chapterTitle: '第二章 非常长的章节标题测试',
+                          chapterIndex: 1,
+                          chapterCount: 5,
+                          chapterUnit: '页',
+                          onSeekChapterUnit: (_) {},
+                          onSelectChapter: (_) {},
+                        ),
+                    themePanelBuilder:
+                        (_) => WeReadThemePanel(
+                          palette: palette,
+                          settings: const WeReadReaderSettings(
+                            eyeCareMode: true,
+                          ),
+                          onSelectTheme: (_) {},
+                          onUpdateSettings: (_) {},
+                        ),
+                    fontPanelBuilder:
+                        (_) => WeReadFontPanel(
+                          palette: palette,
+                          settings: const WeReadReaderSettings(),
+                          onUpdateSettings: (_) {},
+                          onLayoutChanged: () async {},
+                          onSwitchReaderType: (_) {},
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final tabKey in const [
+        'weread-tab-progress',
+        'weread-tab-theme',
+        'weread-tab-font',
+      ]) {
+        await tester.tap(find.byKey(ValueKey(tabKey)));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'overflow in $tabKey');
+      }
+      await tester.tap(find.byKey(const ValueKey('weread-spacing-custom')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'overflow in custom spacing');
+
+      // Also verify SelectionPopover at 320x568 with 1.4x scale
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: seSize,
+            textScaler: TextScaler.linear(1.4),
+          ),
+          child: _buildHost(
+            child: Center(
+              child: WeReadSelectionPopover(
+                activeColor: ReaderMarkColor.blue,
+                activeStyle: ReaderMarkStyle.highlight,
+                hasExisting: true,
+                existingNote: '很棒的一句话，记下来慢慢回味。',
+                encoded: false,
+                busy: false,
+                onHighlight: (_, _) {},
+                onRemove: () {},
+                onCopy: () {},
+                onNote: () {},
+                onSearch: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'overflow in WeReadSelectionPopover at 1.4x',
+      );
+      controller.dispose();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadTopBar and WeReadBottomBar animate smoothly on first open',
+    (tester) async {
+      final controller = WeReadChromeController();
+      var visible = false;
+      late StateSetter updateState;
+
+      await tester.pumpWidget(
+        _buildHost(
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              updateState = setState;
+              return Stack(
+                children: [
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: WeReadTopBar(
+                      visible: visible,
+                      title: '动画测试',
+                      palette: palette,
+                      isBookmarked: false,
+                      onBack: () {},
+                      onToggleBookmark: () {},
+                      onSearch: () {},
+                      onMore: () {},
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: WeReadBottomBar(
+                      visible: visible,
+                      controller: controller,
+                      palette: palette,
+                      isDark: false,
+                      onCatalog: () {},
+                      onToggleNight: () {},
+                      progressPanelBuilder: (_) => const SizedBox.shrink(),
+                      themePanelBuilder: (_) => const SizedBox.shrink(),
+                      fontPanelBuilder: (_) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+
+      updateState(() => visible = true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      final topMid =
+          tester
+              .widget<FractionalTranslation>(
+                find.descendant(
+                  of: find.byType(WeReadTopBar),
+                  matching: find.byType(FractionalTranslation),
+                ),
+              )
+              .translation
+              .dy;
+      final bottomMid =
+          tester
+              .widget<FractionalTranslation>(
+                find.descendant(
+                  of: find.byType(WeReadBottomBar),
+                  matching: find.byType(FractionalTranslation),
+                ),
+              )
+              .translation
+              .dy;
+      expect(topMid, inExclusiveRange(-1.0, 0.0));
+      expect(bottomMid, inExclusiveRange(0.0, 1.0));
+
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      controller.dispose();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

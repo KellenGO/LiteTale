@@ -169,64 +169,82 @@ class _WeReadThemePanelState extends State<WeReadThemePanel> {
             ],
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 62,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: wereadPaperThemes.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, index) {
-                final theme = wereadPaperThemes[index];
-                final selected = palette.matchedThemeId == theme.id;
-                return GestureDetector(
-                  key: ValueKey('weread-theme-${theme.id}'),
-                  onTap: () => onSelectTheme(theme),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        width: 54,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: theme.paper,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color:
-                                selected
-                                    ? palette.accent
-                                    : (theme.dark
-                                        ? Colors.white.withValues(alpha: 0.14)
-                                        : Colors.black.withValues(alpha: 0.10)),
-                            width: selected ? 2 : 0.8,
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            'Aa',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: theme.ink,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var index = 0; index < wereadPaperThemes.length; index++) ...[
+                  if (index > 0) const SizedBox(width: 10),
+                  Builder(
+                    builder: (context) {
+                      final theme = wereadPaperThemes[index];
+                      final selected = palette.matchedThemeId == theme.id;
+                      return GestureDetector(
+                        key: ValueKey('weread-theme-${theme.id}'),
+                        onTap: () => onSelectTheme(theme),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              width: 54,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: theme.paper,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color:
+                                      selected
+                                          ? palette.accent
+                                          : (theme.dark
+                                              ? Colors.white.withValues(
+                                                alpha: 0.14,
+                                              )
+                                              : Colors.black.withValues(
+                                                alpha: 0.10,
+                                              )),
+                                  width: selected ? 2 : 0.8,
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Aa',
+                                  textScaler: MediaQuery.textScalerOf(
+                                    context,
+                                  ).clamp(maxScaleFactor: 1.2),
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                    color: theme.ink,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 5),
+                            Text(
+                              context.ui(theme.label),
+                              textScaler: MediaQuery.textScalerOf(
+                                context,
+                              ).clamp(maxScaleFactor: 1.25),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight:
+                                    selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                color:
+                                    selected
+                                        ? palette.accent
+                                        : palette.secondaryInk,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        context.ui(theme.label),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight:
-                              selected ? FontWeight.w600 : FontWeight.w400,
-                          color:
-                              selected ? palette.accent : palette.secondaryInk,
-                        ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                );
-              },
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 10),

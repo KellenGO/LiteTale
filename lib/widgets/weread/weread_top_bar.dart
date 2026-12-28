@@ -39,20 +39,46 @@ class WeReadTopBar extends StatefulWidget {
   State<WeReadTopBar> createState() => _WeReadTopBarState();
 }
 
-class _WeReadTopBarState extends State<WeReadTopBar> {
+class _WeReadTopBarState extends State<WeReadTopBar>
+    with SingleTickerProviderStateMixin {
   late bool _hasOpened = widget.visible;
+  late final AnimationController _slide = AnimationController(
+    vsync: this,
+    value: widget.visible ? 1 : 0,
+    duration: const Duration(milliseconds: 220),
+    reverseDuration: const Duration(milliseconds: 180),
+  );
+  late final Animation<double> _curved = CurvedAnimation(
+    parent: _slide,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
 
   @override
   void didUpdateWidget(covariant WeReadTopBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.visible) _hasOpened = true;
+    if (oldWidget.visible != widget.visible) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _slide.value = widget.visible ? 1 : 0;
+      } else if (widget.visible) {
+        _slide.forward();
+      } else {
+        _slide.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final exit = ReaderSpeechScope.exitOf(context);
     final speech = ReaderSpeechScope.actionOf(context);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final palette = widget.palette;
 
     final content = Material(
@@ -161,40 +187,31 @@ class _WeReadTopBarState extends State<WeReadTopBar> {
       ),
     );
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: widget.visible ? 1 : 0, end: widget.visible ? 1 : 0),
-      duration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      child: _hasOpened ? content : const SizedBox.shrink(),
-      builder:
-          (context, progress, child) => AnimatedBuilder(
-            animation: exit ?? kAlwaysDismissedAnimation,
-            child: child,
-            builder: (context, child) {
-              final departing = Curves.easeInOutCubic.transform(
-                exit?.value ?? 0,
-              );
-              final inactive = !widget.visible || exit != null;
-              return Offstage(
-                offstage:
-                    (!widget.visible && progress <= 0.001) || departing == 1,
-                child: IgnorePointer(
-                  ignoring: inactive,
-                  child: ExcludeSemantics(
-                    excluding: inactive,
-                    child: ExcludeFocus(
-                      excluding: inactive,
-                      child: FractionalTranslation(
-                        translation: Offset(0, -(1 - progress) - departing * 1.3),
-                        child: child,
-                      ),
-                    ),
-                  ),
+    final child = _hasOpened ? content : const SizedBox.shrink();
+    return AnimatedBuilder(
+      animation: Listenable.merge([_curved, exit ?? kAlwaysDismissedAnimation]),
+      child: child,
+      builder: (context, child) {
+        final progress = _curved.value;
+        final departing = Curves.easeInOutCubic.transform(exit?.value ?? 0);
+        final inactive = !widget.visible || exit != null;
+        return Offstage(
+          offstage: (!widget.visible && progress <= 0.001) || departing == 1,
+          child: IgnorePointer(
+            ignoring: inactive,
+            child: ExcludeSemantics(
+              excluding: inactive,
+              child: ExcludeFocus(
+                excluding: inactive,
+                child: FractionalTranslation(
+                  translation: Offset(0, -(1 - progress) - departing * 1.3),
+                  child: child,
                 ),
-              );
-            },
+              ),
+            ),
           ),
+        );
+      },
     );
   }
 }
