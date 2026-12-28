@@ -14,8 +14,6 @@ import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/reader_mark_selection.dart';
 import 'package:wild/widgets/reader_mark_paint.dart';
-import 'package:wild/widgets/reader_quote_card.dart';
-import 'package:wild/settings/settings_widgets.dart' show openSettingsPage;
 
 const _markEaseOut = Cubic(.23, 1, .32, 1);
 const _markMotion = Duration(milliseconds: 180);
@@ -618,7 +616,6 @@ Future<ReaderMark?> showReaderMarks(
   BuildContext context, {
   required ReaderMarkSelection selection,
   required ReaderMarkLocation current,
-  String bookTitle = '',
   String bookmarkExcerpt = '',
   int? bookmarkPageNumber,
   int? Function(ReaderMark)? pageNumberForMark,
@@ -627,7 +624,6 @@ Future<ReaderMark?> showReaderMarks(
   final sheet = _ReaderMarksPanel(
     store: selection.store,
     book: selection.book,
-    bookTitle: bookTitle,
     current: current,
     bookmarkExcerpt: bookmarkExcerpt,
     bookmarkPageNumber: bookmarkPageNumber,
@@ -655,7 +651,6 @@ class _ReaderMarksPanel extends StatefulWidget {
   const _ReaderMarksPanel({
     required this.store,
     required this.book,
-    required this.bookTitle,
     required this.current,
     required this.bookmarkExcerpt,
     this.bookmarkPageNumber,
@@ -663,7 +658,7 @@ class _ReaderMarksPanel extends StatefulWidget {
     this.onCurrentPage,
   });
   final ReaderMarkStore store;
-  final String book, bookTitle, bookmarkExcerpt;
+  final String book, bookmarkExcerpt;
   final ReaderMarkLocation current;
   final int? bookmarkPageNumber;
   final int? Function(ReaderMark)? pageNumberForMark;
@@ -676,7 +671,6 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
   late Future<void> _loaded = widget.store.load(widget.book);
   bool _bookmarks = true, _busy = false, _notesOnly = false;
   ReaderMarkColor? _colorFilter;
-  Set<String>? _selected;
   final _searchController = TextEditingController();
   String _query = '';
 
@@ -738,93 +732,12 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
   }
 
   Future<void> _copyAll(List<ReaderMark> items) async {
-    if (_busy || items.isEmpty) return;
-    setState(() => _busy = true);
-    try {
-      final markdown = formatMarksAsMarkdown(items);
-      await Clipboard.setData(ClipboardData(text: markdown));
-      if (!mounted) return;
-      _selected = null;
-      _showNotice(context.uiFormat('已复制 {0} 条标记', [items.length]));
-    } catch (_) {
-      if (mounted) _showNotice(context.ui('复制失败，请重试'));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    if (items.isEmpty) return;
+    final markdown = formatMarksAsMarkdown(items);
+    await Clipboard.setData(ClipboardData(text: markdown));
+    if (!mounted) return;
+    _showNotice(context.uiFormat('已复制 {0} 条标记', [items.length]));
   }
-
-  void _toggleSelection(ReaderMark mark) {
-    FocusScope.of(context).unfocus();
-    setState(() {
-      final selected = _selected ??= <String>{};
-      if (!selected.add(mark.id)) selected.remove(mark.id);
-    });
-  }
-
-  Widget _selectionBar(Set<String> selected) => PopScope<ReaderMark>(
-    canPop: false,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && mounted && !_busy) setState(() => _selected = null);
-    },
-    child: ListenableBuilder(
-      listenable: widget.store,
-      builder: (context, _) {
-        final visible = _filteredItems(_tabItems());
-        final chosen = visible.where((m) => selected.contains(m.id)).toList();
-        final all = chosen.length == visible.length;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      context.uiFormat('已选 {0} 项', [chosen.length]),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  AppIconButton(
-                    key: const ValueKey('marks-selection-close'),
-                    tooltip: context.ui('退出多选'),
-                    icon: const Icon(Icons.close),
-                    onPressed:
-                        _busy ? null : () => setState(() => _selected = null),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  AppButton.text(
-                    key: const ValueKey('marks-selection-all'),
-                    onPressed:
-                        _busy || visible.isEmpty
-                            ? null
-                            : () => setState(() {
-                              if (all) {
-                                selected.clear();
-                              } else {
-                                selected.addAll(visible.map((m) => m.id));
-                              }
-                            }),
-                    child: Text(all ? context.ui('取消全选') : context.ui('全选')),
-                  ),
-                  AppButton.filled(
-                    key: const ValueKey('marks-selection-copy'),
-                    onPressed:
-                        _busy || chosen.isEmpty ? null : () => _copyAll(chosen),
-                    child: Text(context.ui('复制所选')),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
 
   Future<void> _change(Future<void> Function() action) async {
     if (_busy) return;
@@ -841,8 +754,6 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
   Future<void> _actions(ReaderMark mark) async {
     final excerpt = readerMarkExcerpt(mark.quote, encoded: mark.encodedQuote);
     final canCopy = !mark.encodedQuote && excerpt.isNotEmpty;
-    final placeholder = mark.isBookmark &&
-        (excerpt == '插图' || excerpt == '原文选区');
     final action = await showAdaptiveDialog<String>(
       context: context,
       builder:
@@ -858,15 +769,6 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
                   onPressed: () => Navigator.pop(context, 'copy'),
                   child: Text(context.ui('复制摘录')),
                 ),
-              if (canCopy && !placeholder)
-                AppButton.text(
-                  onPressed: () => Navigator.pop(context, 'card'),
-                  child: Text(context.ui('制作摘录卡片')),
-                ),
-              AppButton.text(
-                onPressed: () => Navigator.pop(context, 'select'),
-                child: Text(context.ui('多选标记')),
-              ),
               if (!mark.isBookmark)
                 AppButton.text(
                   onPressed: () => Navigator.pop(context, 'note'),
@@ -889,17 +791,6 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
               : excerpt;
       await Clipboard.setData(ClipboardData(text: text));
       if (mounted) _showNotice(context.ui('已复制到剪贴板'));
-    } else if (action == 'select') {
-      _toggleSelection(mark);
-    } else if (action == 'card') {
-      openSettingsPage(
-        context,
-        ReaderQuoteCardPage(
-          bookTitle: widget.bookTitle,
-          excerpt: excerpt,
-          mark: mark,
-        ),
-      );
     } else if (action == 'remove') {
       if (!await _confirmMarkRemoval(context, mark) || !mounted) return;
       await _change(() => widget.store.remove(widget.book, mark.id));
@@ -928,91 +819,87 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
             top: false,
             child: Column(
               children: [
-                if (_selected case final selected?)
-                  _selectionBar(selected)
-                else ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            context.ui('高亮与书签'),
-                            style: theme.textTheme.titleLarge,
-                          ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          context.ui('高亮与书签'),
+                          style: theme.textTheme.titleLarge,
                         ),
-                        ListenableBuilder(
-                          listenable: widget.store,
-                          builder: (context, _) {
-                            final visible = _filteredItems(_tabItems());
-                            if (visible.isEmpty) return const SizedBox.shrink();
-                            return AppIconButton(
-                              key: const ValueKey('marks-export-copy'),
-                              tooltip: context.ui('复制全部标记'),
-                              icon: Icon(
-                                usesAppleGlass
-                                    ? CupertinoIcons.doc_on_doc
-                                    : Icons.copy_all_rounded,
-                                size: 20,
-                              ),
-                              onPressed: _busy ? null : () => _copyAll(visible),
-                            );
-                          },
-                        ),
-                        AppIconButton(
-                          tooltip: context.ui('关闭'),
-                          icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    // Keep the segmented control and list on the same Flutter
-                    // canvas in this clipped, scrolling modal on iOS.
-                    child:
-                        usesAppleGlass
-                            ? SizedBox(
-                              width: double.infinity,
-                              child: CupertinoSlidingSegmentedControl<bool>(
-                                groupValue: _bookmarks,
-                                onValueChanged: (value) {
-                                  if (value != null) _switchTab(value);
-                                },
-                                children: {
-                                  true: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 10,
-                                    ),
-                                    child: Text(context.ui('书签')),
-                                  ),
-                                  false: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 10,
-                                    ),
-                                    child: Text(context.ui('高亮')),
-                                  ),
-                                },
-                              ),
-                            )
-                            : AppSegmentedButton<bool>(
-                              segments: [
-                                ButtonSegment(
-                                  value: true,
-                                  label: Text(context.ui('书签')),
-                                ),
-                                ButtonSegment(
-                                  value: false,
-                                  label: Text(context.ui('高亮')),
-                                ),
-                              ],
-                              selected: {_bookmarks},
-                              onSelectionChanged:
-                                  (value) => _switchTab(value.single),
+                      ),
+                      ListenableBuilder(
+                        listenable: widget.store,
+                        builder: (context, _) {
+                          final visible = _filteredItems(_tabItems());
+                          if (visible.isEmpty) return const SizedBox.shrink();
+                          return AppIconButton(
+                            key: const ValueKey('marks-export-copy'),
+                            tooltip: context.ui('复制全部标记'),
+                            icon: Icon(
+                              usesAppleGlass
+                                  ? CupertinoIcons.doc_on_doc
+                                  : Icons.copy_all_rounded,
+                              size: 20,
                             ),
+                            onPressed: _busy ? null : () => _copyAll(visible),
+                          );
+                        },
+                      ),
+                      AppIconButton(
+                        tooltip: context.ui('关闭'),
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
                   ),
-                ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  // Keep the segmented control and list on the same Flutter
+                  // canvas in this clipped, scrolling modal on iOS.
+                  child:
+                      usesAppleGlass
+                          ? SizedBox(
+                            width: double.infinity,
+                            child: CupertinoSlidingSegmentedControl<bool>(
+                              groupValue: _bookmarks,
+                              onValueChanged: (value) {
+                                if (value != null) _switchTab(value);
+                              },
+                              children: {
+                                true: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                  child: Text(context.ui('书签')),
+                                ),
+                                false: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                  child: Text(context.ui('高亮')),
+                                ),
+                              },
+                            ),
+                          )
+                          : AppSegmentedButton<bool>(
+                            segments: [
+                              ButtonSegment(
+                                value: true,
+                                label: Text(context.ui('书签')),
+                              ),
+                              ButtonSegment(
+                                value: false,
+                                label: Text(context.ui('高亮')),
+                              ),
+                            ],
+                            selected: {_bookmarks},
+                            onSelectionChanged:
+                                (value) => _switchTab(value.single),
+                          ),
+                ),
                 Expanded(
                   child: FutureBuilder<void>(
                     future: _loaded,
@@ -1075,11 +962,9 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
     }
 
     final headerWidgets = <Widget>[
-      if (_selected == null) ...[
-        if (_bookmarks) _bookmarkButton(here),
-        if (showSearch) _searchField(context),
-        if (showFilters) _filterBar(context, usedColors, hasNotes),
-      ],
+      if (_bookmarks) _bookmarkButton(here),
+      if (showSearch) _searchField(context),
+      if (showFilters) _filterBar(context, usedColors, hasNotes),
     ];
     final headerCount = headerWidgets.length;
 
@@ -1237,17 +1122,6 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
   }
 
   Widget _markRow(ReaderMark mark) {
-    final checked = _selected?.contains(mark.id);
-    void tap() {
-      if (checked == null) {
-        Navigator.pop(context, mark);
-      } else {
-        _toggleSelection(mark);
-      }
-    }
-
-    final longPress =
-        _busy || checked != null ? null : () => _toggleSelection(mark);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final location = mark.location;
@@ -1420,24 +1294,11 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
               alignment: Alignment.topCenter,
               child: SizedBox.square(
                 dimension: 44,
-                child:
-                    checked == null
-                        ? AppIconButton(
-                          tooltip: context.ui('管理标记'),
-                          onPressed: _busy ? null : () => _actions(mark),
-                          icon: const Icon(Icons.more_horiz),
-                        )
-                        : Semantics(
-                          checked: checked,
-                          child: Icon(
-                            checked
-                                ? Icons.check_circle_rounded
-                                : Icons.circle_outlined,
-                            color: checked
-                                ? colors.primary
-                                : colors.onSurfaceVariant.withValues(alpha: .8),
-                          ),
-                        ),
+                child: AppIconButton(
+                  tooltip: context.ui('管理标记'),
+                  onPressed: _busy ? null : () => _actions(mark),
+                  icon: const Icon(Icons.more_horiz),
+                ),
               ),
             ),
           ],
@@ -1454,8 +1315,7 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
                 color: colors.surface,
                 shape: const IosGroupedCardBorder(radius: 20),
                 child: IosPressFeedback(
-                  onTap: _busy ? null : tap,
-                  onLongPress: longPress,
+                  onTap: _busy ? null : () => Navigator.pop(context, mark),
                   enabled: !_busy,
                   underlay: true,
                   shape: const IosGroupedCardBorder(radius: 20),
@@ -1471,8 +1331,7 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
                 borderRadius: BorderRadius.circular(materialInnerRadius),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: _busy ? null : tap,
-                  onLongPress: longPress,
+                  onTap: _busy ? null : () => Navigator.pop(context, mark),
                   child: rowContent,
                 ),
               ),

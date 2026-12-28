@@ -61,11 +61,9 @@ void main() {
         addTearDown(tester.view.reset);
 
         String? copiedText;
-        var rejectCopy = false;
         final messenger = tester.binding.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
           if (call.method == 'Clipboard.setData') {
-            if (rejectCopy) throw PlatformException(code: 'clipboard_unavailable');
             copiedText = (call.arguments as Map)['text'] as String?;
           }
           return null;
@@ -220,56 +218,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(copiedText, isNotNull);
         expect(copiedText!.isNotEmpty, isTrue);
-
-        await tester.tap(find.byIcon(Icons.more_horiz).first);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('制作摘录卡片'));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('quote-preview')), findsOneWidget);
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.text('第一句黄色高亮'), findsOneWidget);
-        expect(store.marks(book), hasLength(4));
-
-        await tester.longPress(find.text('第三句蓝色高亮'));
-        await tester.pumpAndSettle();
-        expect(find.text('已选 1 项'), findsOneWidget);
-        await tester.tap(find.text('第四句粉色高亮'));
-        await tester.pumpAndSettle();
-        expect(find.text('已选 2 项'), findsOneWidget);
-        final before = copiedText;
-        rejectCopy = true;
-        await tester.tap(find.text('复制所选'));
-        await tester.pumpAndSettle();
-        expect(copiedText, before);
-        expect(find.text('已选 2 项'), findsOneWidget);
-        rejectCopy = false;
-        await tester.tap(find.text('复制所选'));
-        await tester.pumpAndSettle();
-        expect(copiedText, contains('雨夜伏笔'));
-        expect(copiedText, isNot(contains('值得记住')));
-        expect(copiedText, isNot(contains('第二句绿色高亮')));
-        expect(copiedText!.indexOf('第四句'), lessThan(copiedText!.indexOf('第三句')));
-        expect(find.text('复制所选'), findsNothing);
-
-        await tester.enterText(find.byKey(const ValueKey('marks-search-field')), '雨夜');
-        await tester.pumpAndSettle();
-        await tester.tap(find.byIcon(Icons.more_horiz).first);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('多选标记'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('全选'));
-        await tester.pumpAndSettle();
-        expect(find.text('已选 2 项'), findsOneWidget);
-        await tester.tap(find.text('取消全选'));
-        await tester.pumpAndSettle();
-        expect(find.text('已选 0 项'), findsOneWidget);
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('marks-search-field')), findsOneWidget);
-        expect(find.text('第一句黄色高亮'), findsNothing);
-        expect(find.text('第三句蓝色高亮'), findsOneWidget);
-        expect(store.marks(book), hasLength(4));
 
         // Narrow 320px @ 1.6x textScale + disableAnimations has zero overflow.
         tester.view.physicalSize = const Size(320, 800);
