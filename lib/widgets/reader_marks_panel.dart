@@ -246,6 +246,27 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
     }
   }
 
+  Future<void> _copyText(ReaderTextSelection target) async {
+    if (_busy || target.encoded) return;
+    setState(() => _busy = true);
+    try {
+      final text = target.quote
+          .replaceAll(RegExp(r'<!--image-->[^<]+<!--image-->'), '')
+          .trim();
+      if (text.isEmpty) return;
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!mounted) return;
+      if (identical(_selection.value, target)) _selection.clear();
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.ui('已复制到剪贴板'))),
+      );
+    } catch (_) {
+      if (mounted) showReaderMarkError(context, context.ui('复制失败，请重试'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _remove(ReaderTextSelection target, ReaderMark mark) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -405,8 +426,9 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
         )
         : Material(
           color: theme.colorScheme.surfaceContainerHighest,
-          elevation: 4,
-          shape: const StadiumBorder(),
+          shape: StadiumBorder(
+            side: BorderSide(color: ink.withValues(alpha: .09)),
+          ),
           clipBehavior: Clip.antiAlias,
           child: child,
         );
@@ -432,14 +454,21 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
                             padding: EdgeInsets.zero,
                             onPressed: _busy ? null : () => _highlight(target, color, option),
                             icon: CustomPaint(
-                              painter: _MarkSample(option, style == option ? Color(color.argb) : ink),
+                              painter: _MarkSample(
+                                option,
+                                style == option ? Color(color.argb) : ink,
+                              ),
                               child: SizedBox.square(
                                 dimension: 23,
                                 child: Center(
                                   child: Text(
                                     'A',
                                     textScaler: TextScaler.noScaling,
-                                    style: TextStyle(fontSize: 20, height: 1, color: ink),
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      height: 1,
+                                      color: ink,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -486,14 +515,26 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
               height: 48,
               child: Row(
                 children: [
+                  if (!target.encoded) ...[
+                    action(context.ui('复制摘录'), () => _copyText(target)),
+                    divider,
+                  ],
                   if (existing == null)
-                    action(context.ui('高亮'), () => _highlight(target, color, style))
+                    action(
+                      context.ui('高亮'),
+                      () => _highlight(target, color, style),
+                    )
                   else
-                    action(context.ui('移除'), () => _remove(target, existing),
-                        color: theme.colorScheme.error),
+                    action(
+                      context.ui('移除'),
+                      () => _remove(target, existing),
+                      color: theme.colorScheme.error,
+                    ),
                   divider,
-                  action(context.ui(existing?.note.isNotEmpty == true ? '编辑笔记' : '添加笔记'),
-                      () => _note(target)),
+                  action(
+                    context.ui(existing?.note.isNotEmpty == true ? '编辑笔记' : '添加笔记'),
+                    () => _note(target),
+                  ),
                 ],
               ),
             ),

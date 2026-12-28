@@ -501,6 +501,17 @@ void main() {
     final viewport = GlobalKey();
     final paragraph = GlobalKey();
     final hits = ReaderImageHitRegistry(viewport);
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
     final store = ReaderMarkStore(read: (_) async => '', write: (_, _) async {});
     addTearDown(store.dispose);
     final selection = ReaderMarkSelection(
@@ -575,8 +586,11 @@ void main() {
       expect(selection.value!.boxes.length, greaterThan(1));
       expect(find.text('编辑笔记'), findsOneWidget);
       expect(ordinaryTaps, 1);
-      selection.clear();
+      await tester.tap(find.text('复制摘录'));
       await tester.pumpAndSettle();
+      expect(copied, 'two three four five');
+      expect(selection.value, isNull);
+      expect(store.marks('sample').single.note, 'memo');
       expect(hits.serialized.every((e) => e['text'] == true), isTrue);
       expect(hits.openAt(Offset(point.dx / 800, point.dy / 600)), isTrue);
       expect(selection.value?.quote, 'two three four five');
