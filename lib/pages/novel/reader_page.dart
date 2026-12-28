@@ -453,7 +453,7 @@ class _ReaderViewState extends State<_ReaderView> {
   }
 
   void _handleTap(TapUpDetails details) {
-    if (_marks.clear()) return;
+    if (_marks.handleTap(details.globalPosition, _viewIndex)) return;
     if (!settingsPreferencesOf(context, listen: false).tapToTurn) {
       _handleMenuTap();
       return;

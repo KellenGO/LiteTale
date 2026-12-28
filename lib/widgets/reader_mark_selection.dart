@@ -10,6 +10,7 @@ import 'package:wild/models/reader_mark.dart';
 import 'package:wild/services/reader_mark_store.dart';
 import 'package:wild/widgets/reader_styled_paragraph.dart';
 import 'package:wild/widgets/reader_mark_paint.dart';
+import 'package:wild/widgets/reader_illustration.dart';
 
 typedef ReaderMarkTextLookup =
     ReaderMarkChapterText? Function(
@@ -98,7 +99,11 @@ class ReaderMarkSelection extends ValueNotifier<ReaderTextSelection?> {
     }
   }
 
-  bool beginAt(Offset global, Object group) {
+  /// Return false for unmarked text so the reader can handle the tap normally.
+  bool handleTap(Offset global, Object group) =>
+      clear() || beginAt(global, group, savedOnly: true);
+
+  bool beginAt(Offset global, Object group, {bool savedOnly = false}) {
     if (!canSelect(group)) return false;
     for (final region in _visible(group)) {
       if (!region.widget.selectable ||
@@ -106,7 +111,7 @@ class ReaderMarkSelection extends ValueNotifier<ReaderTextSelection?> {
         continue;
       }
       final target = region.widget.location;
-      // Reopen the entire saved range when a hold lands on its painted text.
+      // Reopen the entire saved range on a tap or hold on its painted text.
       // A word within a multi-line highlight must still offer Remove.
       for (final saved in _ranges(target).reversed) {
         if (!region
@@ -119,6 +124,7 @@ class ReaderMarkSelection extends ValueNotifier<ReaderTextSelection?> {
         _startSelection(reopened);
         return true;
       }
+      if (savedOnly) continue;
       final position = region.position(global);
       if (position == null) continue;
       final word = region.box?.word(position);
@@ -356,6 +362,36 @@ class ReaderMarkedRegion extends StatefulWidget {
 }
 
 class _MarkedRegionState extends State<ReaderMarkedRegion> {
+  ReaderImageHitRegistry? _nativeHits;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final hits = ReaderImageHitScope.of(context);
+    if (identical(hits, _nativeHits)) return;
+    _nativeHits?.unregister(this);
+    _nativeHits = hits;
+    hits?.registerMarks(this, _markHits);
+  }
+
+  Iterable<ReaderMarkHit> _markHits() sync* {
+    if (!widget.selectable) return;
+    for (final range in widget.selection._ranges(widget.location).reversed) {
+      if (range.end <= widget.location.offset ||
+          range.start >= widget.location.offset + widget.text.length) {
+        continue;
+      }
+      for (final rect in globalRects(range.start, range.end)) {
+        yield (
+          rect: rect,
+          open: () {
+            if (mounted) widget.selection.handleTap(rect.center, widget.group);
+          },
+        );
+      }
+    }
+  }
+
   final _key = GlobalKey();
   _MarkRenderBox? get box {
     final render = _key.currentContext?.findRenderObject();
@@ -410,6 +446,7 @@ class _MarkedRegionState extends State<ReaderMarkedRegion> {
 
   @override
   void dispose() {
+    _nativeHits?.unregister(this);
     widget.selection._regions.remove(this);
     super.dispose();
   }

@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:wild/pages/novel/reader_image_viewer.dart';
 import 'package:wild/services/reader_images.dart';
 
-/// Tracks the illustration hotspots used by native curl pages.
+typedef ReaderMarkHit = ({Rect rect, VoidCallback open});
+
+/// Tracks illustration and highlighted text hotspots on rasterized curl pages.
 class ReaderImageHitRegistry {
   ReaderImageHitRegistry(this.anchor);
   final GlobalKey anchor;
@@ -13,7 +15,13 @@ class ReaderImageHitRegistry {
     BuildContext context, {
     required VoidCallback open,
   }) => _regions[token] = (context: context, open: open);
-  void unregister(Object token) => _regions.remove(token);
+  final _marks = <Object, Iterable<ReaderMarkHit> Function()>{};
+  void registerMarks(Object token, Iterable<ReaderMarkHit> Function() hits) =>
+      _marks[token] = hits;
+  void unregister(Object token) {
+    _regions.remove(token);
+    _marks.remove(token);
+  }
 
   Map<int, ({Rect rect, VoidCallback open})> get regions {
     final box = anchor.currentContext?.findRenderObject();
@@ -38,6 +46,26 @@ class ReaderImageHitRegistry {
       );
       result[id++] = (rect: rect, open: open);
     }
+    // Negative ids keep text separate from the existing illustration ids.
+    var markId = -1;
+    for (final hits in _marks.values) {
+      for (final hit in hits()) {
+        final local = Rect.fromPoints(
+          box.globalToLocal(hit.rect.topLeft),
+          box.globalToLocal(hit.rect.bottomRight),
+        ).intersect(Offset.zero & box.size);
+        if (local.isEmpty) continue;
+        result[markId--] = (
+          rect: Rect.fromLTRB(
+            local.left / box.size.width,
+            local.top / box.size.height,
+            local.right / box.size.width,
+            local.bottom / box.size.height,
+          ),
+          open: hit.open,
+        );
+      }
+    }
     return result;
   }
 
@@ -46,6 +74,7 @@ class ReaderImageHitRegistry {
           .map(
             (e) => {
               'id': e.key,
+              if (e.key < 0) 'text': true,
               'rect': [
                 e.value.rect.left,
                 e.value.rect.top,

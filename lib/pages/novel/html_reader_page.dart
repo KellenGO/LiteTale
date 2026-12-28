@@ -595,8 +595,13 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                     ),
                                   // 底层内容
                                   GestureDetector(
-                                    onTap: () {
-                                      if (_marks.clear()) return;
+                                    onTapUp: (details) {
+                                      if (_marks.handleTap(
+                                        details.globalPosition,
+                                        0,
+                                      )) {
+                                        return;
+                                      }
                                       context.read<FullscreenCubit>().toggle();
                                     },
                                     child:

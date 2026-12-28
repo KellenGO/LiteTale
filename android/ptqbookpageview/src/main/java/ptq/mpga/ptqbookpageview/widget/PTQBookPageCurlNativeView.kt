@@ -58,7 +58,8 @@ class PTQBookPageCurlNativeView(
     private var announcedReadyIndex: Int? = null
     private var turnInProgress = false
     private var disposed = false
-    private val imageRegions = mutableMapOf<Int, List<android.graphics.RectF>>()
+    private data class TapRegion(val rect: android.graphics.RectF, val text: Boolean)
+    private val imageRegions = mutableMapOf<Int, List<TapRegion>>()
     private val holdSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var holdX = 0f
     private var holdY = 0f
@@ -150,7 +151,7 @@ class PTQBookPageCurlNativeView(
                         val width = rightDown.x.coerceAtLeast(1f)
                         val height = rightDown.y.coerceAtLeast(1f)
                         when {
-                            imageRegions[pageIndex]?.any { it.contains(touchPoint.x / width, touchPoint.y / height) } == true -> {
+                            imageRegions[pageIndex]?.any { it.rect.contains(touchPoint.x / width, touchPoint.y / height) } == true -> {
                                 sendEvent("imageTap", mapOf("index" to pageIndex, "x" to touchPoint.x / width, "y" to touchPoint.y / height)); null
                             }
                             !tapToTurnState.value -> { sendEvent("centerTap", null); null }
@@ -223,7 +224,7 @@ class PTQBookPageCurlNativeView(
             holdPage = -1
             val current = readyIndex()
             if (current != null && width > 0 && height > 0 &&
-                imageRegions[current]?.any { it.contains(event.x / width, event.y / height) } != true) {
+                imageRegions[current]?.any { !it.text && it.rect.contains(event.x / width, event.y / height) } != true) {
                 holdX = event.x
                 holdY = event.y
                 holdDownTime = event.downTime
@@ -244,11 +245,12 @@ class PTQBookPageCurlNativeView(
 
     fun setImageRegions(index: Int, regions: List<*>) {
         imageRegions[index] = regions.take(256).mapNotNull { item ->
-            val rect = (item as? Map<*, *>)?.get("rect") as? List<*> ?: return@mapNotNull null
+            val region = item as? Map<*, *> ?: return@mapNotNull null
+            val rect = region["rect"] as? List<*> ?: return@mapNotNull null
             if (rect.size != 4) return@mapNotNull null
             val values = rect.map { (it as? Number)?.toFloat() ?: return@mapNotNull null }
             if (values.any { !it.isFinite() } || values[2] <= values[0] || values[3] <= values[1]) return@mapNotNull null
-            android.graphics.RectF(values[0], values[1], values[2], values[3])
+            TapRegion(android.graphics.RectF(values[0], values[1], values[2], values[3]), region["text"] == true)
         }
         imageRegions.keys.removeAll { kotlin.math.abs(it - pageIndexState.intValue) > 3 }
     }

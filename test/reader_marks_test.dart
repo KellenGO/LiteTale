@@ -19,6 +19,7 @@ import 'package:wild/sources/source_api.dart' as api;
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/ios_glass_theme.dart';
 import 'package:wild/widgets/reader_cover_view.dart';
+import 'package:wild/widgets/reader_illustration.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/reader_mark_selection.dart';
 import 'package:wild/widgets/reader_marks_panel.dart';
@@ -493,6 +494,103 @@ void main() {
     }),
   );
 
+  testWidgets('tap only consumes saved text, including curl hit regions', (
+    tester,
+  ) async {
+    const text = 'one two three four five six seven eight';
+    final viewport = GlobalKey();
+    final paragraph = GlobalKey();
+    final hits = ReaderImageHitRegistry(viewport);
+    final store = ReaderMarkStore(read: (_) async => '', write: (_, _) async {});
+    addTearDown(store.dispose);
+    final selection = ReaderMarkSelection(
+      viewport: viewport,
+      book: 'sample',
+      store: store,
+      chapterText: (_, _) => (text: text, encoded: false),
+      canSelect: (group) => group == 1,
+    );
+    addTearDown(selection.dispose);
+    var ordinaryTaps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GestureDetector(
+            onTapUp: (details) {
+              if (!selection.handleTap(details.globalPosition, 1)) ordinaryTaps++;
+            },
+            child: Stack(
+              key: viewport,
+              children: [
+                Positioned(
+                  left: 30,
+                  top: 180,
+                  width: 200,
+                  child: ReaderImageHitScope(
+                    registry: hits,
+                    child: ReaderMarkedRegion(
+                      selection: selection,
+                      group: 1,
+                      location: _location.at(0),
+                      text: text,
+                      child: RichText(
+                        key: paragraph,
+                        text: const TextSpan(text: text, style: TextStyle(fontSize: 16)),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned.fill(child: ReaderMarkLayer(selection: selection)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final render = paragraph.currentContext!.findRenderObject()! as RenderParagraph;
+    Offset glyph(int offset) => render.localToGlobal(
+      render.getBoxesForSelection(
+        TextSelection(baseOffset: offset, extentOffset: offset + 1),
+      ).single.toRect().center,
+    );
+    final point = glyph(16);
+    await tester.tapAt(point);
+    await tester.pumpAndSettle();
+    expect(ordinaryTaps, 1);
+    expect(hits.serialized, isEmpty);
+    for (final style in ReaderMarkStyle.values) {
+      await store.saveHighlight(
+        'sample',
+        _location.at(4),
+        quote: 'two three four five',
+        note: 'memo',
+        color: ReaderMarkColor.purple,
+        style: style,
+      );
+      await tester.pumpAndSettle();
+      expect(selection.handleTap(point, 0), isFalse);
+      await tester.tapAt(point);
+      await tester.pumpAndSettle();
+      expect(selection.value?.quote, 'two three four five');
+      expect(selection.value!.boxes.length, greaterThan(1));
+      expect(find.text('编辑笔记'), findsOneWidget);
+      expect(ordinaryTaps, 1);
+      selection.clear();
+      await tester.pumpAndSettle();
+      expect(hits.serialized.every((e) => e['text'] == true), isTrue);
+      expect(hits.openAt(Offset(point.dx / 800, point.dy / 600)), isTrue);
+      expect(selection.value?.quote, 'two three four five');
+      selection.clear();
+      await tester.pumpAndSettle();
+    }
+    await tester.tapAt(glyph(1));
+    await tester.pumpAndSettle();
+    expect(ordinaryTaps, 2);
+    expect(selection.value, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(hits.regions, isEmpty);
+  });
+
   testWidgets('EPUB selection uses the asynchronously loaded DOM glyphs', (
     tester,
   ) async {
@@ -585,6 +683,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.longPressAt(point);
     await tester.pumpAndSettle();
+    expect(selection.value?.quote, '当前页');
+    expect(geometryReads, 1);
+    await tester.tap(find.byKey(const ValueKey('mark-style-wavy')));
+    await tester.pumpAndSettle();
+    selection.clear();
+    await tester.pumpAndSettle();
+    expect(selection.handleTap(point, 1), isTrue);
     expect(selection.value?.quote, '当前页');
     expect(geometryReads, 1);
   });
