@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../src/rust/api/database.dart';
@@ -146,18 +148,10 @@ class ThemeCubit extends Cubit<ReaderTheme> {
     required Color background,
     required Color text,
   }) async {
-    try {
-      await _write(
-        key: dark ? _keyDarkBackgroundColor : _keyLightBackgroundColor,
-        value: background.toARGB32().toString(),
-      );
-      await _write(
-        key: dark ? _keyDarkTextColor : _keyLightTextColor,
-        value: text.toARGB32().toString(),
-      );
-    } catch (_) {
-      // Keep the visible choice if persistence is temporarily unavailable.
-    }
+    await _write(
+      key: dark ? 'reader_dark_paper_pair' : 'reader_light_paper_pair',
+      value: jsonEncode([background.toARGB32(), text.toARGB32()]),
+    );
     if (isClosed) return;
     emit(
       ReaderTheme(

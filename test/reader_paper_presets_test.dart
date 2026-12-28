@@ -29,6 +29,30 @@ import 'package:wild/widgets/reader_settings_binding.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  for (final dark in [false, true]) {
+    test('paper pair writes once and preserves state on failure (dark=$dark)', () async {
+      final writes = <String>[];
+      final theme = ThemeCubit(write: ({required key, required value}) async {
+        writes.add('$key=$value');
+        throw StateError('storage full');
+      });
+      addTearDown(theme.close);
+      final before = theme.state;
+      await expectLater(
+        theme.updatePaperColors(
+          dark: dark,
+          background: Colors.white,
+          text: Colors.black,
+        ),
+        throwsStateError,
+      );
+      expect(theme.state, same(before));
+      expect(writes, [
+        'reader_${dark ? 'dark' : 'light'}_paper_pair=[4294967295,4278190080]',
+      ]);
+    });
+  }
+
   group('wcagContrastRatio & curated presets', () {
     test('computes accurate contrast ratios and all presets meet AAA', () {
       expect(wcagContrastRatio(Colors.white, Colors.black), closeTo(21.0, 0.1));
