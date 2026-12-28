@@ -36,6 +36,7 @@ Map<String, Object?> _nativeCommentsConfiguration(
       {
         'id': 'comment:${comment.key}',
         'kind': 'comment',
+        'copyLabel': context.ui('复制评论'),
         'title':
             comment.userName.isEmpty ? context.ui('读者') : comment.userName,
         'description': comment.createdAt,
@@ -124,6 +125,20 @@ Future<void> showComicChapterComments(
       updates: cubit.stream.where((_) => context.mounted).map(buildConfig),
       onChange: (event) async {
         final id = event['id'];
+        if (event['value'] == 'copy') {
+          for (final item in cubit.state.items) {
+            if ('comment:${item.key}' == id) {
+              try {
+                await Clipboard.setData(ClipboardData(text: item.text));
+              } on PlatformException {
+                if (!context.mounted) return const {};
+                return {'error': context.ui('操作未能完成，请重试')};
+              }
+              break;
+            }
+          }
+          return const {};
+        }
         if (id == 'more') {
           await cubit.load();
         } else if (id == 'retry') {

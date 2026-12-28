@@ -598,6 +598,31 @@ void main() {
       expect(footerRows.single['id'], 'more');
       expect(footerRows.single['stayOpen'], isTrue);
 
+      expect(commentRows.first['copyLabel'], '复制评论');
+      String? copied;
+      final clipboard = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      clipboard.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(() => clipboard.setMockMethodCallHandler(SystemChannels.platform, null));
+      await clipboard.handlePlatformMessage(
+        AppleReaderPanel.channel.name,
+        AppleReaderPanel.channel.codec.encodeMethodCall(
+          MethodCall('change', {
+            'session': sessionId,
+            'id': commentRows.last['id'],
+            'value': 'copy',
+          }),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+      expect(copied, 'ch-uuid-1 评论 5');
+      expect(cubit.state.items, hasLength(6));
+
       // Trigger native "more" pagination event via MethodChannel and expect live update.
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

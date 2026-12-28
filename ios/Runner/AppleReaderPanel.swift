@@ -584,6 +584,16 @@ private struct ReaderNativeRow: View {
                 .lineLimit(1)
             }
           }
+          if let label = row.data["copyLabel"] as? String {
+            Button {
+              model.commit(row, "copy")
+            } label: {
+              Label(label, systemImage: "doc.on.doc")
+                .font(.subheadline)
+                .frame(minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+          }
           Text(row.text)
             .font(.body)
             .foregroundColor(.primary)
