@@ -51,7 +51,8 @@ Future<ComicReadingLocation?> showComicReadingDirectory(
     markRows.add({
       'id': id,
       'kind': 'chapter',
-      'title': '${loc.chapterName} · 第 ${loc.pageIndex + 1} 页',
+      'title':
+          '${loc.chapterName} · ${context.uiFormat('第 {0} 页', [loc.pageIndex + 1])}',
       'value':
           currentChapterId == loc.chapterId &&
           currentPageIndex == loc.pageIndex,
@@ -76,11 +77,15 @@ Future<ComicReadingLocation?> showComicReadingDirectory(
       context,
       configuration:
           () => {
-            'title': '目录与书签',
+            'title': context.ui('目录与书签'),
+            'directory': AppleReaderPanel.directoryControls(
+              context,
+              descending: reverseOrder,
+            ),
             'dark': Theme.of(context).brightness == Brightness.dark,
             'accent': Theme.of(context).colorScheme.primary.toARGB32(),
             'sections': [
-              {'title': '页书签', 'rows': markRows},
+              {'title': context.ui('页书签'), 'rows': markRows},
               {'title': context.ui('目录'), 'rows': chapterRows},
             ],
           },
@@ -89,6 +94,7 @@ Future<ComicReadingLocation?> showComicReadingDirectory(
   }
   if (!context.mounted) return null;
   final animate = !MediaQuery.disableAnimationsOf(context);
+  final controller = ScrollController();
   final route = PageRouteBuilder<ComicReadingLocation>(
     transitionDuration: animate ? readerPanelSlideDuration : Duration.zero,
     reverseTransitionDuration:
@@ -99,34 +105,23 @@ Future<ComicReadingLocation?> showComicReadingDirectory(
       return IosTopBarScaffold(
         backgroundColor: usesMaterialYou ? colors.surfaceContainerLow : null,
         appBar: settingsAppBar(context, context.ui('目录与书签')),
-        body: ListView.builder(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 24),
-          itemCount: markRows.length + chapterRows.length + 2,
-          itemBuilder: (context, index) {
-            if (index == 0 || index == markRows.length + 1) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
-                child: Text(
-                  index == 0 ? context.ui('页书签') : context.ui('目录'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: usesMaterialYou ? colors.primary : null,
-                    fontWeight:
-                        usesMaterialYou ? FontWeight.w700 : FontWeight.w600,
-                  ),
-                ),
-              );
-            }
-            final isMark = index <= markRows.length;
-            final row =
-                isMark
-                    ? markRows[index - 1]
-                    : chapterRows[index - markRows.length - 2];
+        body: ComicChapterPanel(
+          chapters: chapters,
+          descending: reverseOrder,
+          currentChapterId: currentChapterId,
+          scrollController: controller,
+          onSelect:
+              (chapter) =>
+                  Navigator.pop(context, ComicReadingLocation(chapter.id, 0)),
+          bookmarkCount: markRows.length,
+          bookmarkBuilder: (context, index) {
+            final row = markRows[index];
             final selected = row['value'] == true;
             if (!usesMaterialYou) {
               return ListTile(
                 title: Text(row['title'] as String),
                 selected: selected,
-                leading: isMark ? const Icon(Icons.bookmark) : null,
+                leading: const Icon(Icons.bookmark),
                 onTap: () => Navigator.pop(context, byId[row['id']]),
               );
             }
@@ -149,16 +144,11 @@ Future<ComicReadingLocation?> showComicReadingDirectory(
                   selectedColor: colors.onSecondaryContainer,
                   tileColor: Colors.transparent,
                   selectedTileColor: Colors.transparent,
-                  leading:
-                      isMark
-                          ? Icon(
-                            Icons.bookmark_rounded,
-                            color:
-                                selected
-                                    ? colors.onSecondaryContainer
-                                    : colors.primary,
-                          )
-                          : null,
+                  leading: Icon(
+                    Icons.bookmark_rounded,
+                    color:
+                        selected ? colors.onSecondaryContainer : colors.primary,
+                  ),
                   trailing:
                       selected
                           ? Icon(
@@ -190,5 +180,6 @@ Future<ComicReadingLocation?> showComicReadingDirectory(
   );
   final picked = await Navigator.of(context).push(route);
   await route.completed;
+  controller.dispose();
   return picked;
 }

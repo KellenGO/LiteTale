@@ -959,8 +959,9 @@ Future<ComicChapter?> showComicChapterPickerSheet(
     snapToPages: Theme.of(context).platform == TargetPlatform.android,
     handleKey: const ValueKey('comic-reader-chapter-drag-handle'),
     builder:
-        (context, controller, handle) => _ComicChapterPanel(
-          chapters: list,
+        (context, controller, handle) => ComicChapterPanel(
+          chapters: chapters,
+          descending: reverseOrder,
           currentChapterId: currentChapterId,
           scrollController: controller,
           dragHandle: handle,
@@ -977,8 +978,12 @@ Future<ComicChapter?> showComicChapterPickerSheet(
   return showReaderMaterialSheet<ComicChapter>(context, sheet);
 }
 
-class _ComicChapterPanel extends StatefulWidget {
-  const _ComicChapterPanel({
+class ComicChapterPanel extends StatefulWidget {
+  const ComicChapterPanel({
+    super.key,
+    required this.descending,
+    this.bookmarkCount = 0,
+    this.bookmarkBuilder,
     required this.chapters,
     required this.currentChapterId,
     required this.scrollController,
@@ -991,16 +996,24 @@ class _ComicChapterPanel extends StatefulWidget {
   final ScrollController scrollController;
   final ValueChanged<ComicChapter> onSelect;
   final Widget? dragHandle;
+  final bool descending;
+  final int bookmarkCount;
+  final IndexedWidgetBuilder? bookmarkBuilder;
 
   @override
-  State<_ComicChapterPanel> createState() => _ComicChapterPanelState();
+  State<ComicChapterPanel> createState() => _ComicChapterPanelState();
 }
 
-class _ComicChapterPanelState extends State<_ComicChapterPanel> {
+class _ComicChapterPanelState extends State<ComicChapterPanel> {
   final _searchController = TextEditingController();
   late List<ComicChapter> _visible;
   String _query = '';
-  bool _reversed = false;
+  late bool _reversed = widget.descending;
+
+  // The bookmark header, bookmark rows and directory header precede chapters.
+  int get _prefix => widget.bookmarkCount > 0 && _query.trim().isEmpty
+      ? widget.bookmarkCount + 2
+      : 0;
   bool _positioned = false;
 
   double _rowExtent(BuildContext context) =>
@@ -1013,7 +1026,7 @@ class _ComicChapterPanelState extends State<_ComicChapterPanel> {
   }
 
   @override
-  void didUpdateWidget(_ComicChapterPanel oldWidget) {
+  void didUpdateWidget(ComicChapterPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.chapters != widget.chapters) {
       _rebuildVisible();
@@ -1066,7 +1079,7 @@ class _ComicChapterPanelState extends State<_ComicChapterPanel> {
     final index = _visible.indexWhere((ch) => ch.id == widget.currentChapterId);
     if (index < 0) return;
     final extent = _rowExtent(context);
-    final target = (index * extent - 48).clamp(
+    final target = ((index + _prefix) * extent - 48).clamp(
       0.0,
       widget.scrollController.position.maxScrollExtent,
     );
@@ -1085,7 +1098,7 @@ class _ComicChapterPanelState extends State<_ComicChapterPanel> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final extent = _rowExtent(context);
-    if (!_positioned) {
+    if (!_positioned && widget.bookmarkCount == 0) {
       _positioned = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !widget.scrollController.hasClients) return;
@@ -1114,7 +1127,7 @@ class _ComicChapterPanelState extends State<_ComicChapterPanel> {
           top: false,
           child: Column(
             children: [
-              if (Theme.of(context).platform == TargetPlatform.android)
+              if (widget.bookmarkCount > 0 || Theme.of(context).platform == TargetPlatform.android)
                 widget.dragHandle ?? const SizedBox.shrink()
               else ...[
                 widget.dragHandle ??
@@ -1148,7 +1161,7 @@ class _ComicChapterPanelState extends State<_ComicChapterPanel> {
                   ),
                 ),
               ],
-              if (widget.chapters.length > 1)
+              if (widget.chapters.length > 1 || (widget.bookmarkCount > 0 && widget.chapters.isNotEmpty))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
                   child: Row(
@@ -1239,7 +1252,7 @@ class _ComicChapterPanelState extends State<_ComicChapterPanel> {
                     context,
                   ).copyWith(overscroll: false),
                   child:
-                      _visible.isEmpty
+                      _visible.isEmpty && _prefix == 0
                           ? ListView(
                             controller: widget.scrollController,
                             padding: const EdgeInsets.symmetric(
@@ -1266,8 +1279,24 @@ class _ComicChapterPanelState extends State<_ComicChapterPanel> {
                           : ListView.builder(
                             controller: widget.scrollController,
                             itemExtent: extent,
-                            itemCount: _visible.length,
-                            itemBuilder: (context, index) {
+                            itemCount: _prefix + _visible.length,
+                            itemBuilder: (context, position) {
+                              if (position < _prefix) {
+                                if (position == 0 || position == _prefix - 1) {
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 22),
+                                    child: Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: Text(
+                                        position == 0 ? context.ui('页书签') : context.ui('目录'),
+                                        style: Theme.of(context).textTheme.titleSmall,
+                                      ),
+                                    ),
+                                  );
+                                }
+                                return widget.bookmarkBuilder!(context, position - 1);
+                              }
+                              final index = position - _prefix;
                               final ch = _visible[index];
                               final selected = ch.id == widget.currentChapterId;
                               return Padding(
