@@ -934,4 +934,66 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeRead chrome respects iPhone landscape notch & home-indicator safe areas (844x390)',
+    (tester) async {
+      const landscape = Size(844, 390);
+      await tester.binding.setSurfaceSize(landscape);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = WeReadChromeController();
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: landscape,
+            padding: EdgeInsets.only(left: 47, right: 47, bottom: 21),
+          ),
+          child: _buildHost(
+            child: Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: WeReadTopBar(
+                    visible: true,
+                    title: '横屏安全区测试书名',
+                    palette: palette,
+                    isBookmarked: true,
+                    onBack: () {},
+                    onToggleBookmark: () {},
+                    onSearch: () {},
+                    onMore: () {},
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: WeReadBottomBar(
+                    visible: true,
+                    controller: controller,
+                    palette: palette,
+                    isDark: false,
+                    onCatalog: () {},
+                    onToggleNight: () {},
+                    progressPanelBuilder: (_) => const SizedBox.shrink(),
+                    themePanelBuilder: (_) => const SizedBox.shrink(),
+                    fontPanelBuilder: (_) => const SizedBox.shrink(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const ValueKey('weread-back'))).dx, greaterThanOrEqualTo(47));
+      expect(tester.getBottomRight(find.byKey(const ValueKey('weread-more'))).dx, lessThanOrEqualTo(844 - 47));
+      expect(tester.takeException(), isNull);
+      controller.dispose();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

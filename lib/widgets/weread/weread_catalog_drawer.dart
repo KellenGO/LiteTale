@@ -935,6 +935,10 @@ class _NotesTabState extends State<_NotesTab> {
                                     context,
                                   )?.showSnackBar(
                                     SnackBar(
+                                      behavior: SnackBarBehavior.floating,
+                                      duration: const Duration(
+                                        milliseconds: 1400,
+                                      ),
                                       content: Text(
                                         context.uiFormat('已复制 {0} 条笔记', [
                                           visible.length,
@@ -962,12 +966,34 @@ class _NotesTabState extends State<_NotesTab> {
               child:
                   visible.isEmpty
                       ? Center(
-                        child: Text(
-                          context.ui(all.isEmpty ? '还没有划线或想法' : '无筛选结果'),
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: palette.secondaryInk,
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              context.ui(all.isEmpty ? '还没有划线或想法' : '无筛选结果'),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: palette.secondaryInk,
+                              ),
+                            ),
+                            if (all.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              TextButton(
+                                key: const ValueKey(
+                                  'weread-notes-clear-filter',
+                                ),
+                                onPressed:
+                                    () => setState(() {
+                                      _colorFilter = null;
+                                      _notesOnly = false;
+                                    }),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: palette.accent,
+                                ),
+                                child: Text(context.ui('清除筛选')),
+                              ),
+                            ],
+                          ],
                         ),
                       )
                       : ListView.separated(

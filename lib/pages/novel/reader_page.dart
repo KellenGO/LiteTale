@@ -1526,7 +1526,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                         palette: weReadPalette!,
                         paused: _autoReadPaused,
                         speedLabel:
-                            '${weReadSettings.autoPageTurnSeconds.round()} 秒/页',
+                            '每页 ${weReadSettings.autoPageTurnSeconds.round()} 秒',
                         value: weReadSettings.autoPageTurnSeconds,
                         min: 3,
                         max: 30,
@@ -1539,7 +1539,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                         onDecrease: () {
                           _updateWeReadSettings(
                             (c) => c.copyWith(
-                              autoPageTurnSeconds: c.autoPageTurnSeconds + 1,
+                              autoPageTurnSeconds: c.autoPageTurnSeconds - 1,
                             ),
                           );
                           setState(() => _autoReadElapsedMs = 0);
@@ -1547,7 +1547,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                         onIncrease: () {
                           _updateWeReadSettings(
                             (c) => c.copyWith(
-                              autoPageTurnSeconds: c.autoPageTurnSeconds - 1,
+                              autoPageTurnSeconds: c.autoPageTurnSeconds + 1,
                             ),
                           );
                           setState(() => _autoReadElapsedMs = 0);
