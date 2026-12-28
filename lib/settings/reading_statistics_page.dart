@@ -4,6 +4,8 @@ import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/settings/reading_statistics.dart';
 import 'package:wild/settings/settings_widgets.dart';
@@ -14,6 +16,8 @@ import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/left_aligned_scrollable.dart';
 import 'package:wild/widgets/platform_controls.dart';
+
+part 'reading_review.dart';
 
 class _SourceFilterChoice {
   const _SourceFilterChoice(this.source);
@@ -122,7 +126,7 @@ class _ReadingStatisticsPageState extends State<ReadingStatisticsPage> {
         final cubit = context.read<ReadingStatisticsCubit>();
         final snapshot = _snapshotFor(cubit, state);
         final today = _dateOnly(cubit.currentTime);
-        final sourceName = _source?.label ?? '全部书源';
+        final sourceName = _source?.label ?? context.ui('全部书源');
         return IosTopBarScaffold(
           appBar: settingsAppBar(
             context,
@@ -189,11 +193,30 @@ class _StatisticsOverview extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-            child: Text(
-              context.uiField('统计书源', sourceName),
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Text(
+                  context.uiField('统计书源', sourceName),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                if (snapshot.totalSeconds > 0)
+                  AppButton.textIcon(
+                    key: const ValueKey('statistics-review'),
+                    icon: Icon(usesAppleGlass
+                        ? CupertinoIcons.calendar
+                        : Icons.calendar_month_outlined),
+                    label: Text(context.ui('年度回顾')),
+                    onPressed: () => openSettingsPage(
+                      context,
+                      _ReadingReview(snapshot: snapshot, sourceName: sourceName),
+                    ),
+                  ),
+              ],
             ),
           ),
           if (warning != null) ...[
@@ -1473,7 +1496,7 @@ class _TopBooksCard extends StatelessWidget {
                                           runSpacing: 2,
                                           children: [
                                             Text(
-                                              _formatDuration(entry.value),
+                                              _reviewDuration(context, entry.value),
                                               style: textTheme.labelSmall
                                                   ?.copyWith(
                                                     color:

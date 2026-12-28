@@ -245,6 +245,29 @@ class ReadingStatisticsSnapshot {
 
   int secondsForDay(DateTime date) => secondsByDay[_dateOnly(date)] ?? 0;
 
+  /// Use each duration bucket's local calendar date, even for a session that
+  /// started in the previous month or year.
+  ReadingStatisticsSnapshot calendarPeriod(int year, {int? month}) =>
+      ReadingStatisticsSnapshot._fromEvents(
+        List.unmodifiable(events.where((event) {
+          final date = event.occurredAt;
+          return date.year == year && (month == null || date.month == month);
+        })),
+      );
+
+  DateTime? get busiestDay {
+    DateTime? best;
+    var seconds = 0;
+    for (final entry in secondsByDay.entries) {
+      if (entry.value > seconds ||
+          (entry.value == seconds && best != null && entry.key.isBefore(best))) {
+        best = entry.key;
+        seconds = entry.value;
+      }
+    }
+    return best;
+  }
+
   Map<int, int> hoursForDay(DateTime date) =>
       secondsByDayAndHour[_dateOnly(date)] ?? const <int, int>{};
 
