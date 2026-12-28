@@ -13,6 +13,7 @@ import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/reader_mark_selection.dart';
+import 'package:wild/widgets/reader_mark_paint.dart';
 import 'package:wild/widgets/reader_quote_card.dart';
 import 'package:wild/settings/settings_widgets.dart' show openSettingsPage;
 
@@ -179,29 +180,22 @@ class ReaderMarkLayer extends StatefulWidget {
 }
 
 class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
-  ReaderTextSelection? _palette;
   bool _busy = false;
   ReaderMarkSelection get _selection => widget.selection;
 
   Future<void> _highlight(
     ReaderTextSelection target,
-    ReaderMarkColor color, {
-    bool showPalette = true,
-  }) async {
+    ReaderMarkColor color,
+    ReaderMarkStyle style,
+  ) async {
     if (_busy) return;
-    setState(() {
-      _busy = true;
-      _palette = target;
-    });
+    setState(() => _busy = true);
     try {
-      await _save(target, color);
+      await _save(target, color, style: style);
       _selection.lastColor = color;
-      if (!showPalette && mounted && identical(_palette, target)) {
-        setState(() => _palette = null);
-      }
+      _selection.lastStyle = style;
     } catch (_) {
       if (mounted) {
-        setState(() => _palette = null);
         showReaderMarkError(context, '高亮保存失败，请重试');
       }
     } finally {
@@ -212,12 +206,14 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
   Future<void> _save(
     ReaderTextSelection target,
     ReaderMarkColor color, {
+    required ReaderMarkStyle style,
     String? note,
   }) => _selection.store.saveHighlight(
     _selection.book,
     target.location,
     quote: target.quote,
     color: color,
+    style: style,
     note: note,
     encodedQuote: target.encoded,
     matchId: _selection.matching(target)?.id,
@@ -239,6 +235,7 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
         await _save(
           target,
           existing?.color ?? _selection.lastColor,
+          style: existing?.style ?? _selection.lastStyle,
           note: note,
         );
       }
@@ -300,7 +297,7 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
     }
     final origin = viewport.localToGlobal(Offset.zero);
     final boxes = target.boxes.map((r) => r.shift(-origin)).toList();
-    final hasPalette = identical(_palette, target);
+    final saved = _selection.matching(target);
     final colors = Theme.of(context).colorScheme;
     final accent =
         usesAppleGlass
@@ -313,13 +310,12 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        if (!hasPalette) ...[
+        if (saved == null)
           IgnorePointer(
             child: CustomPaint(painter: _SelectionPaint(boxes, accent)),
           ),
-          _grip(boxes.first.topLeft, accent, leading: true),
-          _grip(boxes.last.bottomRight, accent, leading: false),
-        ],
+        _grip(boxes.first.topLeft, accent, leading: true),
+        _grip(boxes.last.bottomRight, accent, leading: false),
         CustomSingleChildLayout(
           delegate: _MenuPosition(bounds, media.padding),
           child: TweenAnimationBuilder<double>(
@@ -335,7 +331,7 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
                   scale: scale,
                   child: child,
                 ),
-            child: _menu(context, target, hasPalette, reduceMotion),
+            child: _menu(context, target, saved),
           ),
         ),
       ],
@@ -374,11 +370,10 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
   Widget _menu(
     BuildContext context,
     ReaderTextSelection target,
-    bool palette,
-    bool reduced,
+    ReaderMark? existing,
   ) {
-    final existing = _selection.matching(target);
     final color = existing?.color ?? _selection.lastColor;
+    final style = existing?.style ?? _selection.lastStyle;
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final divider = VerticalDivider(
@@ -402,85 +397,125 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
             ),
           ),
         );
-    final content = SizedBox(
-      width: palette || existing == null ? 224 : 286,
-      height: 48,
-      child: AnimatedSwitcher(
-        duration: reduced ? Duration.zero : _markMotion,
-        switchInCurve: _markEaseOut,
-        layoutBuilder:
-            (current, previous) => Stack(
-              fit: StackFit.expand,
-              children: [
-                for (final child in previous)
-                  IgnorePointer(child: ExcludeSemantics(child: child)),
-                if (current != null) current,
-              ],
-            ),
-        child:
-            palette
-                ? Row(
-                  key: const ValueKey('highlight-colors'),
-                  children: [
-                    for (final option in ReaderMarkColor.values)
-                      Expanded(
-                        child: IconButton(
-                          tooltip: option.label,
-                          isSelected: option == color,
-                          onPressed:
-                              _busy
-                                  ? null
-                                  : () => _highlight(
-                                    target,
-                                    option,
-                                    showPalette: false,
-                                  ),
-                          icon: Icon(
-                            Icons.circle,
-                            color: Color(option.argb),
-                            size: 22,
-                          ),
-                          selectedIcon: Icon(
-                            Icons.check_circle_rounded,
-                            color: Color(option.argb),
-                            size: 24,
-                          ),
-                        ),
-                      ),
-                  ],
-                )
-                : Row(
-                  key: const ValueKey('highlight-actions'),
-                  children: [
-                    action('高亮', () => _highlight(target, color)),
-                    divider,
-                    action('添加笔记', () => _note(target)),
-                    if (existing != null) ...[
-                      divider,
-                      action(
-                        '移除',
-                        () => _remove(target, existing),
-                        color: theme.colorScheme.error,
-                      ),
-                    ],
-                  ],
-                ),
-      ),
-    );
-    return usesAppleGlass
+    Widget surface(Widget child) => usesAppleGlass
         ? AppleGlassSurface(
           capsule: true,
-          tint: theme.colorScheme.surface.withValues(alpha: .48),
-          child: Material(type: MaterialType.transparency, child: content),
+          tint: theme.colorScheme.surface.withValues(alpha: .58),
+          child: Material(type: MaterialType.transparency, child: child),
         )
         : Material(
           color: theme.colorScheme.surfaceContainerHighest,
           elevation: 4,
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
-          child: content,
+          child: child,
         );
+    return SizedBox(
+      width: 370,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                for (final option in ReaderMarkStyle.values) ...[
+                  Expanded(
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: surface(
+                          IconButton(
+                            key: ValueKey('mark-style-${option.name}'),
+                            tooltip: context.ui(option.label),
+                            isSelected: style == option,
+                            padding: EdgeInsets.zero,
+                            onPressed: _busy ? null : () => _highlight(target, color, option),
+                            icon: CustomPaint(
+                              painter: _MarkSample(option, style == option ? Color(color.argb) : ink),
+                              child: SizedBox.square(
+                                dimension: 23,
+                                child: Center(
+                                  child: Text(
+                                    'A',
+                                    textScaler: TextScaler.noScaling,
+                                    style: TextStyle(fontSize: 20, height: 1, color: ink),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                const SizedBox(width: 4),
+                Expanded(
+                  flex: 5,
+                  child: surface(
+                    Row(
+                      children: [
+                        for (final option in ReaderMarkColor.values)
+                          Expanded(
+                            child: IconButton(
+                              tooltip: context.ui(option.label),
+                              padding: EdgeInsets.zero,
+                              isSelected: option == color,
+                              onPressed: _busy ? null : () => _highlight(target, option, style),
+                              icon: CircleAvatar(
+                                radius: 11,
+                                backgroundColor: Color(option.argb),
+                                child: option == color
+                                    ? const Icon(Icons.check_rounded, size: 17, color: Colors.black87)
+                                    : null,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          surface(
+            SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  if (existing == null)
+                    action(context.ui('高亮'), () => _highlight(target, color, style))
+                  else
+                    action(context.ui('移除'), () => _remove(target, existing),
+                        color: theme.colorScheme.error),
+                  divider,
+                  action(context.ui(existing?.note.isNotEmpty == true ? '编辑笔记' : '添加笔记'),
+                      () => _note(target)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
+}
+
+class _MarkSample extends CustomPainter {
+  const _MarkSample(this.style, this.color);
+  final ReaderMarkStyle style;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      paintReaderMark(canvas, Offset.zero & size, style, color);
+
+  @override
+  bool shouldRepaint(_MarkSample oldDelegate) =>
+      style != oldDelegate.style || color != oldDelegate.color;
 }
 
 class _MenuPosition extends SingleChildLayoutDelegate {

@@ -389,6 +389,7 @@ class _ReaderViewState extends State<_ReaderView> {
             mark.location.offset,
             mark.quote,
             mark.color,
+            mark.style,
             mark.note.isNotEmpty,
           ),
         ),

@@ -410,6 +410,16 @@ void main() {
       final highlighted = selection.value!.quote;
       await tester.tap(find.text('高亮'));
       await tester.pumpAndSettle();
+      final original = store.marks('lns:1').single;
+      expect(original.style, ReaderMarkStyle.highlight);
+      expect(original.toJson(), isNot(contains('style')));
+      for (final style in [ReaderMarkStyle.underline, ReaderMarkStyle.wavy]) {
+        await tester.tap(find.byKey(ValueKey('mark-style-${style.name}')));
+        await tester.pumpAndSettle();
+        final updated = store.marks('lns:1').single;
+        expect(updated.id, original.id);
+        expect(ReaderMark.fromJson(updated.toJson()).style, style);
+      }
       await tester.tap(find.byTooltip('粉色'));
       await tester.pumpAndSettle();
       expect(haptics, hasLength(hapticsPerSelection));
@@ -433,6 +443,7 @@ void main() {
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
       expect(store.marks('lns:1').single.note, '这段值得记下来');
+      expect(store.marks('lns:1').single.style, ReaderMarkStyle.wavy);
       expect(store.marks('lns:1').single.color, ReaderMarkColor.pink);
       await tester.tap(find.text('打开标记'));
       await tester.pumpAndSettle();

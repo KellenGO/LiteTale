@@ -164,6 +164,7 @@ class ReaderMarkStore extends ChangeNotifier {
     ReaderMarkLocation location, {
     required String quote,
     required ReaderMarkColor color,
+    ReaderMarkStyle? style,
     String? note,
     bool encodedQuote = false,
     String? matchId,
@@ -191,6 +192,7 @@ class ReaderMarkStore extends ChangeNotifier {
       createdAt: existing?.createdAt ?? DateTime.now(),
       quote: quote,
       color: color,
+      style: style ?? existing?.style ?? ReaderMarkStyle.highlight,
       note: note ?? existing?.note ?? '',
       encodedQuote: encodedQuote,
       pageNumber: pageNumber ?? existing?.pageNumber,

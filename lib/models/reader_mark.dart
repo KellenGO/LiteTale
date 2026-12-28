@@ -3,6 +3,15 @@ typedef ReaderMarkChapterText = ({String text, bool encoded});
 
 enum ReaderMarkAxis { text, epubDom, page }
 
+enum ReaderMarkStyle {
+  highlight('荧光笔'),
+  underline('下划线'),
+  wavy('波浪线');
+
+  const ReaderMarkStyle(this.label);
+  final String label;
+}
+
 enum ReaderMarkColor {
   yellow('黄色', 0xffedc83e),
   green('绿色', 0xff86c465),
@@ -74,6 +83,7 @@ class ReaderMark {
     this.quote = '',
     this.note = '',
     this.color,
+    this.style = ReaderMarkStyle.highlight,
     this.encodedQuote = false,
     this.pageNumber,
   });
@@ -84,6 +94,7 @@ class ReaderMark {
   final ReaderMarkLocation location;
   final DateTime createdAt;
   final ReaderMarkColor? color;
+  final ReaderMarkStyle style;
   final bool encodedQuote;
 
   /// Chapter-local page at the last save in paginated mode, for display only.
@@ -108,6 +119,7 @@ class ReaderMark {
     createdAt: createdAt,
     quote: quote,
     color: color,
+    style: style,
     note: value,
     encodedQuote: encodedQuote,
     pageNumber: pageNumber,
@@ -118,6 +130,7 @@ class ReaderMark {
     'location': location.toJson(),
     'createdAt': createdAt.millisecondsSinceEpoch,
     if (color != null) 'color': color!.name,
+    if (!isBookmark && style != ReaderMarkStyle.highlight) 'style': style.name,
     if (quote.isNotEmpty) 'quote': quote,
     if (note.isNotEmpty) 'note': note,
     if (encodedQuote) 'encodedQuote': true,
@@ -139,6 +152,9 @@ class ReaderMark {
       location: ReaderMarkLocation.fromJson(value['location'] as Map),
       createdAt: DateTime.fromMillisecondsSinceEpoch(value['createdAt'] as int),
       color: color == null ? null : ReaderMarkColor.values.byName(color),
+      style: ReaderMarkStyle.values
+          .where((style) => style.name == value['style'])
+          .firstOrNull ?? ReaderMarkStyle.highlight,
       quote: quote,
       note: note,
       encodedQuote: value['encodedQuote'] == true,

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:wild/models/reader_mark.dart';
 import 'package:wild/services/reader_mark_store.dart';
 import 'package:wild/widgets/reader_styled_paragraph.dart';
+import 'package:wild/widgets/reader_mark_paint.dart';
 
 typedef ReaderMarkTextLookup =
     ReaderMarkChapterText? Function(
@@ -59,6 +60,7 @@ class ReaderMarkSelection extends ValueNotifier<ReaderTextSelection?> {
       <(ReaderMarkChapter, ReaderMarkAxis), (String, List<_MarkRange>)>{};
   List<ReaderMark>? _revision;
   ReaderMarkColor lastColor = ReaderMarkColor.green;
+  ReaderMarkStyle lastStyle = ReaderMarkStyle.highlight;
   int _intent = 0;
   int get intent => _intent;
 
@@ -535,18 +537,14 @@ class _MarkRenderBox extends RenderProxyBox {
           (range.end - base).clamp(0, _length),
         );
         final color = Color(range.mark.color!.argb);
-        final fill =
-            Paint()..color = color.withValues(alpha: styled ? .32 : .48);
         for (final rect in boxes) {
-          if (rect.width > 0) {
-            context.canvas.drawRRect(
-              RRect.fromRectAndRadius(
-                rect.shift(offset),
-                const Radius.circular(3),
-              ),
-              fill,
-            );
-          }
+          paintReaderMark(
+            context.canvas,
+            rect.shift(offset),
+            range.mark.style,
+            color,
+            overText: styled,
+          );
         }
         if (range.mark.note.isNotEmpty &&
             range.start >= base &&
