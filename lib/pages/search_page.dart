@@ -139,7 +139,6 @@ class _SearchPageState extends State<SearchPage> {
       return;
     }
     final page = more ? _results!.currentPage + 1 : 1;
-    final timeoutMsg = context.ui('搜索超时，请检查网络后重试');
     final request = ++_request;
     _readRequest?.cancel();
     _releaseSearchChallenge();
@@ -170,7 +169,11 @@ class _SearchPageState extends State<SearchPage> {
             .timeout(
               const Duration(seconds: 135),
               onTimeout: () {
-                final error = Exception(timeoutMsg);
+                final error = Exception(
+                  mounted
+                      ? context.ui('搜索超时，请检查网络后重试')
+                      : '搜索超时，请检查网络后重试',
+                );
                 readRequest.cancel(error);
                 throw error;
               },
