@@ -1683,14 +1683,16 @@ class AppStatusBanner extends StatelessWidget {
     final apple = usesAppleGlass;
     final bg =
         isError
-            ? colors.errorContainer.withValues(alpha: dark ? 0.42 : 0.78)
+            ? (apple
+                ? colors.errorContainer
+                : colors.errorContainer.withValues(alpha: dark ? 0.42 : 0.78))
             : (apple
                 ? colors.primary.withValues(alpha: .10)
                 : colors.secondaryContainer.withValues(alpha: .72));
-    final fg =
-        isError
-            ? colors.onErrorContainer
-            : (apple ? colors.primary : colors.onSecondaryContainer);
+    final fg = apple
+        ? colors.onSurface
+        : (isError ? colors.onErrorContainer : colors.onSecondaryContainer);
+    final iconColor = apple && isError ? colors.error : fg;
     final icon =
         apple
             ? (isError
@@ -1717,7 +1719,7 @@ class AppStatusBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Icon(icon, size: 18, color: fg),
+            Icon(icon, size: 18, color: iconColor),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

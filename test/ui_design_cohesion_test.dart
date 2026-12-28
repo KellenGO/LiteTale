@@ -7,6 +7,7 @@ import 'package:wild/l10n/app_strings.dart';
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/ios_glass_theme.dart';
 import 'package:wild/theme/material_you.dart';
+import 'package:wild/theme/reader_paper_presets.dart';
 import 'package:wild/widgets/comics/comic_reader_menus.dart';
 import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/platform_controls.dart';
@@ -45,6 +46,36 @@ Widget _host(
 );
 
 void main() {
+  testWidgets(
+    'iOS status messages stay legible over light and dark grouped surfaces',
+    (tester) async {
+      for (final brightness in Brightness.values) {
+        final colors = iosGlassTheme(brightness).colorScheme;
+        for (final error in [true, false]) {
+          await tester.pumpWidget(
+            _host(
+              AppStatusBanner(message: '状态', isError: error),
+              platform: TargetPlatform.iOS,
+              brightness: brightness,
+            ),
+          );
+          await tester.pumpAndSettle();
+          final shape = tester.widget<DecoratedBox>(find.descendant(
+            of: find.byType(AppStatusBanner),
+            matching: find.byType(DecoratedBox),
+          )).decoration as ShapeDecoration;
+          final fg = tester.widget<Text>(find.text('状态')).style!.color!;
+          if (error) expect(shape.color, colors.errorContainer);
+          for (final base in [colors.surface, colors.surfaceContainerLowest]) {
+            final bg = Color.alphaBlend(shape.color!, base);
+            expect(wcagContrastRatio(bg, fg), greaterThanOrEqualTo(4.5));
+          }
+        }
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     for (final brightness in [Brightness.light, Brightness.dark]) {
       testWidgets(
