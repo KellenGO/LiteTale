@@ -1022,18 +1022,12 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     final items = _marks.store.marks(_marks.book);
     if (!mounted) return;
     if (items.isEmpty) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(context.ui('这本书还没有划线或书签'))),
-      );
+      _showWeReadToast(context.ui('这本书还没有划线或书签'));
       return;
     }
     await Clipboard.setData(ClipboardData(text: formatMarksAsMarkdown(items)));
     if (mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(context.uiFormat('已复制 {0} 条笔记与书签', [items.length])),
-        ),
-      );
+      _showWeReadToast(context.uiFormat('已复制 {0} 条笔记与书签', [items.length]));
     }
   }
 
@@ -1284,7 +1278,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
             )
             : null;
     final bookshelfCubit =
-        isWeRead ? widget.panelContext.read<BookshelfCubit?>() : null;
+        isWeRead ? context.watch<BookshelfCubit?>() : null;
     final canAddToShelf =
         isWeRead &&
         _bookSource != SourceId.localEpub &&
@@ -1586,22 +1580,19 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                               ),
                               showAddToShelf: canAddToShelf,
                               onAddToShelf: () async {
-                                final messenger = ScaffoldMessenger.maybeOf(
-                                  context,
-                                );
                                 final okText = context.ui('已加入书架');
                                 final failText = context.ui('加入书架失败');
                                 try {
                                   await bookshelfCubit!.addToBookshelf(
                                     loadedState.aid,
                                   );
-                                  messenger?.showSnackBar(
-                                    SnackBar(content: Text(okText)),
-                                  );
+                                  if (mounted) {
+                                    _showWeReadToast(okText);
+                                  }
                                 } catch (_) {
-                                  messenger?.showSnackBar(
-                                    SnackBar(content: Text(failText)),
-                                  );
+                                  if (mounted) {
+                                    _showWeReadToast(failText);
+                                  }
                                 }
                               },
                               onBack: () => Navigator.pop(context),

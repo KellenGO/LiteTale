@@ -414,6 +414,11 @@ class _DrawerTab extends StatelessWidget {
             children: [
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.25),
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
@@ -1054,7 +1059,14 @@ class _NotesTabState extends State<_NotesTab> {
                                               ClipboardData(text: payload),
                                             );
                                             messenger?.showSnackBar(
-                                              SnackBar(content: Text(notice)),
+                                              SnackBar(
+                                                content: Text(notice),
+                                                behavior:
+                                                    SnackBarBehavior.floating,
+                                                duration: const Duration(
+                                                  milliseconds: 1400,
+                                                ),
+                                              ),
                                             );
                                           },
                                           child: Padding(

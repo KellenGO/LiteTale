@@ -788,4 +788,150 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeReadCatalogDrawer (3 tabs with badges), SearchSheet, and MoreSheet fit 320x568 @ 1.4x',
+    (tester) async {
+      const seSize = Size(320, 568);
+      await tester.binding.setSurfaceSize(seSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final memory = <String, String>{};
+      final store = ReaderMarkStore(
+        read: (k) async => memory[k] ?? '',
+        write: (k, v) async => memory[k] = v,
+      );
+      await store.addBookmark(
+        '100',
+        const ReaderMarkLocation(
+          (aid: '100', cid: 'c1'),
+          '第一章 隧道',
+          ReaderMarkAxis.text,
+          0,
+        ),
+        quote: '穿过县界长长的隧道',
+        pageNumber: 1,
+      );
+      await store.saveHighlight(
+        '100',
+        const ReaderMarkLocation(
+          (aid: '100', cid: 'c1'),
+          '第一章 隧道',
+          ReaderMarkAxis.text,
+          8,
+        ),
+        quote: '便是雪国。',
+        color: ReaderMarkColor.green,
+        note: '开篇',
+        pageNumber: 1,
+      );
+      final volumes = _sampleVolumes('100');
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: seSize,
+            textScaler: TextScaler.linear(1.4),
+          ),
+          child: _buildHost(
+            child: Builder(
+              builder:
+                  (context) => Column(
+                    children: [
+                      TextButton(
+                        onPressed: () => showWeReadCatalogDrawer(
+                          context,
+                          novelInfo: _sampleNovel(),
+                          source: SourceId.wenku8,
+                          volumes: volumes,
+                          currentAid: '100',
+                          currentCid: 'c1',
+                          bookProgress: WeReadBookProgress(
+                            volumes: volumes,
+                            currentAid: '100',
+                            currentCid: 'c1',
+                            chapterFraction: 0.3,
+                          ),
+                          palette: palette,
+                          markStore: store,
+                          bookId: '100',
+                          isCurrentBookmarked: true,
+                          onToggleCurrentBookmark: () async {},
+                        ),
+                        child: const Text('drawer'),
+                      ),
+                      TextButton(
+                        onPressed: () => showWeReadSearchSheet(
+                          context,
+                          volumes: volumes,
+                          source: SourceId.localEpub,
+                          palette: palette,
+                          initialQuery: '隧道',
+                          loadChapterText:
+                              (_, _) async => '穿过县界长长的隧道，便是雪国。',
+                        ),
+                        child: const Text('search'),
+                      ),
+                      TextButton(
+                        onPressed: () => showWeReadMoreSheet(
+                          context,
+                          novelInfo: _sampleNovel(),
+                          source: SourceId.wenku8,
+                          palette: palette,
+                          bookProgress: WeReadBookProgress(
+                            volumes: volumes,
+                            currentAid: '100',
+                            currentCid: 'c1',
+                            chapterFraction: 0.3,
+                          ),
+                          readSettings: () => const WeReadReaderSettings(),
+                          onUpdateSettings: (_) {},
+                          readPreferences: () => const SettingsPreferences(),
+                          onUpdatePreferences: (_) {},
+                          readPageEffect: () => ReaderPageEffect.slide,
+                          onSetPageEffect: (_) {},
+                          onStartAutoRead: () {},
+                          onExportNotes: () {},
+                          onResetTypography: () async {},
+                          onLayoutChanged: () async {},
+                        ),
+                        child: const Text('more'),
+                      ),
+                    ],
+                  ),
+            ),
+          ),
+        ),
+      );
+
+      // Drawer + live count badges across all 3 tabs
+      await tester.tap(find.text('drawer'));
+      await tester.pumpAndSettle();
+      expect(find.text('笔记 1'), findsOneWidget);
+      expect(find.text('书签 1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('weread-drawer-tab-notes')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('weread-drawer-tab-bookmarks')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'drawer overflow');
+      await tester.tapAt(const Offset(315, 280));
+      await tester.pumpAndSettle();
+
+      // Search sheet
+      await tester.tap(find.text('search'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'search overflow');
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      // More sheet
+      await tester.tap(find.text('more'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'more sheet overflow');
+      store.dispose();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

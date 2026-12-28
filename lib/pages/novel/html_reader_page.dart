@@ -759,18 +759,12 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     final items = _marks.store.marks(_marks.book);
     if (!mounted) return;
     if (items.isEmpty) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(context.ui('这本书还没有划线或书签'))),
-      );
+      _showWeReadToast(context.ui('这本书还没有划线或书签'));
       return;
     }
     await Clipboard.setData(ClipboardData(text: formatMarksAsMarkdown(items)));
     if (mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(context.uiFormat('已复制 {0} 条笔记与书签', [items.length])),
-        ),
-      );
+      _showWeReadToast(context.uiFormat('已复制 {0} 条笔记与书签', [items.length]));
     }
   }
 
@@ -868,7 +862,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                 : null;
         final prefs = settingsPreferencesOf(context);
         final bookshelfCubit =
-            isWeRead ? context.read<BookshelfCubit?>() : null;
+            isWeRead ? context.watch<BookshelfCubit?>() : null;
         final canAddToShelf =
             isWeRead &&
             sourceOf(cubit.initialAid) != SourceId.localEpub &&
@@ -1330,10 +1324,6 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                               ),
                                               showAddToShelf: canAddToShelf,
                                               onAddToShelf: () async {
-                                                final messenger =
-                                                    ScaffoldMessenger.maybeOf(
-                                                      context,
-                                                    );
                                                 final okText = context.ui(
                                                   '已加入书架',
                                                 );
@@ -1345,17 +1335,13 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                       .addToBookshelf(
                                                         cubit.initialAid,
                                                       );
-                                                  messenger?.showSnackBar(
-                                                    SnackBar(
-                                                      content: Text(okText),
-                                                    ),
-                                                  );
+                                                  if (mounted) {
+                                                    _showWeReadToast(okText);
+                                                  }
                                                 } catch (_) {
-                                                  messenger?.showSnackBar(
-                                                    SnackBar(
-                                                      content: Text(failText),
-                                                    ),
-                                                  );
+                                                  if (mounted) {
+                                                    _showWeReadToast(failText);
+                                                  }
                                                 }
                                               },
                                               onBack:
