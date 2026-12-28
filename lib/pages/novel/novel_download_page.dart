@@ -120,7 +120,15 @@ class _NovelDownloadContentState extends State<_NovelDownloadContent> {
                 ),
                 actions: [_refreshAction(context)],
               ),
-      body: BlocBuilder<NovelDownloadCubit, NovelDownloadState>(
+      body: BlocConsumer<NovelDownloadCubit, NovelDownloadState>(
+        listener: (_, state) {
+          if (!state.isLoading &&
+              state.error == null &&
+              _filter != _DownloadFilter.all &&
+              !state.downloads.any((d) => _matchesFilter(d, _filter))) {
+            setState(() => _filter = _DownloadFilter.all);
+          }
+        },
         builder: (pageContext, state) {
           if (state.isLoading) {
             return const CenteredLoadingIndicator();

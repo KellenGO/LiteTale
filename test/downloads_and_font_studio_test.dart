@@ -81,6 +81,7 @@ void main() {
 
         var resetCalls = 0;
         var loadCalls = 0;
+        var failedStatus = 2;
         final cubit = NovelDownloadCubit(
           load: () async {
             loadCalls++;
@@ -97,7 +98,7 @@ void main() {
                 id: '102',
                 name: '冰菓',
                 author: '米泽穗信',
-                status: 2,
+                status: failedStatus,
                 downloaded: 3,
                 total: 8,
               ),
@@ -156,6 +157,17 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('春物'), findsOneWidget);
         expect(find.text('凉宫春日'), findsOneWidget);
+
+        // If the last failure clears, a later failure must not hide other books.
+        await tester.tap(find.byKey(const ValueKey('downloads-filter-failed')));
+        await tester.pumpAndSettle();
+        for (final status in [0, 2]) {
+          failedStatus = status;
+          await cubit.loadDownloads(keepVisible: true);
+          await tester.pumpAndSettle();
+          expect(find.text('春物'), findsOneWidget);
+          expect(find.text('冰菓'), findsOneWidget);
+        }
 
         // Retry failed triggers callback and reloads.
         final beforeLoads = loadCalls;
