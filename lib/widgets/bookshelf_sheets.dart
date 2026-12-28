@@ -116,6 +116,134 @@ Future<BookshelfDestination?> showBookshelfMoveSheet(
       ),
 );
 
+typedef ShelfPick =
+    ({String title, String author, String source, Widget cover});
+
+Future<String?> showBookshelfPick(
+  BuildContext context, {
+  required List<String> ids,
+  required ShelfPick Function(String) describe,
+}) async {
+  final deck = ids.toSet().toList()..shuffle();
+  if (deck.isEmpty) return null;
+  var index = 0;
+  ModalRoute<dynamic>? sheet;
+  final result = await showAppBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useGlass: false,
+    backgroundColor: usesAppleGlass
+        ? Theme.of(context).colorScheme.surfaceContainer
+        : null,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (context) {
+      sheet = ModalRoute.of(context);
+      final theme = Theme.of(context);
+      return _ShelfSheet(
+        title: context.ui('随机挑书'),
+        body: StatefulBuilder(
+          builder: (context, update) {
+            final id = deck[index];
+            final pick = describe(id);
+            void next() => update(() {
+              index++;
+              if (index < deck.length) return;
+              index = 0;
+              deck.shuffle();
+              if (deck.first == id) deck.add(deck.removeAt(0));
+            });
+            return SingleChildScrollView(
+              child: Column(
+                children: [
+                  AnimatedSwitcher(
+                    duration:
+                        MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                    child: Row(
+                      key: ValueKey(id),
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: SizedBox(
+                            width: 92,
+                            height: 138,
+                            child: pick.cover,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  pick.source,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  pick.title,
+                                  key: const ValueKey('shelf-pick-title'),
+                                  style: theme.textTheme.titleMedium,
+                                  maxLines: 4,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (pick.author.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    pick.author,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      if (deck.length > 1)
+                        AppButton.textIcon(
+                          key: const ValueKey('shelf-pick-next'),
+                          onPressed: next,
+                          icon: const Icon(Icons.shuffle_rounded),
+                          label: Text(context.ui('换一本')),
+                        ),
+                      AppButton.filled(
+                        key: const ValueKey('shelf-pick-open'),
+                        onPressed: () => Navigator.pop(context, id),
+                        child: Text(context.ui('查看详情')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
+  // Finish the sheet's reverse animation before starting a detail transition.
+  if (result != null) await sheet?.completed;
+  return result;
+}
+
 class _ShelfSheet extends StatelessWidget {
   const _ShelfSheet({required this.title, required this.body});
 

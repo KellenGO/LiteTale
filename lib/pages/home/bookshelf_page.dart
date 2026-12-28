@@ -288,14 +288,21 @@ class _OrganizedBookshelfPageState extends State<_OrganizedBookshelfPage> {
               _matchesShelfBook(query, comic.title, comic.authorLabel);
     }
 
-    final gridIds =
-        !searching
-            ? ids
-            : [
-              for (final id in ids)
-                for (final bookId in _organization.folder(id)?.books ?? [id])
-                  if (matches(bookId)) bookId,
-            ];
+    final scopedIds = ids.expand(
+      (id) => _organization.folder(id)?.books ?? [id],
+    );
+    final gridIds = searching ? scopedIds.where(matches).toList() : ids;
+    final canShuffle =
+        !_busy &&
+        !editing &&
+        !searching &&
+        scopedIds
+                .where(
+                  (id) => books.containsKey(id) || comicByKey.containsKey(id),
+                )
+                .take(2)
+                .length ==
+            2;
     final selected =
         mode == _ShelfMode.select
             ? gridIds.where(_selection.contains).toSet()
@@ -572,6 +579,17 @@ class _OrganizedBookshelfPageState extends State<_OrganizedBookshelfPage> {
               SliverToBoxAdapter(
                 child: BookshelfSearchField(
                   controller: _search,
+                  onShuffle:
+                      canShuffle
+                          ? () => _pickShelfBook(
+                            context,
+                            novels: scopedIds.map((id) => books[id]).nonNulls,
+                            comics:
+                                scopedIds.map((id) => comicByKey[id]).nonNulls,
+                            onNovel: _openBook,
+                            onComic: _openComic,
+                          )
+                          : null,
                   onChanged: (value) => setState(() => _query = value),
                 ),
               ),
@@ -1373,6 +1391,68 @@ class _ShelfComicCard extends StatelessWidget {
           ),
       ],
     );
+  }
+}
+
+Future<void> _pickShelfBook(
+  BuildContext context, {
+  required Iterable<LocalShelfEntry> novels,
+  required Iterable<AllComicShelfEntry> comics,
+  required Future<void> Function(LocalShelfEntry) onNovel,
+  required Future<void> Function(AllComicShelfEntry) onComic,
+}) async {
+  final books = {for (final entry in novels) entry.book.aid: entry};
+  final manga = {for (final entry in comics) entry.key: entry};
+  final shelf = context.read<BookshelfCubit>();
+  final workspace = ComicWorkspaceController.instance;
+  // A picker may outlive an account change or repository replacement.
+  Object scope() => (
+    bookshelfSelectedSource.value,
+    sourceRevision.value,
+    shelf.wenku8Scope,
+    shelf.state.currentCaseId,
+    workspace.repositoryRevision.value,
+    workspace.libraryRevision.value,
+  );
+  final original = scope();
+  final selection = await showBookshelfPick(
+    context,
+    ids: [...books.keys, ...manga.keys],
+    describe: (id) {
+      if (books[id] case final entry?) {
+        final cover = _shelfCover(entry);
+        return (
+          title: entry.book.title,
+          author: entry.book.author,
+          source: cover.source.label,
+          cover: BookshelfBookCover(cover),
+        );
+      }
+      final item = manga[id]!;
+      final comic = item.bookmark.comic;
+      return (
+        title: comic.title,
+        author: comic.authorLabel,
+        source: item.sourceLabel,
+        cover: ComicCoverImage(
+          url: comic.coverUrl,
+          config: ComicSourceConfig.forSite(comic.site),
+          preferPaintedSize: true,
+        ),
+      );
+    },
+  );
+  if (selection == null ||
+      !context.mounted ||
+      shelf.isClosed ||
+      scope() != original ||
+      ModalRoute.of(context)?.isCurrent == false) {
+    return;
+  }
+  if (books[selection] case final entry?) {
+    await onNovel(entry);
+  } else if (manga[selection] case final item?) {
+    await onComic(item);
   }
 }
 

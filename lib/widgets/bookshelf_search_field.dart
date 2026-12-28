@@ -12,6 +12,7 @@ class BookshelfSearchField extends StatefulWidget {
     this.fieldKey = const ValueKey('bookshelf-search'),
     this.tooltip,
     this.hintText,
+    this.onShuffle,
   });
 
   final TextEditingController controller;
@@ -19,6 +20,7 @@ class BookshelfSearchField extends StatefulWidget {
   final Key fieldKey;
   final String? tooltip;
   final String? hintText;
+  final VoidCallback? onShuffle;
 
   @override
   State<BookshelfSearchField> createState() => _BookshelfSearchFieldState();
@@ -62,7 +64,17 @@ class _BookshelfSearchFieldState extends State<BookshelfSearchField> {
                       ),
               suffixIcon:
                   value.text.isEmpty
-                      ? null
+                      ? widget.onShuffle == null
+                          ? null
+                          : AppIconButton(
+                            key: const ValueKey('shelf-shuffle'),
+                            tooltip: context.ui('随机挑书'),
+                            icon: const Icon(Icons.shuffle_rounded),
+                            onPressed: () {
+                              _focus.unfocus();
+                              widget.onShuffle!();
+                            },
+                          )
                       : AppIconButton(
                         tooltip: context.ui('清除搜索'),
                         icon: const Icon(Icons.close_rounded),

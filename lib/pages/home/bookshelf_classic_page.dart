@@ -345,6 +345,23 @@ class _ClassicBookshelfPageState extends State<_ClassicBookshelfPage> {
                             SliverToBoxAdapter(
                               child: BookshelfSearchField(
                                 controller: _search,
+                                onShuffle:
+                                    totalItems < 2
+                                        ? null
+                                        : () => _pickShelfBook(
+                                          context,
+                                          novels: books,
+                                          comics: matchingComics,
+                                          onNovel: (entry) {
+                                            final cover = _shelfCover(entry);
+                                            return _openBook(
+                                              entry.book,
+                                              cover.source,
+                                              cover.url,
+                                            );
+                                          },
+                                          onComic: _openComic,
+                                        ),
                                 onChanged:
                                     (value) => setState(() => _query = value),
                               ),

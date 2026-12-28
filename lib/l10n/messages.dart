@@ -449,6 +449,8 @@ const messages = <String, (String, String)>{
   "搜索书名、作者": ("Title or author", "搜尋書名、作者"),
   "搜索书名或作者": ("Search by title or author", "搜尋書名或作者"),
   "搜索书架": ("Search shelf", "搜尋書架"),
+  "随机挑书": ("Pick a book", "隨機挑書"),
+  "换一本": ("Pick another", "換一本"),
   "搜索阅读历史": ("Search reading history", "搜尋閱讀歷史"),
   "搜索未完成": ("Search incomplete", "搜尋未完成"),
   "搜索超时，请检查网络后重试": (

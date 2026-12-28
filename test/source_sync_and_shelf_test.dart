@@ -987,6 +987,11 @@ void main() {
           BlocProvider.value(
             value: shelfCubit,
             child: MaterialApp(
+              routes: {
+                '/novel/info': (context) => Scaffold(
+                  body: Text('open ${ModalRoute.of(context)!.settings.arguments}'),
+                ),
+              },
               theme:
                   style == 'ios'
                       ? iosGlassTheme(Brightness.light)
@@ -1042,7 +1047,34 @@ void main() {
           await tester.pumpAndSettle();
         }
 
+        final shuffle = find.byKey(const ValueKey('shelf-shuffle'));
+        final nextPick = find.byKey(const ValueKey('shelf-pick-next'));
+        String picked() => tester.widget<Text>(
+          find.byKey(const ValueKey('shelf-pick-title')),
+        ).data!;
+        Future<void> draw(Finder button) async {
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+        await draw(shuffle);
+        final round = [picked()];
+        for (var i = 1; i < 3; i++) {
+          await draw(nextPick);
+          round.add(picked());
+        }
+        expect(round, unorderedEquals(['星空小说', '另一部小说', '星空漫画']));
+        await draw(nextPick);
+        expect(picked(), isNot(round.last));
+        for (var i = 0; i < 2 && picked() != '另一部小说'; i++) {
+          await draw(nextPick);
+        }
+        expect(picked(), '另一部小说');
+        await draw(find.byKey(const ValueKey('shelf-pick-open')));
+        expect(find.text('open hm:search'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         await query(' 星空 ');
+        expect(shuffle, findsNothing);
         expect(find.text('星空小说'), findsOneWidget);
         expect(find.text('星空漫画'), findsOneWidget);
         expect(find.text('另一部小说'), findsNothing);
@@ -1106,6 +1138,12 @@ void main() {
           expect(find.text('星空漫画'), findsNothing);
           await press(find.text('小说文件夹'));
           expect(find.text('星空漫画'), findsOneWidget);
+          await draw(shuffle);
+          final first = picked();
+          await draw(nextPick);
+          expect([first, picked()], unorderedEquals(['星空小说', '星空漫画']));
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
           await tester.longPress(find.text('星空漫画'));
           await tester.pumpAndSettle();
           await press(find.byTooltip('移动所选书籍'));
@@ -1138,6 +1176,7 @@ void main() {
           await press(find.byTooltip('退出编辑'));
           await press(find.text('漫画收藏'));
           expect(find.text('星空漫画'), findsOneWidget);
+          expect(shuffle, findsNothing);
           expect(find.text('星空小说'), findsNothing);
           await tester.binding.handlePopRoute();
           await tester.pumpAndSettle();
