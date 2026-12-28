@@ -9,7 +9,7 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 - `AboutPage`: **no contributors added** (stays only in GitHub `main` README per `AGENTS.md`).
 - Dual-platform parity (`usesAppleGlass` iOS + `usesMaterialYou` Android), light & dark themes, reduced-motion support, `zh-Hans` / `zh-Hant` / `en` localization, and narrow-screen `320px @ 1.6x–1.8x textScale` overflow checks across new suites.
 
-## Completed Milestones (32 Commits)
+## Completed Milestones (33 Milestones)
 
 | # | Commit | Area | Key Improvements |
 |---|--------|------|------------------|
@@ -44,7 +44,8 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 | 29 | `c23ba91` | Full l10n Audit & Missing `ThemePaperPage` Descriptions | Automated audit across `lib/` verified **0 missing** direct `context.ui`/`uiFormat` keys and **0 remaining** raw Chinese UI literals (`Text`, `SnackBar`, `tooltip`, `hintText`, `labelText`, `placeholder`, `semanticsLabel`); added the 6 missing indirect `ThemePaperPage` `SettingsEntry.description` keys (**1,197 unique keys** total) |
 | 30 | `2012aab` | Unified Error Banners & Form Error Spacing | Upgraded the final 2 bare error labels (`LocalEpubCollectionsPage`, `RuleImportPreviewPage` with dismiss action) to tinted `errorContainer` banners and refined `AppDropdownButtonFormField` iOS error spacing (`bodySmall` + `top: 4`) to match `AppTextField` |
 | 31 | `5794428` | iOS Local Shelf Polish, Page Badge l10n & Search Pull-to-Refresh | Upgraded `LocalEpubLibraryPage` `_iosShelf` error block to a tinted `errorContainer` banner and empty state to contextual `AppEmptyState` (`SliverToBoxAdapter`); localized local comic/PDF page-count badge (`{0} · {1} 页`) with tabular figures; added `RefreshIndicator.adaptive` pull-to-refresh parity and localized timeout error (`搜索超时，请检查网络后重试`) to `SearchPage` (**1,199 unique l10n keys**) |
-| 32 | _(this commit)_ | ReviewsPage iOS Top Bar Backdrop Parity | Upgraded `ReviewsPage` (the last scrolled comment/list route still using bare `Scaffold`) to `IosTopBarScaffold` for frosted iOS top bar parity while preserving exact Android/iOS avatar and content geometry |
+| 32 | `33d5fc7` | ReviewsPage iOS Top Bar Backdrop Parity | Upgraded `ReviewsPage` (the last scrolled comment/list route still using bare `Scaffold`) to `IosTopBarScaffold` for frosted iOS top bar parity while preserving exact Android/iOS avatar and content geometry |
+| 33 | `03e94e6` | SearchPage `initState` l10n Fix | Resolved `SearchPage` timeout l10n lazily inside `onTimeout` to avoid calling `Localizations.of` during `initState()` when `initialSearchKey` is provided (fixes 3 `bili_recovery_button_test.dart` failures caught by the final sweep) |
 
 ## Real Pre-Existing Bugs Fixed
 - `NovelDownloadPage`: 12px horizontal overflow in status pill at `320px @ 1.6x`.
@@ -61,13 +62,15 @@ Branch: `feat/frontend-craft-20261228` (branched from `feat/v1.3.2-overnight` @ 
 - `pickSettingsColor`: 340px horizontal overflow inside the 360px-maxWidth dialog on landscape screens (fixed with `portraitOnly: true` on `ColorPicker`).
 
 ## Verification
-- Static analysis: `flutter analyze lib test` → **No issues found**.
-- Full repository non-live test sweep (after Milestone 28, **all 230 non-live files recursively** including `test/comics/` in 4 batches):
+- Static analysis: `flutter analyze lib test` → **No issues found!** (78.6s).
+- Localization audit (`lib/l10n/messages.dart`, UTF-8): **1,199 unique keys, 0 duplicates**; 0 missing direct keys; 0 remaining raw Chinese UI literals.
+- Final full repository non-live test sweep (after Milestone 33 `03e94e6`, **all 230 non-live files recursively** including `test/comics/` in 4 batches):
   - Batch 1 (58 files): **+464 passed, 2 skipped, 0 failed**
-  - Batch 2 (58 files): **+488 passed, 0 skipped, 0 failed**
+  - Batch 2 (58 files): **+489 passed, 0 skipped, 0 failed**
   - Batch 3 (58 files): **+437 passed, 2 skipped, 0 failed**
   - Batch 4 (56 files): **+462 passed, 5 skipped, 0 failed**
-  - Total: **1,851 passed, 9 skipped, 0 failed**
+  - Total: **1,852 passed, 9 skipped, 0 failed**
+- Earlier sweep (after Milestone 28, 230 files recursively): **1,851 passed, 9 skipped, 0 failed**.
 - Earlier sweep (after Milestone 23, 227 files recursively): **1,838 passed, 9 skipped, 0 failed**.
 - Earlier sweep (after Milestone 17, 179 top-level files): **1,561 passed, 9 skipped, 0 failed**.
 - Earlier sweep (after Milestone 13, 175 top-level files): **1,548 passed, 9 skipped, 0 failed**.
