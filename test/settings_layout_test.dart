@@ -305,7 +305,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
-    _useViewport(tester, const Size(1024, 700));
+    _useViewport(tester, const Size(1024, 520));
     await tester.pumpWidget(harness.app(const FontSettingsPage()));
     await tester.pumpAndSettle();
     final readerPreview = find.byKey(const ValueKey('font-preview-reader'));
@@ -318,7 +318,7 @@ void main() {
     );
     scrollable.position.jumpTo(0);
     final before = scrollable.position.pixels;
-    await tester.dragFrom(const Offset(990, 560), const Offset(0, -220));
+    await tester.dragFrom(const Offset(990, 400), const Offset(0, -220));
     await tester.pumpAndSettle();
     expect(scrollable.position.pixels, greaterThan(before));
     expect(tester.takeException(), isNull);

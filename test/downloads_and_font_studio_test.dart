@@ -195,7 +195,7 @@ void main() {
     );
 
     testWidgets(
-      '$platform FontSettingsPage specimen controls switch sample text and size cleanly',
+      '$platform FontSettingsPage keeps clean preview without specimen toggles',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(390, 844);
@@ -220,34 +220,22 @@ void main() {
 
         expect(
           find.byKey(const ValueKey('font-specimen-controls')),
-          findsOneWidget,
+          findsNothing,
         );
+        expect(find.text('TTF / OTF · ≤ 64 MB'), findsOneWidget);
         expect(find.text('默认'), findsNWidgets(2));
 
-        await tester.tap(find.byKey(const ValueKey('font-sample-1')));
-        await tester.pumpAndSettle();
-        expect(
-          tester.widget<Text>(find.byKey(const ValueKey('font-preview-app'))).data,
-          contains('今晚的月色真好'),
-        );
-        expect(
-          tester
-              .widget<Text>(find.byKey(const ValueKey('font-preview-reader')))
-              .data,
-          contains('今晚的月色真好'),
-        );
-
-        await tester.tap(find.byKey(const ValueKey('font-size-24')));
-        await tester.pumpAndSettle();
         final appText = tester.widget<Text>(
           find.byKey(const ValueKey('font-preview-app')),
         );
         final readerText = tester.widget<Text>(
           find.byKey(const ValueKey('font-preview-reader')),
         );
-        expect(appText.style!.fontSize, 24);
+        expect(appText.data, contains('山海有故事，字里有光。'));
+        expect(appText.style!.fontSize, 20);
         expect(appText.style!.fontFamily, isNull);
-        expect(readerText.style!.fontSize, 24);
+        expect(readerText.data, contains('山海有故事，字里有光。'));
+        expect(readerText.style!.fontSize, 20);
         expect(readerText.style!.fontFamily, appFontFamily);
 
         tester.view.physicalSize = const Size(320, 640);

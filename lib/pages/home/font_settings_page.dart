@@ -13,23 +13,11 @@ import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/left_aligned_scrollable.dart';
 import 'package:wild/widgets/platform_controls.dart';
 
-class FontSettingsPage extends StatefulWidget {
+class FontSettingsPage extends StatelessWidget {
   const FontSettingsPage({super.key});
 
-  @override
-  State<FontSettingsPage> createState() => _FontSettingsPageState();
-}
-
-class _FontSettingsPageState extends State<FontSettingsPage> {
-  static const _samples = <(String label, String text)>[
-    ('标准', '山海有故事，字里有光。\nLiteTale · Aa Bb 0123456789'),
-    ('小说', '「今晚的月色真好。」她合上书页，窗外的晚风正好吹过。'),
-    ('数字', '第 12 卷 · 2026/12/28\n123,456.78 — 00:45'),
-  ];
-  static const _sizes = <double>[16, 20, 24];
-
-  int _sampleIndex = 0;
-  double _previewSize = 20;
+  static const _previewText = '山海有故事，字里有光。\nLiteTale · Aa Bb 0123456789';
+  static const double _previewSize = 20;
 
   void _notice(BuildContext context, String text) {
     ScaffoldMessenger.of(context)
@@ -70,42 +58,18 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
       builder: (context, state) {
         final colors = Theme.of(context).colorScheme;
         final textTheme = Theme.of(context).textTheme;
-        final sampleText = _samples[_sampleIndex].$2;
         return LeftAlignedScrollView(
           topInset: 10,
           bottomInset: 24,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                key: const ValueKey('font-specimen-controls'),
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  for (var i = 0; i < _samples.length; i++)
-                    _SpecimenPill(
-                      key: ValueKey('font-sample-$i'),
-                      label: context.ui(_samples[i].$1),
-                      selected: _sampleIndex == i,
-                      onTap: () => setState(() => _sampleIndex = i),
-                    ),
-                  for (final size in _sizes)
-                    _SpecimenPill(
-                      key: ValueKey('font-size-${size.round()}'),
-                      label: '${size.round()}',
-                      tabular: true,
-                      selected: _previewSize == size,
-                      onTap: () => setState(() => _previewSize = size),
-                    ),
-                  Text(
-                    'TTF / OTF · ≤ 64 MB',
-                    style: textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
+              Text(
+                'TTF / OTF · ≤ 64 MB',
+                style: textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               if (state.restoreWarning != null) ...[
                 const SizedBox(height: 12),
@@ -176,7 +140,7 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
                             ),
                           ),
                           child: Text(
-                            sampleText,
+                            _previewText,
                             key: ValueKey('font-preview-${scope.name}'),
                             style: TextStyle(
                               fontFamily:
@@ -268,30 +232,6 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
         );
       },
     ),
-  );
-}
-
-class _SpecimenPill extends StatelessWidget {
-  const _SpecimenPill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.tabular = false,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final bool tabular;
-
-  @override
-  Widget build(BuildContext context) => AppFilterPill(
-    label: label,
-    selected: selected,
-    onTap: onTap,
-    tabular: tabular,
-    inCard: true,
   );
 }
 
