@@ -9,9 +9,13 @@ import 'package:wild/widgets/reader_chapter_sheet.dart';
 import 'package:wild/widgets/comics/comic_reader_menus.dart';
 
 void main() {
-  for (final comic in [false, true]) {
+  for (final (comic, descending) in [
+    (false, false),
+    (true, false),
+    (true, true),
+  ]) {
     testWidgets(
-      'native directory controls and stable selection (comic=$comic)',
+      'native directory controls and stable selection (comic=$comic, descending=$descending)',
       (tester) async {
         AppleReaderPanel.debugAvailableOverride = true;
         final calls = <MethodCall>[];
@@ -51,7 +55,7 @@ void main() {
                                 ),
                             ],
                             currentChapterId: 'c1',
-                            reverseOrder: true,
+                            reverseOrder: descending,
                           );
                           picked = chapter?.id;
                         } else {
@@ -93,10 +97,11 @@ void main() {
         expect(labels['search'], '搜索章节');
         expect(labels['clear'], '清除搜索');
         expect(labels['locate'], '定位当前章节');
-        expect(labels['initialDescending'], comic);
+        expect(labels['initialDescending'], descending);
         final rows =
             ((config['sections'] as List).single as Map)['rows'] as List;
-        expect(rows.first['value'], true);
+        expect(rows.first['title'], descending ? 'Chapter 1' : 'Chapter 0');
+        expect(rows.first['value'], !comic || descending);
         await messenger.handlePlatformMessage(
           AppleReaderPanel.channel.name,
           AppleReaderPanel.channel.codec.encodeMethodCall(
@@ -108,7 +113,7 @@ void main() {
           (_) {},
         );
         await tester.pumpAndSettle();
-        expect(picked, comic ? 'c0' : 'c1');
+        expect(picked, descending ? 'c0' : 'c1');
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     );

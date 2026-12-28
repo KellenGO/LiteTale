@@ -497,10 +497,10 @@ private struct ReaderNativeForm: View {
       Button { reversed.toggle() } label: {
         Image(systemName: "arrow.up.arrow.down")
           .font(.system(size: 15, weight: .medium))
-          .foregroundColor(reversed ? Color(model.accent) : .primary)
+          .foregroundColor(descending ? Color(model.accent) : .primary)
           .frame(width: 40, height: 40)
           .background(
-            reversed ? Color(model.accent).opacity(0.16) : Color(model.rowBackground),
+            descending ? Color(model.accent).opacity(0.16) : Color(model.rowBackground),
             in: Circle()
           )
           .frame(width: 44, height: 44)
@@ -508,6 +508,7 @@ private struct ReaderNativeForm: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel(Text(labels[descending ? "ascending" : "descending"] as? String ?? ""))
+      .accessibilityAddTraits(descending ? .isSelected : [])
     }
     .padding(.horizontal, 20)
     .padding(.top, 8)
