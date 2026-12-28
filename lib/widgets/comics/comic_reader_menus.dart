@@ -944,6 +944,7 @@ Future<ComicChapter?> showComicChapterPickerSheet(
       configuration:
           () => {
             'title': context.ui('目录'),
+            'directory': AppleReaderPanel.directoryControls(context, descending: reverseOrder),
             'dark': brightness == Brightness.dark,
             'accent': colors.primary.toARGB32(),
             'sections': [

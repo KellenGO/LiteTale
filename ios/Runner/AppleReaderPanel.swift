@@ -358,6 +358,7 @@ private struct ReaderFormSection: Identifiable {
 @available(iOS 15.0, *)
 private final class ReaderFormModel: ObservableObject {
   @Published var sections: [ReaderFormSection] = []
+  var directory: [String: Any]?
   @Published var pending = Set<String>()
   var accent = UIColor.systemBlue
   @Published var dark = false
@@ -384,6 +385,7 @@ private final class ReaderFormModel: ObservableObject {
     accent = readerColor(config["accent"])
     dark = config["dark"] as? Bool ?? false
     title = config["title"] as? String ?? "阅读设置"
+    directory = config["directory"] as? [String: Any]
     sections = (config["sections"] as? [[String: Any]] ?? []).enumerated().map { index, section in
       ReaderFormSection(id: index, title: section["title"] as? String ?? "",
         rows: (section["rows"] as? [[String: Any]] ?? []).map { ReaderFormRow(data: $0) })
@@ -411,27 +413,95 @@ private final class ReaderFormModel: ObservableObject {
 @available(iOS 15.0, *)
 private struct ReaderNativeForm: View {
   @ObservedObject var model: ReaderFormModel
+  @State private var query = ""
+  @State private var reversed = false
+  @FocusState private var searching: Bool
+
+  private var visibleSections: [ReaderFormSection] {
+    guard model.directory != nil else { return model.sections }
+    let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    var fixed: [ReaderFormSection] = []
+    var volumes: [ReaderFormSection] = []
+    for section in model.sections {
+      let bookmark = section.rows.first?.id.hasPrefix("page-bookmark:") == true
+      let matches = needle.isEmpty || section.title.localizedCaseInsensitiveContains(needle)
+      var rows = matches ? section.rows : section.rows.filter {
+        $0.title.localizedCaseInsensitiveContains(needle)
+      }
+      if rows.isEmpty { continue }
+      if reversed && !bookmark { rows.reverse() }
+      let visible = ReaderFormSection(id: section.id, title: section.title, rows: rows)
+      if bookmark { fixed.append(visible) } else { volumes.append(visible) }
+    }
+    if reversed { volumes.reverse() }
+    return fixed + volumes
+  }
+
+  private var current: ReaderFormRow? {
+    model.sections.lazy.flatMap { $0.rows }.first {
+      $0.kind == "chapter" && $0.boolean && !$0.id.hasPrefix("page-bookmark:")
+    }
+  }
+
+  private func locate(_ proxy: ScrollViewProxy) {
+    guard let selected = current else { return }
+    searching = false
+    query = ""
+    DispatchQueue.main.async { proxy.scrollTo(selected.id, anchor: .center) }
+  }
+
+  @ViewBuilder private func controls(_ labels: [String: Any], proxy: ScrollViewProxy) -> some View {
+    let descending = (labels["initialDescending"] as? Bool ?? false) != reversed
+    HStack(spacing: 4) {
+      TextField(labels["search"] as? String ?? "", text: $query)
+        .textFieldStyle(.roundedBorder)
+        .focused($searching)
+        .submitLabel(.search)
+        .onSubmit { searching = false }
+      if !query.isEmpty {
+        Button { query = "" } label: {
+          Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+        }
+      }
+      Button { locate(proxy) } label: {
+        Image(systemName: "scope").frame(width: 44, height: 44)
+      }
+      .disabled(current == nil)
+      .accessibilityLabel(Text(labels["locate"] as? String ?? ""))
+      Button { reversed.toggle() } label: {
+        Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
+      }
+      .accessibilityLabel(Text(labels[descending ? "ascending" : "descending"] as? String ?? ""))
+    }
+    .padding(.horizontal, 16)
+  }
+
   var body: some View {
     GeometryReader { geometry in
       ScrollViewReader { proxy in
-        Form {
-          ForEach(model.sections) { section in
-            Section {
-              ForEach(section.rows) { row in
-                ReaderNativeRow(model: model, row: row, width: geometry.size.width).id(row.id)
-                  .listRowBackground(Color(model.rowBackground))
+        VStack(spacing: 0) {
+          if let labels = model.directory { controls(labels, proxy: proxy) }
+          let sections = visibleSections
+          Form {
+            if let labels = model.directory, sections.isEmpty {
+              Text(labels["empty"] as? String ?? "").foregroundColor(.secondary)
+            }
+            ForEach(sections) { section in
+              Section {
+                ForEach(section.rows) { row in
+                  ReaderNativeRow(model: model, row: row, width: geometry.size.width).id(row.id)
+                    .listRowBackground(Color(model.rowBackground))
+                }
+              } header: {
+                if !section.title.isEmpty { Text(section.title) }
               }
-            } header: {
-              if !section.title.isEmpty { Text(section.title) }
             }
           }
-        }
-        .modifier(ReaderFormScrollBackground())
-        .background(Color(model.background))
-        .tint(Color(model.accent))
-        .onAppear {
-          if let selected = model.sections.flatMap({ $0.rows }).first(where: { $0.kind == "chapter" && $0.boolean }) {
-            DispatchQueue.main.async { proxy.scrollTo(selected.id, anchor: .center) }
+          .modifier(ReaderFormScrollBackground())
+          .background(Color(model.background))
+          .tint(Color(model.accent))
+          .onAppear {
+            if model.directory != nil { locate(proxy) }
           }
         }
       }

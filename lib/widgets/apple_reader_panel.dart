@@ -21,6 +21,18 @@ class AppleReaderPanel {
 
   static bool? get knownSupport => _supported;
 
+  static Map<String, Object> directoryControls(
+    BuildContext context, {
+    bool descending = false,
+  }) => {
+    'search': context.ui('搜索章节'),
+    'locate': context.ui('定位当前章节'),
+    'ascending': context.ui('正序'),
+    'descending': context.ui('倒序'),
+    'empty': context.ui('未找到匹配章节'),
+    'initialDescending': descending,
+  };
+
   static bool isPresentationRoute(Route<dynamic> route) =>
       route is _AppleReaderRoute;
 

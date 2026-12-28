@@ -41,6 +41,7 @@ Future<Chapter?> showReaderChapterSheet(
       configuration:
           () => {
             'title': context.ui('目录'),
+            'directory': AppleReaderPanel.directoryControls(context),
             'dark': colors.brightness == Brightness.dark,
             'accent': colors.primary.toARGB32(),
             'sections': sections,
