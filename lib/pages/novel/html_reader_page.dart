@@ -303,6 +303,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
       context,
       selection: _marks,
       current: current,
+      bookTitle: cubit.novelInfo.title,
       bookmarkExcerpt: quote,
     );
     if (mark != null && mounted && !cubit.isClosed) {

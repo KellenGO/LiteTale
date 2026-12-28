@@ -219,6 +219,16 @@ void main() {
         expect(copiedText, isNotNull);
         expect(copiedText!.isNotEmpty, isTrue);
 
+        await tester.tap(find.byIcon(Icons.more_horiz).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('制作摘录卡片'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('quote-preview')), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('第一句黄色高亮'), findsOneWidget);
+        expect(store.marks(book), hasLength(4));
+
         // Narrow 320px @ 1.6x textScale + disableAnimations has zero overflow.
         tester.view.physicalSize = const Size(320, 800);
         await tester.pumpWidget(

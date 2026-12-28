@@ -13,6 +13,8 @@ import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/reader_mark_selection.dart';
+import 'package:wild/widgets/reader_quote_card.dart';
+import 'package:wild/settings/settings_widgets.dart' show openSettingsPage;
 
 const _markEaseOut = Cubic(.23, 1, .32, 1);
 const _markMotion = Duration(milliseconds: 180);
@@ -539,6 +541,7 @@ Future<ReaderMark?> showReaderMarks(
   BuildContext context, {
   required ReaderMarkSelection selection,
   required ReaderMarkLocation current,
+  String bookTitle = '',
   String bookmarkExcerpt = '',
   int? bookmarkPageNumber,
   int? Function(ReaderMark)? pageNumberForMark,
@@ -547,6 +550,7 @@ Future<ReaderMark?> showReaderMarks(
   final sheet = _ReaderMarksPanel(
     store: selection.store,
     book: selection.book,
+    bookTitle: bookTitle,
     current: current,
     bookmarkExcerpt: bookmarkExcerpt,
     bookmarkPageNumber: bookmarkPageNumber,
@@ -574,6 +578,7 @@ class _ReaderMarksPanel extends StatefulWidget {
   const _ReaderMarksPanel({
     required this.store,
     required this.book,
+    required this.bookTitle,
     required this.current,
     required this.bookmarkExcerpt,
     this.bookmarkPageNumber,
@@ -581,7 +586,7 @@ class _ReaderMarksPanel extends StatefulWidget {
     this.onCurrentPage,
   });
   final ReaderMarkStore store;
-  final String book, bookmarkExcerpt;
+  final String book, bookTitle, bookmarkExcerpt;
   final ReaderMarkLocation current;
   final int? bookmarkPageNumber;
   final int? Function(ReaderMark)? pageNumberForMark;
@@ -677,6 +682,8 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
   Future<void> _actions(ReaderMark mark) async {
     final excerpt = readerMarkExcerpt(mark.quote, encoded: mark.encodedQuote);
     final canCopy = !mark.encodedQuote && excerpt.isNotEmpty;
+    final placeholder = mark.isBookmark &&
+        (excerpt == '插图' || excerpt == '原文选区');
     final action = await showAdaptiveDialog<String>(
       context: context,
       builder:
@@ -691,6 +698,11 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
                 AppButton.text(
                   onPressed: () => Navigator.pop(context, 'copy'),
                   child: Text(context.ui('复制摘录')),
+                ),
+              if (canCopy && !placeholder)
+                AppButton.text(
+                  onPressed: () => Navigator.pop(context, 'card'),
+                  child: Text(context.ui('制作摘录卡片')),
                 ),
               if (!mark.isBookmark)
                 AppButton.text(
@@ -714,6 +726,15 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
               : excerpt;
       await Clipboard.setData(ClipboardData(text: text));
       if (mounted) _showNotice(context.ui('已复制到剪贴板'));
+    } else if (action == 'card') {
+      openSettingsPage(
+        context,
+        ReaderQuoteCardPage(
+          bookTitle: widget.bookTitle,
+          excerpt: excerpt,
+          mark: mark,
+        ),
+      );
     } else if (action == 'remove') {
       await _change(() => widget.store.remove(widget.book, mark.id));
     } else if (action == 'note') {

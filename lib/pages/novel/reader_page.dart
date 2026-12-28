@@ -601,6 +601,7 @@ class _ReaderViewState extends State<_ReaderView> {
       panelContext,
       selection: _marks,
       current: current,
+      bookTitle: cubit.novelInfo.title,
       bookmarkExcerpt: quote,
       bookmarkPageNumber: cubit.chapterProgress.index + 1,
       pageNumberForMark: cubit.savedMarkPageNumber,
