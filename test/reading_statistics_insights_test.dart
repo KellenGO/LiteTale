@@ -152,6 +152,22 @@ void main() {
   }
 
   group('ReadingStatisticsSnapshot insights', () {
+    test('yesterday follows the local calendar across DST and year boundaries', () async {
+      for (final date in ['2026-03-08', '2026-11-01', '2025-12-31']) {
+        final day = DateTime.parse(date);
+        final today = DateTime(day.year, day.month, day.day + 1);
+        final cubit = await buildCubit([
+          {
+            ...sampleEvents()[1],
+            'id': 's1:${date.replaceAll('-', '')}:10',
+            'occurredAt': '${date}T10:00:00',
+          },
+        ], now: today);
+        addTearDown(cubit.close);
+        expect(cubit.snapshot().currentStreak(today), 1, reason: date);
+      }
+    });
+
     test('empty snapshot returns zero streaks, null peak, and empty ranking', () async {
       final cubit = await buildCubit(const []);
       addTearDown(cubit.close);

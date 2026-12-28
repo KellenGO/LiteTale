@@ -252,7 +252,7 @@ class ReadingStatisticsSnapshot {
     final normalizedToday = _dateOnly(today);
     var cursor = normalizedToday;
     if ((secondsByDay[cursor] ?? 0) <= 0) {
-      final yesterday = cursor.subtract(const Duration(days: 1));
+      final yesterday = DateTime(cursor.year, cursor.month, cursor.day - 1);
       if ((secondsByDay[yesterday] ?? 0) <= 0) return 0;
       cursor = yesterday;
     }
