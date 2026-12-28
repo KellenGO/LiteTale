@@ -183,9 +183,13 @@ class _WeReadSearchSheetState extends State<_WeReadSearchSheet> {
     final progress = _progress;
     final insetBottom = MediaQuery.viewInsetsOf(context).bottom;
 
-    return FractionallySizedBox(
-      heightFactor: 0.84,
-      child: Material(
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: FractionallySizedBox(
+          heightFactor: 0.84,
+          child: Material(
         color: palette.chromeBg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         clipBehavior: Clip.antiAlias,
@@ -380,6 +384,8 @@ class _WeReadSearchSheetState extends State<_WeReadSearchSheet> {
           ),
         ),
       ),
-    );
+    ),
+  ),
+);
   }
 }

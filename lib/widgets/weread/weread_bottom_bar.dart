@@ -193,14 +193,24 @@ class _WeReadBottomBarState extends State<WeReadBottomBar>
                                     ),
                                   ),
                                 ),
-                                child: _buildActivePanel(context, panel),
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 720,
+                                    ),
+                                    child: _buildActivePanel(context, panel),
+                                  ),
+                                ),
                               ),
                     ),
                     SafeArea(
                       top: false,
-                      child: SizedBox(
-                        height: WeReadBottomBar.tabBarHeight,
-                        child: Row(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 720),
+                          child: SizedBox(
+                            height: WeReadBottomBar.tabBarHeight,
+                            child: Row(
                           children: [
                             _BottomTab(
                               key: const ValueKey('reader-catalog'),
@@ -272,6 +282,8 @@ class _WeReadBottomBarState extends State<WeReadBottomBar>
                         ),
                       ),
                     ),
+                  ),
+                ),
                   ],
                 ),
               ),

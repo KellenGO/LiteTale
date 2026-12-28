@@ -8,6 +8,7 @@ import 'package:wild/models/reader_mark.dart';
 import 'package:wild/services/reader_mark_store.dart';
 import 'package:wild/services/weread_book_progress.dart';
 import 'package:wild/sources/book_source.dart';
+import 'package:wild/sources/source_api.dart' show isReaderChapterCached;
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 import 'package:wild/widgets/cached_image.dart';
@@ -325,6 +326,7 @@ class _WeReadCatalogDrawerState extends State<_WeReadCatalogDrawer> {
                       volumes: widget.volumes,
                       currentAid: widget.currentAid,
                       currentCid: widget.currentCid,
+                      source: widget.source,
                       palette: palette,
                       onSelect:
                           (chapter) => Navigator.of(
@@ -447,6 +449,7 @@ class _TocTab extends StatefulWidget {
     required this.volumes,
     required this.currentAid,
     required this.currentCid,
+    required this.source,
     required this.palette,
     required this.onSelect,
   });
@@ -454,6 +457,7 @@ class _TocTab extends StatefulWidget {
   final List<Volume> volumes;
   final String currentAid;
   final String currentCid;
+  final SourceId source;
   final WeReadChromePalette palette;
   final ValueChanged<Chapter> onSelect;
 
@@ -720,6 +724,26 @@ class _TocTabState extends State<_TocTab> {
                                   selected,
                                 ),
                               ),
+                              if (widget.source != SourceId.localEpub &&
+                                  isReaderChapterCached(
+                                    chapter.aid,
+                                    chapter.cid,
+                                  )) ...[
+                                const SizedBox(width: 8),
+                                Tooltip(
+                                  message: context.ui('已缓存，可离线阅读'),
+                                  child: Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: palette.accent.withValues(
+                                        alpha: selected ? 0.9 : 0.52,
+                                      ),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -975,34 +999,39 @@ class _NotesTabState extends State<_NotesTab> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Container(
-                                        width: 3,
-                                        height: 36,
-                                        margin: const EdgeInsets.only(right: 9),
-                                        decoration: BoxDecoration(
-                                          color: barColor,
-                                          borderRadius: BorderRadius.circular(
-                                            2,
+                                  IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Container(
+                                          width: 3,
+                                          margin: const EdgeInsets.only(
+                                            right: 9,
+                                            top: 2,
+                                            bottom: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: barColor,
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      Expanded(
-                                        child: Text(
-                                          excerpt,
-                                          maxLines: 3,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            height: 1.45,
-                                            color: palette.ink,
+                                        Expanded(
+                                          child: Text(
+                                            excerpt,
+                                            maxLines: 3,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              height: 1.45,
+                                              color: palette.ink,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                   if (mark.note.trim().isNotEmpty) ...[
                                     const SizedBox(height: 8),

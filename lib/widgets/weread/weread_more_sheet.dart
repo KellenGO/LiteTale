@@ -152,11 +152,14 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
             ? CupertinoIcons.arrow_down_circle
             : CupertinoIcons.refresh;
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-      ),
-      child: Material(
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 640,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: Material(
         color: palette.chromeBg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         clipBehavior: Clip.antiAlias,
@@ -505,7 +508,8 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 
   Widget _divider(WeReadChromePalette palette) => Padding(

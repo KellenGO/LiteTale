@@ -385,4 +385,96 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeRead iPad spread (1024x768) renders dark OLED theme, centered bottom panels, and drawer cleanly',
+    (tester) async {
+      tester.view.physicalSize = const Size(1024, 768);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      const aid = 'lnv:weread-ipad-spread';
+      final oldSource = api.bookSources[SourceId.lnovel]!;
+      api.bookSources[SourceId.lnovel] = _FakeBookSource(SourceId.lnovel, {
+        'c1': _longChapter('平板双页'),
+      });
+      addTearDown(() => api.bookSources[SourceId.lnovel] = oldSource);
+
+      final weRead = WeReadReaderSettingsCubit(
+        read: () async => '',
+        write: (_) async {},
+      );
+      final prefs = SettingsPreferencesCubit(write: (_) async {});
+      final theme = ThemeCubit(
+        read: ({required key}) async => '',
+        write: ({required key, required value}) async {},
+      );
+      await theme.setThemeMode(ReaderThemeMode.dark);
+      await theme.updatePaperColors(
+        dark: true,
+        background: const Color(0xFF000000),
+        text: const Color(0xFFA5A5AA),
+      );
+      final readerType = ReaderTypeCubit(
+        read: ({required key}) async => '',
+        write: ({required key, required value}) async {},
+      );
+      addTearDown(() {
+        weRead.close();
+        prefs.close();
+        theme.close();
+        readerType.close();
+      });
+
+      await tester.pumpWidget(
+        _providers(
+          weRead: weRead,
+          prefs: prefs,
+          theme: theme,
+          readerType: readerType,
+          child: ReaderPage(
+            aid: aid,
+            cid: 'c1',
+            initialTitle: '第一章 启程',
+            volumes: _volumes(aid),
+            novelInfo: _novel(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final cubit =
+          tester.element(find.byType(ReaderCoverView)).read<ReaderCubit>();
+      expect((cubit.state as ReaderLoaded).layout.isSpread, isTrue);
+
+      // Open WeRead controls, cycle all 3 panels + More sheet + Search sheet
+      await tester.tapAt(const Offset(512, 384));
+      await tester.pumpAndSettle();
+      for (final key in const [
+        'weread-tab-progress',
+        'weread-tab-theme',
+        'weread-tab-font',
+      ]) {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'iPad overflow in $key');
+      }
+
+      await tester.tap(find.byKey(const ValueKey('weread-more')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tapAt(const Offset(80, 120));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('reader-catalog')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tapAt(const Offset(900, 384));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

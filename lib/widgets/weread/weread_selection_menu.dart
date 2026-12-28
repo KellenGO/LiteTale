@@ -64,12 +64,21 @@ class _WeReadNoteComposerState extends State<_WeReadNoteComposer> {
   Widget build(BuildContext context) {
     final palette = widget.palette;
     final insetBottom = MediaQuery.viewInsetsOf(context).bottom;
-    return Material(
-      color: palette.chromeBg,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(18, 12, 18, 14 + insetBottom + MediaQuery.paddingOf(context).bottom),
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Material(
+          color: palette.chromeBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              12,
+              18,
+              14 + insetBottom + MediaQuery.paddingOf(context).bottom,
+            ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -135,31 +144,36 @@ class _WeReadNoteComposerState extends State<_WeReadNoteComposer> {
                   color: palette.surface,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 3,
-                      height: 32,
-                      margin: const EdgeInsets.only(right: 8, top: 2),
-                      decoration: BoxDecoration(
-                        color: palette.accent,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        widget.quote,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.45,
-                          color: palette.secondaryInk,
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        width: 3,
+                        margin: const EdgeInsets.only(
+                          right: 8,
+                          top: 2,
+                          bottom: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.accent,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                    ),
-                  ],
+                      Expanded(
+                        child: Text(
+                          widget.quote,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.45,
+                            color: palette.secondaryInk,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -187,7 +201,9 @@ class _WeReadNoteComposerState extends State<_WeReadNoteComposer> {
           ],
         ),
       ),
-    );
+    ),
+  ),
+);
   }
 }
 
