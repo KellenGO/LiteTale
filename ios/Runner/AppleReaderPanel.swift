@@ -467,13 +467,19 @@ private struct ReaderNativeForm: View {
             Image(systemName: "xmark.circle.fill")
               .font(.system(size: 15))
               .foregroundColor(.secondary)
+              .frame(width: 44, height: 44)
+              .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
+          .accessibilityLabel(Text(labels["clear"] as? String ?? ""))
         }
       }
-      .padding(.horizontal, 12)
-      .frame(minHeight: 40)
-      .background(Color(model.rowBackground), in: Capsule())
+      .padding(.leading, 12)
+      .padding(.trailing, query.isEmpty ? 12 : 0)
+      .frame(minHeight: 44)
+      .background {
+        Capsule().fill(Color(model.rowBackground)).padding(.vertical, 2)
+      }
 
       Button { locate(proxy) } label: {
         Image(systemName: "scope")
@@ -481,6 +487,8 @@ private struct ReaderNativeForm: View {
           .foregroundColor(current == nil ? Color.secondary.opacity(0.4) : .primary)
           .frame(width: 40, height: 40)
           .background(Color(model.rowBackground), in: Circle())
+          .frame(width: 44, height: 44)
+          .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .disabled(current == nil)
@@ -495,6 +503,8 @@ private struct ReaderNativeForm: View {
             reversed ? Color(model.accent).opacity(0.16) : Color(model.rowBackground),
             in: Circle()
           )
+          .frame(width: 44, height: 44)
+          .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel(Text(labels[descending ? "ascending" : "descending"] as? String ?? ""))

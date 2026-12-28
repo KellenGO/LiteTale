@@ -91,6 +91,7 @@ void main() {
         final config = present['configuration'] as Map;
         final labels = config['directory'] as Map;
         expect(labels['search'], '搜索章节');
+        expect(labels['clear'], '清除搜索');
         expect(labels['locate'], '定位当前章节');
         expect(labels['initialDescending'], comic);
         final rows =

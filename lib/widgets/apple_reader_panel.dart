@@ -26,6 +26,7 @@ class AppleReaderPanel {
     bool descending = false,
   }) => {
     'search': context.ui('搜索章节'),
+    'clear': context.ui('清除搜索'),
     'locate': context.ui('定位当前章节'),
     'ascending': context.ui('正序'),
     'descending': context.ui('倒序'),
