@@ -996,4 +996,100 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeReadBatteryGlyph, ProgressPanel boundaries, and FontPanel A-/A+ bounds behave cleanly',
+    (tester) async {
+      final singleVolume = [
+        Volume(
+          id: 'v1',
+          title: '目录',
+          chapters: [Chapter(aid: '100', cid: 'only', title: '单章', url: '')],
+        ),
+      ];
+      final singleProgress = WeReadBookProgress(
+        volumes: singleVolume,
+        currentAid: '100',
+        currentCid: 'only',
+        chapterFraction: 0.5,
+      );
+      final fontSize = FontSizeCubit(
+        read: ({required key}) async => '',
+        write: ({required key, required value}) async {},
+      );
+      await fontSize.updateFontSize(12);
+      addTearDown(fontSize.close);
+
+      await tester.pumpWidget(
+        _buildHost(
+          fontSizeCubit: fontSize,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  WeReadBatteryGlyph(
+                    level: 0.0,
+                    charging: false,
+                    color: palette.ink,
+                  ),
+                  WeReadBatteryGlyph(
+                    level: 0.15,
+                    charging: false,
+                    color: palette.ink,
+                  ),
+                  WeReadBatteryGlyph(
+                    level: 0.80,
+                    charging: true,
+                    color: palette.ink,
+                  ),
+                ],
+              ),
+              WeReadProgressPanel(
+                palette: palette,
+                bookProgress: singleProgress,
+                chapterTitle: '单章',
+                chapterIndex: 0,
+                chapterCount: 1,
+                chapterUnit: '页',
+                onSeekChapterUnit: (_) {},
+                onSelectChapter: (_) {},
+              ),
+              WeReadFontPanel(
+                palette: palette,
+                settings: const WeReadReaderSettings(),
+                onUpdateSettings: (_) {},
+                onLayoutChanged: () async {},
+                onSwitchReaderType: (_) {},
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Prev & Next disabled on single-chapter book
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const ValueKey('weread-prev-chapter')))
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const ValueKey('weread-next-chapter')))
+            .onPressed,
+        isNull,
+      );
+
+      // Font size clamps cleanly at 12 (A- stays at 12) and increments with A+
+      await tester.tap(find.byKey(const ValueKey('weread-font-dec')));
+      await tester.pump();
+      expect(fontSize.state, 12);
+      await tester.tap(find.byKey(const ValueKey('weread-font-inc')));
+      await tester.pump();
+      expect(fontSize.state, 13);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }
