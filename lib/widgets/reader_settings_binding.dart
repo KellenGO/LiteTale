@@ -16,6 +16,7 @@ import 'package:wild/pages/novel/theme_cubit.dart';
 import 'package:wild/pages/novel/top_bar_height_cubit.dart';
 import 'package:wild/settings/settings_preferences.dart';
 import 'package:wild/l10n/app_strings.dart';
+import 'package:wild/theme/reader_paper_presets.dart';
 
 enum ReaderSettingsSection {
   typography('排版'),
@@ -124,6 +125,8 @@ class ReaderSettingsBinding {
       if (!enabled) 'enabled': false,
     };
     final includeAll = section == null;
+    final dark = colors.brightness == Brightness.dark;
+    final paperTheme = theme.state;
     return {
       'title': strings.text(section?.title ?? '阅读设置'),
       'dark': colors.brightness == Brightness.dark,
@@ -151,6 +154,33 @@ class ReaderSettingsBinding {
           {
             'title': strings.text(includeAll ? '排版' : ''),
             'rows': [
+              if (section == ReaderSettingsSection.typography)
+                {
+                  'id': 'typographyPreset',
+                  'kind': 'typography',
+                  'samples': [
+                    strings.text('清晨的风掠过旧书页，窗外的樱花落了满地。'),
+                    strings.text('合上日记本时，走廊尽头的钟声刚好响起。'),
+                  ],
+                  'paper': (dark
+                      ? paperTheme.darkBackgroundColor
+                      : paperTheme.lightBackgroundColor).toARGB32(),
+                  'ink': (dark
+                      ? paperTheme.darkTextColor
+                      : paperTheme.lightTextColor).toARGB32(),
+                  'presets': [
+                    for (final preset in readerTypographyPresets)
+                      {
+                        'id': preset.id,
+                        'label': strings.text(preset.label),
+                        'selected': preset.matches(
+                          fontSize: size.state,
+                          lineHeight: line.state,
+                          paragraphSpacing: spacing.state,
+                        ),
+                      },
+                  ],
+                },
               slider(
                 'size',
                 'textformat.size',
@@ -407,10 +437,23 @@ class ReaderSettingsBinding {
                 value.length > 64 * 1024 * 1024)) {
       return {};
     }
+    const presetFields = {'size', 'line', 'spacing'};
+    if (id == 'typographyPreset' && _pending.any(presetFields.contains) ||
+        presetFields.contains(id) && _pending.contains('typographyPreset')) {
+      return {};
+    }
     _pending.add(id);
     String? error;
     try {
       switch (id) {
+        case 'typographyPreset':
+          final preset = readerTypographyPresets
+              .where((item) => item.id == value)
+              .firstOrNull;
+          if (preset == null) return {};
+          await size.updateFontSize(preset.fontSize);
+          await line.updateLineHeight(preset.lineHeight);
+          await spacing.updateSpacing(preset.paragraphSpacing);
         case 'size':
           await size.updateFontSize(value as double);
         case 'weight':

@@ -360,6 +360,9 @@ private final class ReaderFormModel: ObservableObject {
   @Published var sections: [ReaderFormSection] = []
   var directory: [String: Any]?
   @Published var pending = Set<String>()
+  // Only the dedicated typography form previews uncommitted slider changes.
+  @Published var previewValues: [String: Double] = [:]
+  var previewsTypography: Bool { sections.first?.rows.first?.kind == "typography" }
   var accent = UIColor.systemBlue
   @Published var dark = false
   @Published var title = "阅读设置"
@@ -400,6 +403,7 @@ private final class ReaderFormModel: ObservableObject {
       // Method-channel replies run on the platform main thread.
       guard let self else { return }
       pending.remove(row.id)
+      if previewValues[row.id] != nil { previewValues.removeValue(forKey: row.id) }
       if let result = reply as? [String: Any] {
         if let configuration = result["configuration"] as? [String: Any] { apply(configuration) }
         if let error = result["error"] as? String { showError?(error) }
@@ -569,6 +573,67 @@ private struct ReaderMenuOrderFixed: ViewModifier {
 }
 
 @available(iOS 15.0, *)
+private struct ReaderTypographyPreview: View {
+  @ObservedObject var model: ReaderFormModel
+  let row: ReaderFormRow
+
+  private func setting(_ id: String) -> CGFloat {
+    let saved = model.sections.first?.rows.first(where: { $0.id == id })?.number
+    return CGFloat(model.previewValues[id] ?? saved ?? 0)
+  }
+
+  private var sampleFont: Font {
+    let weights: [Font.Weight] = [
+      .ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black
+    ]
+    let index = min(8, max(0, Int(setting("weight") / 100) - 1))
+    return .system(size: min(32, max(12, setting("size"))), weight: weights[index])
+  }
+
+  var body: some View {
+    let samples = row.data["samples"] as? [String] ?? []
+    let presets = row.data["presets"] as? [[String: Any]] ?? []
+    let size = min(32, max(12, setting("size")))
+    VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: min(40, setting("spacing"))) {
+        ForEach(samples.indices, id: \.self) { index in
+          Text(samples[index])
+            .font(sampleFont)
+            .lineSpacing(max(0, size * (setting("line") - 1.2)))
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.leading, min(32, max(8, setting("left") / 2)))
+      .padding(.trailing, min(32, max(8, setting("right") / 2)))
+      .padding(.vertical, 16)
+      .foregroundColor(Color(readerColor(row.data["ink"])))
+      .background(Color(readerColor(row.data["paper"])), in: RoundedRectangle(cornerRadius: 16))
+
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], spacing: 4) {
+        ForEach(presets.indices, id: \.self) { index in
+          let preset = presets[index]
+          let selected = preset["selected"] as? Bool == true
+          Button {
+            if let id = preset["id"] as? String { model.commit(row, id) }
+          } label: {
+            Text(preset["label"] as? String ?? "")
+              .font(.subheadline)
+              .foregroundColor(.primary)
+              .frame(maxWidth: .infinity, minHeight: 44)
+              .background(selected ? Color(model.accent).opacity(0.18) : Color(model.pillBackground), in: Capsule())
+              .overlay(Capsule().stroke(selected ? Color(model.accent) : .clear, lineWidth: 1.5))
+          }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+      }
+      .disabled(!model.pending.isEmpty || !model.previewValues.isEmpty)
+    }
+  }
+}
+
+@available(iOS 15.0, *)
 private struct ReaderNativeRow: View {
   @ObservedObject var model: ReaderFormModel
   let row: ReaderFormRow
@@ -618,7 +683,10 @@ private struct ReaderNativeRow: View {
   @ViewBuilder private var accessory: some View {
     switch row.kind {
     case "slider":
-      Slider(value: $draft, in: row.minimum...row.maximum, step: row.step, onEditingChanged: { active in
+      Slider(value: Binding(get: { draft }, set: { value in
+        draft = value
+        if model.previewsTypography { model.previewValues[row.id] = value }
+      }), in: row.minimum...row.maximum, step: row.step, onEditingChanged: { active in
         editing = active
         if !active { model.commit(row, draft) }
       }).accessibilityLabel(row.title)
@@ -669,7 +737,9 @@ private struct ReaderNativeRow: View {
   }
   var body: some View {
     Group {
-      if row.kind == "chapter" {
+      if row.kind == "typography" {
+        ReaderTypographyPreview(model: model, row: row)
+      } else if row.kind == "chapter" {
         Button { model.selectRow?(row.id) } label: {
           HStack {
             Text(row.title).font(.body).foregroundColor(row.boolean ? Color(model.accent) : .primary)
@@ -749,7 +819,8 @@ private struct ReaderNativeRow: View {
         }.frame(minHeight: 34)
       }
     }
-    .disabled(!row.enabled || model.pending.contains(row.id))
+    .disabled(!row.enabled || model.pending.contains(row.id) ||
+      (model.previewsTypography && model.pending.contains("typographyPreset")))
     .accessibilityIdentifier("reader-setting-" + row.id)
     .onChange(of: row.number) { value in if !editing { draft = value } }
   }

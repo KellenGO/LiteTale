@@ -29,6 +29,65 @@ import 'package:wild/widgets/reader_settings_binding.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets(
+    'native typography form applies presets and refreshes preview slider values',
+    (tester) async {
+      final writes = <String, String>{};
+      final harness = _TestHarness(
+        write: ({required key, required value}) async => writes[key] = value,
+      );
+      addTearDown(harness.close);
+      await tester.pumpWidget(
+        harness.app(platform: TargetPlatform.iOS, child: const SizedBox.shrink(key: ValueKey('root'))),
+      );
+      final context = tester.element(find.byKey(const ValueKey('root')));
+      var layouts = 0;
+      final binding = ReaderSettingsBinding(
+        context,
+        section: ReaderSettingsSection.typography,
+        onLayoutChanged: () async { layouts++; },
+      );
+      List<Map> rows(Map config) => (config['sections'] as List)
+          .cast<Map>()
+          .expand((s) => s['rows'] as List)
+          .cast<Map>()
+          .toList();
+      final preview = rows(binding.snapshot()).first;
+      expect(preview['kind'], 'typography');
+      expect(preview['samples'], hasLength(2));
+      expect(preview['paper'], harness.theme.state.lightBackgroundColor.toARGB32());
+      expect(preview['ink'], harness.theme.state.lightTextColor.toARGB32());
+      expect((preview['presets'] as List).map((p) => p['label']),
+          ['紧凑', '标准', '宽松', '大字']);
+      expect(rows(ReaderSettingsBinding(context).snapshot())
+          .any((r) => r['kind'] == 'typography'), isFalse);
+
+      Future<Map<String, Object?>> select(String id) =>
+          binding.change({'id': 'typographyPreset', 'value': id});
+      expect(await select('invalid'), isEmpty);
+      expect(writes, isEmpty);
+      for (final preset in readerTypographyPresets) {
+        final response = await select(preset.id);
+        final refreshed = rows(response['configuration'] as Map);
+        final selected = (refreshed.first['presets'] as List)
+            .singleWhere((p) => p['selected'] == true);
+        expect(selected['id'], preset.id);
+        final values = {for (final row in refreshed) row['id']: row['value']};
+        expect(values['size'], preset.fontSize);
+        expect(values['line'], preset.lineHeight);
+        expect(values['spacing'], preset.paragraphSpacing);
+        expect(double.parse(writes['font_size']!), preset.fontSize);
+        expect(double.parse(writes['line_height']!), preset.lineHeight);
+        expect(double.parse(writes['paragraph_spacing']!), preset.paragraphSpacing);
+      }
+      expect(layouts, 4);
+      final manual = await binding.change({'id': 'size', 'value': 21.0});
+      final changed = rows(manual['configuration'] as Map);
+      expect((changed.first['presets'] as List).any((p) => p['selected'] == true), isFalse);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   for (final dark in [false, true]) {
     test('paper pair writes once and preserves state on failure (dark=$dark)', () async {
       final writes = <String>[];
