@@ -161,49 +161,12 @@ class _ComicCatalogPageState extends State<ComicCatalogPage> {
           ],
           if (widget.entries.length > 3) ...[
             const SizedBox(height: 12),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: TextField(
-                key: const ValueKey('comic-catalog-search'),
-                controller: _searchController,
-                textInputAction: TextInputAction.search,
-                onChanged: (value) => setState(() => _query = value),
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: true,
-                  fillColor: colors.surfaceContainerHighest.withValues(
-                    alpha: .55,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                  prefixIconConstraints: const BoxConstraints(
-                    minWidth: 36,
-                    minHeight: 36,
-                  ),
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  hintText: context.ui('搜索漫画源'),
-                  suffixIconConstraints: const BoxConstraints(
-                    minWidth: 36,
-                    minHeight: 36,
-                  ),
-                  suffixIcon:
-                      _query.isNotEmpty
-                          ? IconButton(
-                            padding: EdgeInsets.zero,
-                            visualDensity: VisualDensity.compact,
-                            tooltip: context.ui('清除搜索'),
-                            onPressed: _clearSearch,
-                            icon: const Icon(Icons.close_rounded, size: 16),
-                          )
-                          : null,
-                ),
-              ),
+            AppCompactSearchField(
+              key: const ValueKey('comic-catalog-search'),
+              controller: _searchController,
+              hintText: context.ui('搜索漫画源'),
+              onChanged: (value) => setState(() => _query = value),
+              onClear: _clearSearch,
             ),
           ],
           if (filtered.length > 1) ...[
@@ -245,34 +208,12 @@ class _ComicCatalogPageState extends State<ComicCatalogPage> {
           ],
           if (errors.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Container(
+            AppStatusBanner(
               key: const ValueKey('comic-catalog-error-banner'),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: colors.errorContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: 18,
-                    color: colors.onErrorContainer,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      context.uiFormat('已导入 {0} 个，失败 {1} 个。可重试失败项。', [
-                        saved,
-                        errors.length,
-                      ]),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              message: context.uiFormat('已导入 {0} 个，失败 {1} 个。可重试失败项。', [
+                saved,
+                errors.length,
+              ]),
             ),
           ],
           if (filtered.isEmpty) ...[

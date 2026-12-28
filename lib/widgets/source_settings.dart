@@ -268,55 +268,18 @@ class _DiscoverySourceSheetBodyState extends State<_DiscoverySourceSheetBody> {
     setState(() => _query = '');
   }
 
-  Widget _searchField(BuildContext context, {EdgeInsetsGeometry? padding}) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: padding ?? const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40),
-        child: TextField(
+  Widget _searchField(BuildContext context, {EdgeInsetsGeometry? padding}) =>
+      Padding(
+        padding: padding ?? const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: AppCompactSearchField(
           key: const ValueKey('discovery-source-search'),
           controller: _searchController,
           autofocus: true,
-          textInputAction: TextInputAction.search,
+          hintText: context.ui('搜索书源'),
           onChanged: (value) => setState(() => _query = value),
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: colors.surfaceContainerHighest.withValues(alpha: .55),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 10,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-            prefixIconConstraints: const BoxConstraints(
-              minWidth: 36,
-              minHeight: 36,
-            ),
-            prefixIcon: const Icon(Icons.search_rounded, size: 18),
-            hintText: context.ui('搜索书源'),
-            suffixIconConstraints: const BoxConstraints(
-              minWidth: 36,
-              minHeight: 36,
-            ),
-            suffixIcon:
-                _query.isNotEmpty
-                    ? IconButton(
-                      padding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                      tooltip: context.ui('清除搜索'),
-                      onPressed: _clearSearch,
-                      icon: const Icon(Icons.close_rounded, size: 16),
-                    )
-                    : null,
-          ),
+          onClear: _clearSearch,
         ),
-      ),
-    );
-  }
+      );
 
   Widget _emptyState(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),

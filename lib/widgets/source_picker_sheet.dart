@@ -163,50 +163,13 @@ class _SourceChoicesState extends State<_SourceChoices> {
             if (widget.sources.length > 6 && _searching)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 40),
-                  child: TextField(
-                    key: const ValueKey('source-picker-search'),
-                    controller: _searchController,
-                    autofocus: true,
-                    textInputAction: TextInputAction.search,
-                    onChanged: (value) => setState(() => _query = value),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: true,
-                      fillColor: colors.surfaceContainerHighest.withValues(
-                        alpha: .55,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                      prefixIconConstraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 36,
-                      ),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                      hintText: context.ui('搜索书源'),
-                      suffixIconConstraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 36,
-                      ),
-                      suffixIcon:
-                          _query.isNotEmpty
-                              ? IconButton(
-                                padding: EdgeInsets.zero,
-                                visualDensity: VisualDensity.compact,
-                                tooltip: context.ui('清除搜索'),
-                                onPressed: _clearSearch,
-                                icon: const Icon(Icons.close_rounded, size: 16),
-                              )
-                              : null,
-                    ),
-                  ),
+                child: AppCompactSearchField(
+                  key: const ValueKey('source-picker-search'),
+                  controller: _searchController,
+                  autofocus: true,
+                  hintText: context.ui('搜索书源'),
+                  onChanged: (value) => setState(() => _query = value),
+                  onClear: _clearSearch,
                 ),
               ),
             Expanded(

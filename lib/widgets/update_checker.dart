@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:wild/l10n/app_strings.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wild/pages/update_cubit.dart';
 import 'package:wild/settings/settings_preferences.dart';
+import 'package:wild/theme/ios_glass_theme.dart' show IosGroupedCardBorder;
+import 'package:wild/theme/material_you.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 
 Future<void> showUpdatePrompt(
@@ -91,16 +94,24 @@ Future<void> showUpdatePrompt(
                       key: const ValueKey('update-prompt-notes'),
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
+                      decoration: ShapeDecoration(
                         color:
                             apple
-                                ? colors.onSurface.withValues(
-                                  alpha: dark ? 0.08 : 0.05,
-                                )
-                                : colors.surfaceContainerHighest.withValues(
-                                  alpha: 0.6,
+                                ? CupertinoColors.tertiarySystemFill
+                                    .resolveFrom(dialog)
+                                : (usesMaterialYou
+                                    ? materialRaisedSurface(colors)
+                                    : colors.surfaceContainerHighest.withValues(
+                                      alpha: 0.6,
+                                    )),
+                        shape:
+                            apple
+                                ? const IosGroupedCardBorder(radius: 14)
+                                : RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    materialInnerRadius,
+                                  ),
                                 ),
-                        borderRadius: BorderRadius.circular(14),
                       ),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxHeight: 160),

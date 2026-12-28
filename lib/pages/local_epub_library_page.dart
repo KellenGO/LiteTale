@@ -731,12 +731,14 @@ class _LocalEpubLibraryPageState extends State<LocalEpubLibraryPage> {
                         }
                         final dark =
                             Theme.of(context).brightness == Brightness.dark;
-                        return Container(
+                        return DecoratedBox(
                           decoration: BoxDecoration(
                             color: colors.errorContainer.withValues(
-                              alpha: dark ? 0.42 : 0.72,
+                              alpha: dark ? 0.42 : 0.78,
                             ),
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(
+                              materialInnerRadius,
+                            ),
                           ),
                           child: inner,
                         );
@@ -1196,44 +1198,18 @@ class _LocalEpubLibraryPageState extends State<LocalEpubLibraryPage> {
               SliverToBoxAdapter(
                 child: Builder(
                   builder: (context) {
-                    final colors = Theme.of(context).colorScheme;
-                    final dark =
-                        Theme.of(context).brightness == Brightness.dark;
-                    return Container(
-                      margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.errorContainer.withValues(
-                          alpha: dark ? 0.42 : 0.72,
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AppStatusBanner(
+                          message: error,
+                          margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                         ),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.error_outline_rounded,
-                                size: 18,
-                                color: colors.onErrorContainer,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  error,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: colors.onErrorContainer),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (_library.initializationError != null ||
-                              _organization.loadError != null)
-                            Align(
+                        if (_library.initializationError != null ||
+                            _organization.loadError != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Align(
                               alignment: AlignmentDirectional.centerEnd,
                               child: AppButton.text(
                                 onPressed:
@@ -1248,8 +1224,9 @@ class _LocalEpubLibraryPageState extends State<LocalEpubLibraryPage> {
                                 child: Text(context.ui('重试')),
                               ),
                             ),
-                        ],
-                      ),
+                          ),
+                        const SizedBox(height: 8),
+                      ],
                     );
                   },
                 ),

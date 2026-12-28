@@ -511,48 +511,10 @@ class _RuleImportPreviewPageState extends State<RuleImportPreviewPage> {
           for (var index = 0; index < widget.items.length; index++)
             _item(index),
           if (error != null)
-            Builder(
-              builder: (context) {
-                final colors = Theme.of(context).colorScheme;
-                final dark = Theme.of(context).brightness == Brightness.dark;
-                return Container(
-                  margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-                  decoration: BoxDecoration(
-                    color: colors.errorContainer.withValues(
-                      alpha: dark ? 0.42 : 0.72,
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.error_outline_rounded,
-                        size: 18,
-                        color: colors.onErrorContainer,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          error!,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.onErrorContainer),
-                        ),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: context.ui('关闭'),
-                        onPressed: () => setState(() => error = null),
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: colors.onErrorContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+            AppStatusBanner(
+              message: error!,
+              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              onDismiss: () => setState(() => error = null),
             ),
           Padding(
             padding: const EdgeInsets.all(16),

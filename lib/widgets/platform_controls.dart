@@ -2,8 +2,11 @@ import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:wild/theme/ios_glass_theme.dart' show iosGroupedCardShape;
+import 'package:wild/theme/ios_glass_theme.dart'
+    show IosGroupedCardBorder, iosGroupedCardShape;
 import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart'
+    show IosPressFeedback, iosHairlineBorderSide;
 import 'package:wild/theme/ios_system_colors.dart';
 import 'package:wild/theme/material_you.dart';
 import 'package:wild/widgets/material_choice_controls.dart';
@@ -1247,4 +1250,511 @@ Future<T?> showAppBottomSheet<T>({
           ),
         ),
   );
+}
+
+/// Compact platform-native search field aligned with iOS inset-grouped
+/// capsule bars (`CupertinoTextField`) and Android Material You tonal fields.
+class AppCompactSearchField extends StatelessWidget {
+  const AppCompactSearchField({
+    super.key,
+    required this.controller,
+    required this.hintText,
+    this.onChanged,
+    this.onClear,
+    this.onSubmitted,
+    this.focusNode,
+    this.autofocus = false,
+    this.clearButtonKey,
+    this.clearTooltip,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onClear;
+  final ValueChanged<String>? onSubmitted;
+  final FocusNode? focusNode;
+  final bool autofocus;
+  final Key? clearButtonKey;
+  final String? clearTooltip;
+
+  void _handleClear() {
+    if (onClear != null) {
+      onClear!();
+    } else {
+      controller.clear();
+      onChanged?.call('');
+    }
+  }
+
+  void _dismissFocus(PointerDownEvent event) {
+    (focusNode ?? FocusManager.instance.primaryFocus)?.unfocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final tooltip = clearTooltip ?? context.ui('清除搜索');
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        if (usesAppleGlass) {
+          return CupertinoTextField(
+            controller: controller,
+            focusNode: focusNode,
+            autofocus: autofocus,
+            textInputAction: TextInputAction.search,
+            onTapOutside: _dismissFocus,
+            onChanged: onChanged,
+            onSubmitted: onSubmitted,
+            placeholder: hintText,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: colors.onSurface,
+            ),
+            placeholderStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+            prefix: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+              child: Icon(
+                CupertinoIcons.search,
+                size: 17,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            suffix:
+                value.text.isEmpty
+                    ? null
+                    : Semantics(
+                      button: true,
+                      label: tooltip,
+                      child: CupertinoButton(
+                        key: clearButtonKey,
+                        padding: const EdgeInsetsDirectional.only(
+                          start: 4,
+                          end: 10,
+                        ),
+                        minSize: 32,
+                        onPressed: _handleClear,
+                        child: Icon(
+                          CupertinoIcons.clear_circled_solid,
+                          size: 17,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: iosHairlineBorderSide(context).color,
+                width: 0.5,
+              ),
+            ),
+          );
+        }
+        final borderSide = BorderSide(
+          color:
+              usesMaterialYou
+                  ? materialTonalOutline(colors)
+                  : colors.outlineVariant,
+        );
+        return TextField(
+          controller: controller,
+          focusNode: focusNode,
+          autofocus: autofocus,
+          textInputAction: TextInputAction.search,
+          onTapOutside: _dismissFocus,
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor:
+                usesMaterialYou
+                    ? materialRaisedSurface(colors)
+                    : colors.surfaceContainerHigh,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 10,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: borderSide,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: borderSide,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: BorderSide(color: colors.primary, width: 1.5),
+            ),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 40,
+              minHeight: 40,
+            ),
+            prefixIcon: Icon(
+              Icons.search_rounded,
+              size: 20,
+              color: colors.onSurfaceVariant,
+            ),
+            hintText: hintText,
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: 38,
+              minHeight: 38,
+            ),
+            suffixIcon:
+                value.text.isEmpty
+                    ? null
+                    : IconButton(
+                      key: clearButtonKey,
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      tooltip: tooltip,
+                      onPressed: _handleClear,
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                    ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Compact circular action button matching iOS hairline/solid circles and
+/// Android Material You tonal circles. Renders zero Material `IconButton` on iOS.
+class AppCompactIconButton extends StatelessWidget {
+  const AppCompactIconButton({
+    super.key,
+    required this.icon,
+    this.iosIcon,
+    required this.tooltip,
+    required this.onPressed,
+    this.selected = false,
+    this.size = 40,
+    this.tonal = true,
+  });
+
+  final IconData icon;
+  final IconData? iosIcon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final bool selected;
+  final double size;
+  final bool tonal;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    if (usesAppleGlass) {
+      final bg =
+          !tonal
+              ? Colors.transparent
+              : selected
+              ? colors.primary.withValues(alpha: .16)
+              : colors.surface;
+      final side =
+          !tonal || selected
+              ? BorderSide.none
+              : iosHairlineBorderSide(context);
+      final fg =
+          onPressed == null
+              ? colors.onSurfaceVariant.withValues(alpha: .35)
+              : selected
+              ? colors.primary
+              : colors.onSurface;
+      return Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          enabled: onPressed != null,
+          label: tooltip,
+          child: IosPressFeedback(
+            onTap: onPressed,
+            enabled: onPressed != null,
+            shape: const CircleBorder(),
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: bg,
+                shape: CircleBorder(side: side),
+              ),
+              child: SizedBox.square(
+                dimension: size,
+                child: Icon(
+                  iosIcon ?? icon,
+                  size: size >= 38 ? 18 : 17,
+                  color: fg,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final bg =
+        !tonal
+            ? Colors.transparent
+            : selected
+            ? colors.secondaryContainer
+            : (usesMaterialYou
+                ? materialRaisedSurface(colors)
+                : colors.surfaceContainerHigh);
+    final side =
+        !tonal || selected
+            ? BorderSide.none
+            : BorderSide(
+              color:
+                  usesMaterialYou
+                      ? materialTonalOutline(colors)
+                      : colors.outlineVariant,
+            );
+    final fg =
+        onPressed == null
+            ? colors.onSurfaceVariant.withValues(alpha: .38)
+            : selected
+            ? colors.onSecondaryContainer
+            : colors.onSurfaceVariant;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        enabled: onPressed != null,
+        child: Material(
+          color: bg,
+          shape: CircleBorder(side: side),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            customBorder: const CircleBorder(),
+            child: SizedBox.square(
+              dimension: size,
+              child: Icon(icon, size: size >= 38 ? 20 : 18, color: fg),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Unified capsule filter pill aligned with `AppChip` / `IosAccentPillButton`
+/// on iOS (solid primary when selected, borderless) and Material You tonal
+/// pills on Android (`secondaryContainer` when selected).
+class AppFilterPill extends StatelessWidget {
+  const AppFilterPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.dotColor,
+    this.tabular = false,
+    this.inCard = false,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color? dotColor;
+  final bool tabular;
+  final bool inCard;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final apple = usesAppleGlass;
+    final bg =
+        selected
+            ? (apple ? colors.primary : colors.secondaryContainer)
+            : apple
+            ? (inCard
+                ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
+                : colors.surface)
+            : (inCard
+                ? colors.surfaceContainerHigh
+                : (usesMaterialYou
+                    ? materialRaisedSurface(colors)
+                    : colors.surfaceContainerHigh));
+    final fg =
+        selected
+            ? (apple ? colors.onPrimary : colors.onSecondaryContainer)
+            : (apple ? colors.onSurface : colors.onSurfaceVariant);
+    final side =
+        selected || inCard
+            ? BorderSide.none
+            : apple
+            ? iosHairlineBorderSide(context)
+            : BorderSide(
+              color:
+                  usesMaterialYou
+                      ? materialTonalOutline(colors)
+                      : colors.outlineVariant,
+            );
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (dotColor != null) ...[
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: (selected && apple
+                          ? colors.onPrimary
+                          : colors.onSurface)
+                      .withValues(alpha: .18),
+                  width: .5,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: fg,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              fontFeatures:
+                  tabular ? const [FontFeature.tabularFigures()] : null,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: label,
+      child:
+          apple
+              ? IosPressFeedback(
+                onTap: onTap,
+                shape: const StadiumBorder(),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: bg,
+                    shape: StadiumBorder(side: side),
+                  ),
+                  child: content,
+                ),
+              )
+              : Material(
+                color: bg,
+                shape: StadiumBorder(side: side),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(onTap: onTap, child: content),
+              ),
+    );
+  }
+}
+
+/// Unified tinted error/status banner using iOS continuous squircle corners
+/// (`IosGroupedCardBorder(radius: 18)`) and Android `materialInnerRadius`.
+class AppStatusBanner extends StatelessWidget {
+  const AppStatusBanner({
+    super.key,
+    required this.message,
+    this.isError = true,
+    this.onDismiss,
+    this.dismissKey,
+    this.margin,
+  });
+
+  final String message;
+  final bool isError;
+  final VoidCallback? onDismiss;
+  final Key? dismissKey;
+  final EdgeInsetsGeometry? margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final apple = usesAppleGlass;
+    final bg =
+        isError
+            ? colors.errorContainer.withValues(alpha: dark ? 0.42 : 0.78)
+            : (apple
+                ? colors.primary.withValues(alpha: .10)
+                : colors.secondaryContainer.withValues(alpha: .72));
+    final fg =
+        isError
+            ? colors.onErrorContainer
+            : (apple ? colors.primary : colors.onSecondaryContainer);
+    final icon =
+        apple
+            ? (isError
+                ? CupertinoIcons.exclamationmark_circle_fill
+                : CupertinoIcons.checkmark_circle_fill)
+            : (isError
+                ? Icons.error_outline_rounded
+                : Icons.check_circle_outline_rounded);
+    final ShapeBorder shape =
+        apple
+            ? const IosGroupedCardBorder(radius: 18)
+            : RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(materialInnerRadius),
+            );
+    Widget banner = DecoratedBox(
+      decoration: ShapeDecoration(color: bg, shape: shape),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          14,
+          10,
+          onDismiss == null ? 14 : 6,
+          10,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(icon, size: 18, color: fg),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: fg,
+                  fontSize: apple ? 13 : null,
+                ),
+              ),
+            ),
+            if (onDismiss != null)
+              apple
+                  ? Semantics(
+                    button: true,
+                    label: context.ui('关闭'),
+                    child: CupertinoButton(
+                      key: dismissKey,
+                      padding: const EdgeInsets.all(6),
+                      minSize: 28,
+                      onPressed: onDismiss,
+                      child: Icon(CupertinoIcons.xmark, size: 15, color: fg),
+                    ),
+                  )
+                  : IconButton(
+                    key: dismissKey,
+                    visualDensity: VisualDensity.compact,
+                    tooltip: context.ui('关闭'),
+                    onPressed: onDismiss,
+                    icon: Icon(Icons.close_rounded, size: 18, color: fg),
+                  ),
+          ],
+        ),
+      ),
+    );
+    if (margin != null) {
+      banner = Padding(padding: margin!, child: banner);
+    }
+    return banner;
+  }
 }

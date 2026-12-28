@@ -225,37 +225,10 @@ class _ListeningVoicePanelState extends State<_ListeningVoicePanel> {
             },
           ),
           if (_message case final message?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
-              child: Container(
-                key: const ValueKey('voice-panel-error-banner'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline_rounded,
-                      size: 18,
-                      color: theme.colorScheme.onErrorContainer,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        context.ui(message),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onErrorContainer,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            AppStatusBanner(
+              key: const ValueKey('voice-panel-error-banner'),
+              message: context.ui(message),
+              margin: const EdgeInsets.fromLTRB(0, 12, 0, 0),
             ),
         ],
       ),
@@ -368,6 +341,7 @@ class _QwenSettingsDialogState extends State<_QwenSettingsDialog> {
             )
           else
             SegmentedButton<QwenTtsRegion>(
+              showSelectedIcon: false,
               segments: [
                 for (final region in regions)
                   ButtonSegment(value: region, label: Text(region.label)),
@@ -386,13 +360,18 @@ class _QwenSettingsDialogState extends State<_QwenSettingsDialog> {
             decoration: InputDecoration(
               labelText: 'API Key',
               errorText: _error == null ? null : context.ui(_error!),
-              suffixIcon: IconButton(
+              suffixIcon: AppIconButton(
                 key: const ValueKey('qwen-apikey-toggle'),
                 tooltip: context.ui(_obscureKey ? '显示密码' : '隐藏密码'),
+                padding: const EdgeInsets.all(6),
                 icon: Icon(
-                  _obscureKey
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+                  usesAppleGlass
+                      ? (_obscureKey
+                          ? CupertinoIcons.eye_slash
+                          : CupertinoIcons.eye)
+                      : (_obscureKey
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined),
                 ),
                 onPressed: () => setState(() => _obscureKey = !_obscureKey),
               ),

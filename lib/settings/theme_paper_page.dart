@@ -3,6 +3,8 @@ import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/theme/ios_system_colors.dart';
 import 'package:wild/theme/ios_glass_theme.dart';
+import 'package:wild/theme/material_you.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -231,7 +233,7 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                         : const Duration(milliseconds: 200),
                 curve: Curves.easeOutCubic,
                 padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: paperColor,
                   image:
                       paperPath == null
@@ -241,8 +243,23 @@ class _ThemePaperPageState extends State<ThemePaperPage> {
                             fit: BoxFit.cover,
                             opacity: background.state.opacity,
                           ),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: colors.outlineVariant),
+                  shape:
+                      usesAppleGlass
+                          ? IosGroupedCardBorder(
+                            radius: 22,
+                            side: iosHairlineBorderSide(context),
+                          )
+                          : RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              materialControlRadius,
+                            ),
+                            side: BorderSide(
+                              color:
+                                  usesMaterialYou
+                                      ? materialTonalOutline(colors)
+                                      : colors.outlineVariant,
+                            ),
+                          ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -684,73 +701,82 @@ class _PaperPresetTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final label = context.ui(preset.label);
+    final tileContent = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration:
+                MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 160),
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: preset.background,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? colors.primary : colors.outlineVariant,
+                width: selected ? 2.5 : 1,
+              ),
+              boxShadow:
+                  selected
+                      ? [
+                        BoxShadow(
+                          color: colors.primary.withValues(alpha: .18),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                      : null,
+            ),
+            child: Text(
+              'Aa',
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                color: preset.text,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: selected ? colors.primary : colors.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+    );
     return Semantics(
       selected: selected,
       button: true,
       label: label,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          key: ValueKey('paper-preset-${preset.id}'),
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedContainer(
-                  duration:
-                      MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 160),
-                  width: 44,
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: preset.background,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: selected ? colors.primary : colors.outlineVariant,
-                      width: selected ? 2.5 : 1,
-                    ),
-                    boxShadow:
-                        selected
-                            ? [
-                              BoxShadow(
-                                color: colors.primary.withValues(alpha: .18),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ]
-                            : null,
-                  ),
-                  child: Text(
-                    'Aa',
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                      color: preset.text,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+      child:
+          usesAppleGlass
+              ? IosPressFeedback(
+                key: ValueKey('paper-preset-${preset.id}'),
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(14),
+                child: tileContent,
+              )
+              : Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: ValueKey('paper-preset-${preset.id}'),
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(12),
+                  child: tileContent,
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: selected ? colors.primary : colors.onSurfaceVariant,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+              ),
     );
   }
 }

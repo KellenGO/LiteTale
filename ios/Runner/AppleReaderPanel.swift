@@ -452,28 +452,56 @@ private struct ReaderNativeForm: View {
 
   @ViewBuilder private func controls(_ labels: [String: Any], proxy: ScrollViewProxy) -> some View {
     let descending = (labels["initialDescending"] as? Bool ?? false) != reversed
-    HStack(spacing: 4) {
-      TextField(labels["search"] as? String ?? "", text: $query)
-        .textFieldStyle(.roundedBorder)
-        .focused($searching)
-        .submitLabel(.search)
-        .onSubmit { searching = false }
-      if !query.isEmpty {
-        Button { query = "" } label: {
-          Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+    HStack(spacing: 8) {
+      HStack(spacing: 6) {
+        Image(systemName: "magnifyingglass")
+          .font(.system(size: 15, weight: .medium))
+          .foregroundColor(.secondary)
+        TextField(labels["search"] as? String ?? "", text: $query)
+          .textFieldStyle(.plain)
+          .focused($searching)
+          .submitLabel(.search)
+          .onSubmit { searching = false }
+        if !query.isEmpty {
+          Button { query = "" } label: {
+            Image(systemName: "xmark.circle.fill")
+              .font(.system(size: 15))
+              .foregroundColor(.secondary)
+          }
+          .buttonStyle(.plain)
         }
       }
+      .padding(.horizontal, 12)
+      .frame(minHeight: 40)
+      .background(Color(model.rowBackground), in: Capsule())
+
       Button { locate(proxy) } label: {
-        Image(systemName: "scope").frame(width: 44, height: 44)
+        Image(systemName: "scope")
+          .font(.system(size: 16, weight: .medium))
+          .foregroundColor(current == nil ? Color.secondary.opacity(0.4) : .primary)
+          .frame(width: 40, height: 40)
+          .background(Color(model.rowBackground), in: Circle())
       }
+      .buttonStyle(.plain)
       .disabled(current == nil)
       .accessibilityLabel(Text(labels["locate"] as? String ?? ""))
+
       Button { reversed.toggle() } label: {
-        Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
+        Image(systemName: "arrow.up.arrow.down")
+          .font(.system(size: 15, weight: .medium))
+          .foregroundColor(reversed ? Color(model.accent) : .primary)
+          .frame(width: 40, height: 40)
+          .background(
+            reversed ? Color(model.accent).opacity(0.16) : Color(model.rowBackground),
+            in: Circle()
+          )
       }
+      .buttonStyle(.plain)
       .accessibilityLabel(Text(labels[descending ? "ascending" : "descending"] as? String ?? ""))
     }
-    .padding(.horizontal, 16)
+    .padding(.horizontal, 20)
+    .padding(.top, 8)
+    .padding(.bottom, 6)
   }
 
   var body: some View {
@@ -498,12 +526,12 @@ private struct ReaderNativeForm: View {
             }
           }
           .modifier(ReaderFormScrollBackground())
-          .background(Color(model.background))
-          .tint(Color(model.accent))
           .onAppear {
             if model.directory != nil { locate(proxy) }
           }
         }
+        .background(Color(model.background))
+        .tint(Color(model.accent))
       }
     }
     // UIKit's presenting window can have the opposite appearance from the app.

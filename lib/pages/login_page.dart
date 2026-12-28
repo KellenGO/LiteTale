@@ -351,26 +351,10 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     if (state.checkcodeStatus == CheckcodeStatus.error) ...[
                       const SizedBox(height: 10),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          state.checkcodeErrorMessage ?? '验证码加载失败，请刷新或打开站点验证。',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodySmall?.copyWith(
-                            color:
-                                Theme.of(context).colorScheme.onErrorContainer,
-                          ),
-                        ),
+                      AppStatusBanner(
+                        message:
+                            state.checkcodeErrorMessage ??
+                            context.ui('验证码加载失败，请刷新或打开站点验证。'),
                       ),
                     ],
                     const SizedBox(height: 8),

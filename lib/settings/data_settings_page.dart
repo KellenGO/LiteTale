@@ -384,52 +384,10 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
             ),
           if (status.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Container(
+            AppStatusBanner(
               key: const ValueKey('snapshot-status-banner'),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color:
-                    statusError
-                        ? colors.errorContainer
-                        : (usesAppleGlass
-                            ? colors.primary.withValues(alpha: .10)
-                            : colors.secondaryContainer),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    statusError
-                        ? (usesAppleGlass
-                            ? CupertinoIcons.exclamationmark_circle
-                            : Icons.error_outline_rounded)
-                        : (usesAppleGlass
-                            ? CupertinoIcons.check_mark_circled
-                            : Icons.check_circle_outline_rounded),
-                    size: 18,
-                    color:
-                        statusError
-                            ? colors.onErrorContainer
-                            : (usesAppleGlass
-                                ? colors.primary
-                                : colors.onSecondaryContainer),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      status,
-                      style: textTheme.bodySmall?.copyWith(
-                        color:
-                            statusError
-                                ? colors.onErrorContainer
-                                : (usesAppleGlass
-                                    ? colors.onSurface
-                                    : colors.onSecondaryContainer),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              message: status,
+              isError: statusError,
             ),
           ],
         ],

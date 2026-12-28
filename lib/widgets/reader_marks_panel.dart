@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:wild/models/reader_mark.dart';
 import 'package:wild/services/reader_mark_store.dart';
+import 'package:wild/theme/ios_glass_theme.dart' show IosGroupedCardBorder;
+import 'package:wild/theme/material_you.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/widgets/ios_solid_surface.dart';
@@ -903,133 +905,26 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
     );
   }
 
-  Widget _searchField(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: TextField(
-        key: const ValueKey('marks-search-field'),
-        controller: _searchController,
-        onChanged: (value) => setState(() => _query = value),
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          isDense: true,
-          filled: true,
-          fillColor:
-              usesAppleGlass
-                  ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
-                  : colors.surfaceContainerHigh,
-          hintText: context.ui('搜索摘录、笔记或章节'),
-          prefixIcon: Icon(
-            usesAppleGlass ? CupertinoIcons.search : Icons.search_rounded,
-            size: 18,
-            color: colors.onSurfaceVariant,
-          ),
-          suffixIcon:
-              _query.isEmpty
-                  ? null
-                  : AppIconButton(
-                    tooltip: context.ui('清空'),
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    onPressed: () {
-                      _searchController.clear();
-                      setState(() => _query = '');
-                    },
-                  ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 10,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _searchField(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: AppCompactSearchField(
+      key: const ValueKey('marks-search-field'),
+      controller: _searchController,
+      hintText: context.ui('搜索摘录、笔记或章节'),
+      clearTooltip: context.ui('清空'),
+      onChanged: (value) => setState(() => _query = value),
+      onClear: () {
+        _searchController.clear();
+        setState(() => _query = '');
+      },
+    ),
+  );
 
   Widget _filterBar(
     BuildContext context,
     List<ReaderMarkColor> usedColors,
     bool hasNotes,
   ) {
-    final colors = Theme.of(context).colorScheme;
-    final apple = usesAppleGlass;
-    Widget chip({
-      required Key key,
-      required String label,
-      required bool selected,
-      required VoidCallback onTap,
-      Color? dotColor,
-    }) {
-      final bg =
-          selected
-              ? (apple
-                  ? colors.primary.withValues(alpha: .14)
-                  : colors.secondaryContainer)
-              : (apple
-                  ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
-                  : colors.surfaceContainerHigh);
-      final fg =
-          selected
-              ? (apple ? colors.primary : colors.onSecondaryContainer)
-              : colors.onSurfaceVariant;
-      return Semantics(
-        selected: selected,
-        button: true,
-        label: label,
-        child: Material(
-          color: bg,
-          shape: StadiumBorder(
-            side: BorderSide(
-              color:
-                  selected && apple ? colors.primary : Colors.transparent,
-              width: selected && apple ? 1.2 : 0,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: key,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (dotColor != null) ...[
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: dotColor,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: colors.onSurface.withValues(alpha: .14),
-                          width: .5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: fg,
-                      fontWeight:
-                          selected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
     return Padding(
       key: const ValueKey('marks-filter-bar'),
       padding: const EdgeInsets.only(bottom: 10),
@@ -1038,7 +933,7 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
         child: Row(
           children: [
             if (usedColors.length >= 2) ...[
-              chip(
+              AppFilterPill(
                 key: const ValueKey('marks-filter-all'),
                 label: context.ui('全部'),
                 selected: _colorFilter == null,
@@ -1046,7 +941,7 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
               ),
               for (final color in usedColors) ...[
                 const SizedBox(width: 8),
-                chip(
+                AppFilterPill(
                   key: ValueKey('marks-filter-color-${color.name}'),
                   label: context.ui(color.label),
                   dotColor: Color(color.argb),
@@ -1061,7 +956,7 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
             ],
             if (hasNotes) ...[
               if (usedColors.length >= 2) const SizedBox(width: 8),
-              chip(
+              AppFilterPill(
                 key: const ValueKey('marks-filter-notes'),
                 label: context.ui('仅看笔记'),
                 selected: _notesOnly,
@@ -1164,201 +1059,204 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
             ? context.uiFormat('保存时第 {0} 页', [savedPage])
             : null;
     final excerpt = readerMarkExcerpt(mark.quote, encoded: mark.encodedQuote);
-    final cardColor =
-        usesAppleGlass
-            ? CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
-              context,
-            )
-            : colors.surfaceContainerLow;
     final noteBg =
         usesAppleGlass
             ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
-            : colors.surfaceContainerHighest.withValues(alpha: .6);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        key: ValueKey(mark.id),
-        color: cardColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: colors.outlineVariant.withValues(alpha: .45),
-            width: .8,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: _busy ? null : () => Navigator.pop(context, mark),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            : colors.surfaceContainerHigh;
+    final rowContent = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (mark.isBookmark)
+              Align(
+                alignment: Alignment.topCenter,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: colors.primary.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    usesAppleGlass
+                        ? CupertinoIcons.bookmark
+                        : Icons.bookmark_border_rounded,
+                    size: 18,
+                    color: colors.primary,
+                  ),
+                ),
+              )
+            else
+              Container(
+                width: 4,
+                decoration: BoxDecoration(
+                  color: Color(mark.color!.argb),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (mark.isBookmark)
-                    Align(
-                      alignment: Alignment.topCenter,
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: colors.primary.withValues(alpha: .12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          usesAppleGlass
-                              ? CupertinoIcons.bookmark
-                              : Icons.bookmark_border_rounded,
-                          size: 18,
-                          color: colors.primary,
-                        ),
-                      ),
-                    )
-                  else
-                    Container(
-                      width: 4,
-                      decoration: BoxDecoration(
-                        color: Color(mark.color!.argb),
-                        borderRadius: BorderRadius.circular(2),
+                  if (mark.isBookmark) ...[
+                    Text(
+                      chapter,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (mark.isBookmark) ...[
-                          Text(
-                            chapter,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                    if (pageLabel != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        pageLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                    if (excerpt.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        excerpt,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ] else ...[
+                    Text(
+                      excerpt,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
+                    ),
+                    if (mark.note.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: noteBg,
+                          borderRadius: BorderRadius.circular(
+                            materialCompactRadius,
                           ),
-                          if (pageLabel != null) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              pageLabel,
-                              style: theme.textTheme.labelSmall?.copyWith(
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Icon(
+                                usesAppleGlass
+                                    ? CupertinoIcons.doc_text
+                                    : Icons.sticky_note_2_outlined,
+                                size: 14,
                                 color: colors.onSurfaceVariant,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
                               ),
                             ),
-                          ],
-                          if (excerpt.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              excerpt,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                        ] else ...[
-                          Text(
-                            excerpt,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              height: 1.45,
-                            ),
-                          ),
-                          if (mark.note.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: noteBg,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 2),
-                                    child: Icon(
-                                      usesAppleGlass
-                                          ? CupertinoIcons.doc_text
-                                          : Icons.sticky_note_2_outlined,
-                                      size: 14,
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      mark.note,
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: colors.onSurface,
-                                            height: 1.4,
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 2,
-                            children: [
-                              Text(
-                                chapter,
-                                maxLines: 1,
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                mark.note,
+                                maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurface,
+                                  height: 1.4,
                                 ),
                               ),
-                              if (pageLabel != null)
-                                Text(
-                                  pageLabel,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                            ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 2,
+                      children: [
+                        Text(
+                          chapter,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
-                        ],
+                        ),
+                        if (pageLabel != null)
+                          Text(
+                            pageLabel,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
-                  ),
-                  Align(
-                    alignment: Alignment.topCenter,
-                    child: SizedBox.square(
-                      dimension: 44,
-                      child: AppIconButton(
-                        tooltip: context.ui('管理标记'),
-                        onPressed: _busy ? null : () => _actions(mark),
-                        icon: const Icon(Icons.more_horiz),
-                      ),
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),
-          ),
+            Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox.square(
+                dimension: 44,
+                child: AppIconButton(
+                  tooltip: context.ui('管理标记'),
+                  onPressed: _busy ? null : () => _actions(mark),
+                  icon: const Icon(Icons.more_horiz),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child:
+          usesAppleGlass
+              ? IosGroupedCardSurface(
+                key: ValueKey(mark.id),
+                color: colors.surface,
+                shape: const IosGroupedCardBorder(radius: 20),
+                child: IosPressFeedback(
+                  onTap: _busy ? null : () => Navigator.pop(context, mark),
+                  enabled: !_busy,
+                  underlay: true,
+                  shape: const IosGroupedCardBorder(radius: 20),
+                  child: rowContent,
+                ),
+              )
+              : Material(
+                key: ValueKey(mark.id),
+                color:
+                    usesMaterialYou
+                        ? materialRaisedSurface(colors)
+                        : colors.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(materialInnerRadius),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: _busy ? null : () => Navigator.pop(context, mark),
+                  child: rowContent,
+                ),
+              ),
     );
   }
 }

@@ -566,20 +566,17 @@ class _DayStepButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-      iconSize: 18,
-      color: colors.onSurfaceVariant,
-      disabledColor: colors.onSurfaceVariant.withValues(alpha: .32),
-      icon: Icon(icon),
-    );
-  }
+  Widget build(BuildContext context) => AppCompactIconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    tonal: false,
+    size: 32,
+    icon: icon,
+    iosIcon:
+        icon == Icons.chevron_left_rounded
+            ? CupertinoIcons.chevron_left
+            : CupertinoIcons.chevron_right,
+  );
 }
 
 class _ActivityHeatmap extends StatelessWidget {

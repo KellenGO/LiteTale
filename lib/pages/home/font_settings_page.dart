@@ -109,39 +109,9 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
               ),
               if (state.restoreWarning != null) ...[
                 const SizedBox(height: 12),
-                Container(
+                AppStatusBanner(
                   key: const ValueKey('font-restore-warning'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.errorContainer.withValues(
-                      alpha:
-                          Theme.of(context).brightness == Brightness.dark
-                              ? 0.42
-                              : 0.72,
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.error_outline_rounded,
-                        size: 18,
-                        color: colors.onErrorContainer,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          state.restoreWarning!,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.onErrorContainer,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  message: state.restoreWarning!,
                 ),
               ],
               for (final scope in FontScope.values) ...[
@@ -316,54 +286,13 @@ class _SpecimenPill extends StatelessWidget {
   final bool tabular;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final apple = usesAppleGlass;
-    final bg =
-        selected
-            ? (apple
-                ? colors.primary.withValues(alpha: .14)
-                : colors.secondaryContainer)
-            : (apple
-                ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
-                : colors.surfaceContainerHigh);
-    final fg =
-        selected
-            ? (apple ? colors.primary : colors.onSecondaryContainer)
-            : colors.onSurfaceVariant;
-    return Semantics(
-      selected: selected,
-      button: true,
-      label: label,
-      child: Material(
-        color: bg,
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: selected && apple ? colors.primary : Colors.transparent,
-            width: selected && apple ? 1.2 : 0,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: fg,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                fontFeatures:
-                    tabular ? const [FontFeature.tabularFigures()] : null,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppFilterPill(
+    label: label,
+    selected: selected,
+    onTap: onTap,
+    tabular: tabular,
+    inCard: true,
+  );
 }
 
 class _StatusPill extends StatelessWidget {

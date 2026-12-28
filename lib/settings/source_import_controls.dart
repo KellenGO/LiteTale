@@ -139,17 +139,29 @@ class _SourceInputDialogState extends State<_SourceInputDialog> {
             labelText: widget.label,
             suffixIcon:
                 value.text.isNotEmpty
-                    ? IconButton(
+                    ? AppIconButton(
                       key: const ValueKey('source-input-clear'),
                       tooltip: context.ui('清空'),
-                      icon: const Icon(Icons.close_rounded, size: 18),
+                      padding: const EdgeInsets.all(6),
+                      icon: Icon(
+                        usesAppleGlass
+                            ? CupertinoIcons.clear_circled_solid
+                            : Icons.close_rounded,
+                        size: 18,
+                      ),
                       onPressed: _controller.clear,
                     )
                     : widget.url
-                    ? IconButton(
+                    ? AppIconButton(
                       key: const ValueKey('source-input-paste'),
                       tooltip: context.ui('粘贴'),
-                      icon: const Icon(Icons.content_paste_rounded, size: 18),
+                      padding: const EdgeInsets.all(6),
+                      icon: Icon(
+                        usesAppleGlass
+                            ? CupertinoIcons.doc_on_clipboard
+                            : Icons.content_paste_rounded,
+                        size: 18,
+                      ),
                       onPressed: _paste,
                     )
                     : null,

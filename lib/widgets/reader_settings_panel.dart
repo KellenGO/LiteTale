@@ -1,4 +1,5 @@
 import 'package:wild/l10n/app_strings.dart';
+import 'package:wild/theme/ios_glass_theme.dart' show IosGroupedCardBorder;
 import 'package:wild/theme/ios_system_colors.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -1255,10 +1256,23 @@ class _TypographyLivePreview extends StatelessWidget {
       key: const ValueKey('reader-typography-preview'),
       margin: const EdgeInsets.only(bottom: 10),
       padding: EdgeInsets.fromLTRB(horizontalLeft, 16, horizontalRight, 16),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: paperColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outlineVariant),
+        shape:
+            usesAppleGlass
+                ? IosGroupedCardBorder(
+                  radius: 20,
+                  side: iosHairlineBorderSide(context),
+                )
+                : RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(materialInnerRadius),
+                  side: BorderSide(
+                    color:
+                        usesMaterialYou
+                            ? materialTonalOutline(colors)
+                            : colors.outlineVariant,
+                  ),
+                ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1287,75 +1301,21 @@ class _TypographyPresetRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final apple = usesAppleGlass;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
         for (final preset in readerTypographyPresets)
-          Builder(
-            builder: (context) {
-              final selected = preset.matches(
-                fontSize: fontSize,
-                lineHeight: lineHeight,
-                paragraphSpacing: paragraphSpacing,
-              );
-              final label = context.ui(preset.label);
-              final bg =
-                  selected
-                      ? (apple
-                          ? colors.primary.withValues(alpha: .14)
-                          : colors.secondaryContainer)
-                      : (apple
-                          ? CupertinoColors.tertiarySystemFill.resolveFrom(
-                            context,
-                          )
-                          : colors.surfaceContainerHigh);
-              final fg =
-                  selected
-                      ? (apple ? colors.primary : colors.onSecondaryContainer)
-                      : colors.onSurfaceVariant;
-              return Semantics(
-                selected: selected,
-                button: true,
-                label: label,
-                child: Material(
-                  color: bg,
-                  shape: StadiumBorder(
-                    side: BorderSide(
-                      color:
-                          selected
-                              ? (apple ? colors.primary : Colors.transparent)
-                              : Colors.transparent,
-                      width: selected && apple ? 1.2 : 0,
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    key: ValueKey('typography-preset-${preset.id}'),
-                    onTap: () => onSelect(preset),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: fg,
-                              fontWeight:
-                                  selected ? FontWeight.w600 : FontWeight.w500,
-                            ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
+          AppFilterPill(
+            key: ValueKey('typography-preset-${preset.id}'),
+            label: context.ui(preset.label),
+            selected: preset.matches(
+              fontSize: fontSize,
+              lineHeight: lineHeight,
+              paragraphSpacing: paragraphSpacing,
+            ),
+            inCard: true,
+            onTap: () => onSelect(preset),
           ),
       ],
     );

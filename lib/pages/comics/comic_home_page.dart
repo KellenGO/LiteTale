@@ -1073,7 +1073,7 @@ class _ComicCategoryTabState extends State<_ComicCategoryTab> {
                                                       size: 28,
                                                     )
                                                     : state.hasMore
-                                                    ? OutlinedButton(
+                                                    ? AppButton.outlined(
                                                       onPressed:
                                                           () => unawaited(
                                                             cubit.load(
@@ -1415,7 +1415,7 @@ class _ComicRankTabState extends State<_ComicRankTab> {
                                                       size: 28,
                                                     )
                                                     : state.hasMore
-                                                    ? OutlinedButton(
+                                                    ? AppButton.outlined(
                                                       onPressed:
                                                           () => unawaited(
                                                             cubit.load(
@@ -1546,7 +1546,7 @@ class _ComicTopicsTabState extends State<_ComicTopicsTab> {
               );
             }
             return Center(
-              child: OutlinedButton(
+              child: AppButton.outlined(
                 onPressed: _loading ? null : () => unawaited(_load()),
                 child: Text(
                   _loading ? context.ui('加载中...') : context.ui('加载更多专题'),
@@ -1806,7 +1806,7 @@ class _ComicPagedGridPageState extends State<_ComicPagedGridPage> {
                             bottom: 16 + IosDockInsets.bottomOf(context),
                           ),
                           child: Center(
-                            child: OutlinedButton(
+                            child: AppButton.outlined(
                               onPressed:
                                   _loading ? null : () => unawaited(_load()),
                               child: Text(

@@ -1155,51 +1155,12 @@ class _ComicSourceErrorBanner extends StatelessWidget {
   final VoidCallback onDismiss;
 
   @override
-  Widget build(BuildContext context) {
-    final apple = usesAppleGlass;
-    final colors = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final fg = colors.onErrorContainer;
-    return Container(
-      margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-      decoration: BoxDecoration(
-        color: colors.errorContainer.withValues(alpha: dark ? 0.42 : 0.72),
-        borderRadius: BorderRadius.circular(apple ? 14 : 16),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Icon(
-            apple
-                ? CupertinoIcons.exclamationmark_circle_fill
-                : Icons.error_outline_rounded,
-            size: 18,
-            color: fg,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(message, style: TextStyle(fontSize: 13, color: fg)),
-          ),
-          apple
-              ? CupertinoButton(
-                key: const ValueKey('comic-source-error-dismiss'),
-                padding: const EdgeInsets.all(6),
-                minSize: 28,
-                onPressed: onDismiss,
-                child: Icon(CupertinoIcons.xmark, size: 15, color: fg),
-              )
-              : IconButton(
-                key: const ValueKey('comic-source-error-dismiss'),
-                visualDensity: VisualDensity.compact,
-                tooltip: context.ui('关闭'),
-                onPressed: onDismiss,
-                icon: Icon(Icons.close_rounded, size: 18, color: fg),
-              ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppStatusBanner(
+    message: message,
+    margin: const EdgeInsets.only(top: 12),
+    dismissKey: const ValueKey('comic-source-error-dismiss'),
+    onDismiss: onDismiss,
+  );
 }
 
 String _comicSourceSubtitle(ImportedComicSource source) {
@@ -1481,12 +1442,13 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
             if (showSearch)
               Padding(
                 padding: const EdgeInsets.only(top: 14),
-                child: CupertinoSearchTextField(
+                child: AppCompactSearchField(
                   key: const ValueKey('comic-source-search'),
+                  clearButtonKey: const ValueKey('comic-source-search-clear'),
                   controller: _searchController,
-                  placeholder: context.ui('搜索漫画源'),
+                  hintText: context.ui('搜索漫画源'),
                   onChanged: (value) => setState(() => _query = value),
-                  onSuffixTap: _clearSearch,
+                  onClear: _clearSearch,
                 ),
               ),
             if (filtered.isNotEmpty)
@@ -1559,37 +1521,13 @@ class _ComicSourceManagerPageState extends State<ComicSourceManagerPage> {
             if (showSearch)
               Padding(
                 padding: const EdgeInsets.only(top: 14),
-                child: TextField(
+                child: AppCompactSearchField(
                   key: const ValueKey('comic-source-search'),
+                  clearButtonKey: const ValueKey('comic-source-search-clear'),
                   controller: _searchController,
-                  textInputAction: TextInputAction.search,
+                  hintText: context.ui('搜索漫画源'),
                   onChanged: (value) => setState(() => _query = value),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: colors.surfaceContainerHighest.withValues(
-                      alpha: .55,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide.none,
-                    ),
-                    prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                    hintText: context.ui('搜索漫画源'),
-                    suffixIcon:
-                        _query.isNotEmpty
-                            ? IconButton(
-                              key: const ValueKey('comic-source-search-clear'),
-                              tooltip: context.ui('清除搜索'),
-                              icon: const Icon(Icons.close_rounded, size: 18),
-                              onPressed: _clearSearch,
-                            )
-                            : null,
-                  ),
+                  onClear: _clearSearch,
                 ),
               ),
             if (filtered.isNotEmpty)
@@ -1868,7 +1806,7 @@ class _ImportedComicSourceSettingsPageState
                                 prefixIcon: const Icon(
                                   Icons.lock_outline_rounded,
                                 ),
-                                suffixIcon: IconButton(
+                                suffixIcon: AppIconButton(
                                   key: const ValueKey(
                                     'comic-source-login-password-toggle',
                                   ),

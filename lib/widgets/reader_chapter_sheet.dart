@@ -1,4 +1,5 @@
 import 'package:wild/l10n/app_strings.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/material_you.dart';
@@ -259,10 +260,13 @@ class _ReaderChapterPanelState extends State<ReaderChapterPanel> {
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                       ),
-                      IconButton(
+                      AppCompactIconButton(
                         tooltip: context.ui('关闭目录'),
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close),
+                        icon: Icons.close_rounded,
+                        iosIcon: CupertinoIcons.xmark,
+                        size: 36,
+                        tonal: false,
                       ),
                     ],
                   ),
@@ -270,80 +274,37 @@ class _ReaderChapterPanelState extends State<ReaderChapterPanel> {
               ],
               if (_totalChapters > 1)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                   child: Row(
                     children: [
                       Expanded(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 40),
-                          child: TextField(
-                            key: const ValueKey('reader-chapter-search'),
-                            controller: _searchController,
-                            textInputAction: TextInputAction.search,
-                            onChanged:
-                                (value) => setState(() {
-                                  _query = value;
-                                  _rebuildRows();
-                                }),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              filled: true,
-                              fillColor: colors.surfaceContainerHighest
-                                  .withValues(alpha: .55),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 8,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 34,
-                                minHeight: 34,
-                              ),
-                              prefixIcon: const Icon(
-                                Icons.search_rounded,
-                                size: 18,
-                              ),
-                              hintText: context.ui('搜索章节'),
-                              suffixIconConstraints: const BoxConstraints(
-                                minWidth: 34,
-                                minHeight: 34,
-                              ),
-                              suffixIcon:
-                                  _query.isNotEmpty
-                                      ? IconButton(
-                                        padding: EdgeInsets.zero,
-                                        visualDensity: VisualDensity.compact,
-                                        tooltip: context.ui('清除搜索'),
-                                        onPressed: _clearSearch,
-                                        icon: const Icon(
-                                          Icons.close_rounded,
-                                          size: 16,
-                                        ),
-                                      )
-                                      : null,
-                            ),
-                          ),
+                        child: AppCompactSearchField(
+                          key: const ValueKey('reader-chapter-search'),
+                          controller: _searchController,
+                          hintText: context.ui('搜索章节'),
+                          onChanged:
+                              (value) => setState(() {
+                                _query = value;
+                                _rebuildRows();
+                              }),
+                          onClear: _clearSearch,
                         ),
                       ),
-                      IconButton(
+                      const SizedBox(width: 8),
+                      AppCompactIconButton(
                         key: const ValueKey('reader-chapter-locate'),
-                        visualDensity: VisualDensity.compact,
                         tooltip: context.ui('定位当前章节'),
-                        icon: const Icon(Icons.my_location_rounded, size: 20),
+                        icon: Icons.my_location_rounded,
+                        iosIcon: CupertinoIcons.scope,
                         onPressed: () => _scrollToCurrent(animate: true),
                       ),
-                      IconButton(
+                      const SizedBox(width: 6),
+                      AppCompactIconButton(
                         key: const ValueKey('reader-chapter-reverse'),
-                        visualDensity: VisualDensity.compact,
                         tooltip: context.ui(_reversed ? '正序' : '倒序'),
-                        icon: Icon(
-                          Icons.swap_vert_rounded,
-                          size: 20,
-                          color: _reversed ? colors.primary : null,
-                        ),
+                        icon: Icons.swap_vert_rounded,
+                        iosIcon: CupertinoIcons.arrow_up_arrow_down,
+                        selected: _reversed,
                         onPressed:
                             () => setState(() {
                               _reversed = !_reversed;

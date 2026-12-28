@@ -8,7 +8,9 @@ import 'package:wild/l10n/app_strings.dart';
 import 'package:wild/settings/app_logs.dart';
 import 'package:wild/settings/settings_platform.dart';
 import 'package:wild/settings/settings_widgets.dart' show settingsAppBar;
+import 'package:wild/theme/material_you.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
+import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/ios_top_bar_backdrop.dart';
 import 'package:wild/widgets/left_aligned_scrollable.dart';
 import 'package:wild/widgets/platform_controls.dart';
@@ -171,22 +173,8 @@ class _LogsPageState extends State<LogsPage> {
             final theme = Theme.of(context);
             final colors = theme.colorScheme;
             final palette = _levelPalette(colors, entry.level);
-            final cardColor =
-                usesAppleGlass
-                    ? CupertinoColors.secondarySystemGroupedBackground
-                        .resolveFrom(context)
-                    : colors.surfaceContainerLow;
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
+            final card = Padding(
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: cardColor,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: colors.outlineVariant.withValues(alpha: .45),
-                  width: .8,
-                ),
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -231,6 +219,23 @@ class _LogsPageState extends State<LogsPage> {
                 ],
               ),
             );
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child:
+                  usesAppleGlass
+                      ? IosGroupedCardSurface(color: colors.surface, child: card)
+                      : Material(
+                        color:
+                            usesMaterialYou
+                                ? materialRaisedSurface(colors)
+                                : colors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(
+                          usesMaterialYou ? materialControlRadius : 16,
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: card,
+                      ),
+            );
           },
         );
       },
@@ -262,51 +267,10 @@ class _LogFilterChip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final apple = usesAppleGlass;
-    final bg =
-        selected
-            ? (apple
-                ? colors.primary.withValues(alpha: .14)
-                : colors.secondaryContainer)
-            : (apple
-                ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
-                : colors.surfaceContainerHigh);
-    final fg =
-        selected
-            ? (apple ? colors.primary : colors.onSecondaryContainer)
-            : colors.onSurfaceVariant;
-    return Semantics(
-      selected: selected,
-      button: true,
-      label: label,
-      child: Material(
-        color: bg,
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: selected && apple ? colors.primary : Colors.transparent,
-            width: selected && apple ? 1.2 : 0,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: fg,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppFilterPill(
+    label: label,
+    selected: selected,
+    onTap: onTap,
+    tabular: true,
+  );
 }
