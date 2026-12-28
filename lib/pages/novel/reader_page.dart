@@ -537,16 +537,22 @@ class _ReaderViewState extends State<_ReaderView> {
   }
 
   Future<void> _showChapterList() async {
-    final cubit = context.read<ReaderCubit>();
+    // The search keyboard can repaginate the book and replace this paper.
+    final panelContext = widget.panelContext;
+    final cubit = panelContext.read<ReaderCubit>();
     final chapter = await showReaderChapterSheet(
-      context,
+      panelContext,
       volumes: widget.state.volumes,
       currentAid: widget.state.aid,
       currentCid: widget.state.cid,
     );
-    if (mounted && !cubit.isClosed && chapter != null) {
-      await cubit.loadChapter(aid: chapter.aid, cid: chapter.cid);
+    if (chapter == null ||
+        !panelContext.mounted ||
+        cubit.isClosed ||
+        ModalRoute.of(panelContext)?.isCurrent == false) {
+      return;
     }
+    await cubit.loadChapter(aid: chapter.aid, cid: chapter.cid);
   }
 
   Future<void> _showSettings() async {
@@ -800,6 +806,7 @@ class _ReaderViewState extends State<_ReaderView> {
             );
 
             return Scaffold(
+              resizeToAvoidBottomInset: false,
               backgroundColor: backgroundColor,
               body: Stack(
                 key: _markViewport,

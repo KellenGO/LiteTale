@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:wild/widgets/apple_reader_panel.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/cubits/font_settings_cubit.dart';
@@ -38,6 +40,84 @@ class _ReaderTapSource implements BookSource {
 
 void main() {
   const image = '<!--image-->test://illustration<!--image-->';
+
+  testWidgets(
+    'native directory selection survives repagination from search keyboard',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      addTearDown(tester.view.reset);
+      final old = api.bookSources[SourceId.lnovel]!;
+      api.bookSources[SourceId.lnovel] = _ReaderTapSource();
+      addTearDown(() => api.bookSources[SourceId.lnovel] = old);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      AppleReaderPanel.debugAvailableOverride = true;
+      messenger.setMockMethodCallHandler(AppleReaderPanel.channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() {
+        AppleReaderPanel.debugAvailableOverride = null;
+        messenger.setMockMethodCallHandler(AppleReaderPanel.channel, null);
+      });
+      const aid = 'lnv:directory-keyboard';
+      await tester.pumpWidget(
+        providers(
+          BlocProvider(
+            create: (_) => FontSettingsCubit(),
+            child: const MaterialApp(
+              home: ReaderPage(
+                aid: aid,
+                cid: 'a',
+                initialTitle: '正文',
+                novelInfo: info,
+                volumes: [
+                  Volume(id: 'v', title: '卷', chapters: [
+                    Chapter(aid: aid, cid: 'a', title: '正文', url: ''),
+                    Chapter(aid: aid, cid: 'b', title: '目标章节', url: ''),
+                  ]),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final paper = tester.element(find.byType(ReaderCoverView));
+      final cubit = paper.read<ReaderCubit>();
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('reader-catalog')));
+      await tester.pumpAndSettle();
+      final present = calls.singleWhere((c) => c.method == 'present').arguments as Map;
+      final config = present['configuration'] as Map;
+      final rows = ((config['sections'] as List).single as Map)['rows'] as List;
+      final target = rows.singleWhere((row) => row['title'] == '目标章节');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      tester.view.padding = const FakeViewPadding();
+      await tester.pumpAndSettle();
+      expect(paper.mounted, isFalse);
+      tester.view.viewInsets = const FakeViewPadding();
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      await tester.pumpAndSettle();
+      await messenger.handlePlatformMessage(
+        AppleReaderPanel.channel.name,
+        AppleReaderPanel.channel.codec.encodeMethodCall(
+          MethodCall('dismissed', {
+            'session': present['session'],
+            'selection': {'id': target['id']},
+          }),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+      expect((cubit.state as ReaderLoaded).cid, 'b');
+      expect((cubit.state as ReaderLoaded).title, '目标章节');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 
   testWidgets(
     'the reader menu switch persists both footer visibility states',
