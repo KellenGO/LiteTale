@@ -271,6 +271,20 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('高亮'));
         await tester.pumpAndSettle();
+        for (final confirm in [false, true]) {
+          await tester.tap(find.byIcon(Icons.more_horiz).first);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('删除'));
+          await tester.pumpAndSettle();
+          expect(find.text('这段高亮附带的笔记也会删除。'), findsOneWidget);
+          expect(store.marks(book).first.note, '雨夜伏笔');
+          await tester.tap(find.text(confirm ? '移除高亮' : '取消'));
+          await tester.pumpAndSettle();
+          expect(store.marks(book), hasLength(confirm ? 3 : 4));
+          expect(find.text('第四句粉色高亮'), confirm ? findsNothing : findsOneWidget);
+          expect(find.text('第一句黄色高亮'), findsOneWidget);
+        }
+
         expect(tester.takeException(), isNull);
       },
       variant: TargetPlatformVariant.only(platform),

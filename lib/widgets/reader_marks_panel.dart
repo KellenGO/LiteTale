@@ -138,6 +138,32 @@ void showReaderMarkError(BuildContext context, String message) {
   )?.showSnackBar(SnackBar(content: Text(message)));
 }
 
+Future<bool> _confirmMarkRemoval(BuildContext context, ReaderMark mark) async {
+  if (mark.note.isEmpty) return true;
+  final confirmed = await showAdaptiveDialog<bool>(
+    context: context,
+    builder:
+        (dialog) => AlertDialog.adaptive(
+          title: Text(context.ui('移除高亮？')),
+          content: Text(context.ui('这段高亮附带的笔记也会删除。')),
+          actions: [
+            AppButton.text(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(context.ui('取消')),
+            ),
+            AppButton.text(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(
+                context.ui('移除高亮'),
+                style: TextStyle(color: Theme.of(dialog).colorScheme.error),
+              ),
+            ),
+          ],
+        ),
+  );
+  return confirmed == true;
+}
+
 /// Draws selection and draggable grips above the paper. Saved marks themselves
 /// are drawn in the text layer so they are also included in a curled page.
 class ReaderMarkLayer extends StatefulWidget {
@@ -227,32 +253,7 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      if (mark.note.isNotEmpty) {
-        final confirmed = await showAdaptiveDialog<bool>(
-          context: context,
-          builder:
-              (dialog) => AlertDialog.adaptive(
-                title: Text(context.ui('移除高亮？')),
-                content: Text(context.ui('这段高亮附带的笔记也会删除。')),
-                actions: [
-                  AppButton.text(
-                    onPressed: () => Navigator.pop(dialog, false),
-                    child: Text(context.ui('取消')),
-                  ),
-                  AppButton.text(
-                    onPressed: () => Navigator.pop(dialog, true),
-                    child: Text(
-                      context.ui('移除高亮'),
-                      style: TextStyle(
-                        color: Theme.of(dialog).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-        );
-        if (!mounted || confirmed != true) return;
-      }
+      if (!await _confirmMarkRemoval(context, mark) || !mounted) return;
       await _selection.store.remove(_selection.book, mark.id);
       if (mounted && identical(_selection.value, target)) _selection.clear();
     } catch (_) {
@@ -736,6 +737,7 @@ class _ReaderMarksPanelState extends State<_ReaderMarksPanel> {
         ),
       );
     } else if (action == 'remove') {
+      if (!await _confirmMarkRemoval(context, mark) || !mounted) return;
       await _change(() => widget.store.remove(widget.book, mark.id));
     } else if (action == 'note') {
       final note = await _editNote(context, mark.note, excerpt);
