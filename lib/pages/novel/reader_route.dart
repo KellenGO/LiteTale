@@ -23,6 +23,15 @@ import 'top_bar_height_cubit.dart';
 const novelReaderRouteName = '/novel/reader';
 const novelListeningRouteName = '/novel/listening';
 
+typedef ReaderPositionSnapshot = ({
+  String aid,
+  String cid,
+  String title,
+  int? page,
+  int? textOffset,
+  int? sourceOffset,
+});
+
 ({SourceId active, int revision, int session}) bookNavigationScope(
   String aid,
 ) => (
@@ -50,16 +59,8 @@ PageRoute<ReaderListeningRequest> novelReaderRoute(RouteSettings settings) {
       final initialPage = args['initialPage'] as int?;
       final initialTextOffset = args['initialTextOffset'] as int?;
       final fromScroll = initialPage == scrollReaderProgressPage;
-      if (args['forcePaged'] != true &&
-          context.read<ReaderTypeCubit>().state == ReaderType.html) {
-        return HtmlReaderPage(
-          novelInfo: info,
-          initialAid: aid,
-          initialCid: cid,
-          volumes: volumes,
-          initialTextOffset: fromScroll ? initialTextOffset : null,
-        );
-      }
+      final forcePaged = args['forcePaged'] == true;
+
       return MultiBlocProvider(
         providers: [
           BlocProvider.value(value: context.read<FontSizeCubit>()),
@@ -71,7 +72,7 @@ PageRoute<ReaderListeningRequest> novelReaderRoute(RouteSettings settings) {
           BlocProvider.value(value: context.read<TopBarHeightCubit>()),
           BlocProvider.value(value: context.read<BottomBarHeightCubit>()),
         ],
-        child: ReaderPage(
+        child: NovelReaderHost(
           aid: aid,
           cid: cid,
           initialTitle: args['title'] as String,
@@ -80,10 +81,125 @@ PageRoute<ReaderListeningRequest> novelReaderRoute(RouteSettings settings) {
           initialPage: fromScroll ? null : initialPage,
           initialTextOffset: fromScroll ? null : initialTextOffset,
           initialSourceOffset: fromScroll ? initialTextOffset : null,
+          initialScrollOffset: fromScroll ? initialTextOffset : null,
+          forcePaged: forcePaged,
         ),
       );
     },
   );
+}
+
+/// Hosts either [ReaderPage] or [HtmlReaderPage] inside the same route so
+/// switching between paginated and continuous-scroll modes preserves the
+/// active chapter and reading position live without popping the route.
+class NovelReaderHost extends StatefulWidget {
+  const NovelReaderHost({
+    super.key,
+    required this.aid,
+    required this.cid,
+    required this.initialTitle,
+    required this.volumes,
+    required this.novelInfo,
+    this.initialPage,
+    this.initialTextOffset,
+    this.initialSourceOffset,
+    this.initialScrollOffset,
+    this.forcePaged = false,
+  });
+
+  final String aid;
+  final String cid;
+  final String initialTitle;
+  final List<Volume> volumes;
+  final NovelInfo novelInfo;
+  final int? initialPage;
+  final int? initialTextOffset;
+  final int? initialSourceOffset;
+  final int? initialScrollOffset;
+  final bool forcePaged;
+
+  @override
+  State<NovelReaderHost> createState() => _NovelReaderHostState();
+}
+
+class _NovelReaderHostState extends State<NovelReaderHost> {
+  late String _aid = widget.aid;
+  late String _cid = widget.cid;
+  late String _title = widget.initialTitle;
+  late int? _page = widget.initialPage;
+  late int? _textOffset = widget.initialTextOffset;
+  late int? _sourceOffset = widget.initialSourceOffset;
+  late int? _scrollOffset = widget.initialScrollOffset;
+  int _modeSwitchRevision = 0;
+
+  void _recordPosition(ReaderPositionSnapshot snapshot) {
+    _aid = snapshot.aid;
+    _cid = snapshot.cid;
+    _title = snapshot.title;
+    _page = snapshot.page;
+    _textOffset = snapshot.textOffset;
+    _sourceOffset = snapshot.sourceOffset;
+    _scrollOffset = snapshot.sourceOffset ?? snapshot.textOffset;
+  }
+
+  void _switchMode(ReaderType target) {
+    final cubit = context.read<ReaderTypeCubit>();
+    if (cubit.state == target) return;
+    setState(() {
+      _modeSwitchRevision++;
+      if (target == ReaderType.normal) {
+        _page = null;
+        _textOffset = null;
+        _sourceOffset = _scrollOffset;
+      } else {
+        _scrollOffset = _sourceOffset ?? _textOffset;
+      }
+    });
+    cubit.updateType(target);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.forcePaged) {
+      return ReaderPage(
+        aid: _aid,
+        cid: _cid,
+        initialTitle: _title,
+        volumes: widget.volumes,
+        novelInfo: widget.novelInfo,
+        initialPage: _page,
+        initialTextOffset: _textOffset,
+        initialSourceOffset: _sourceOffset,
+        onPositionChanged: _recordPosition,
+      );
+    }
+    final mode = context.watch<ReaderTypeCubit>().state;
+    if (mode == ReaderType.html) {
+      return HtmlReaderPage(
+        key: ValueKey('html-reader-$_modeSwitchRevision'),
+        novelInfo: widget.novelInfo,
+        initialAid: _aid,
+        initialCid: _cid,
+        volumes: widget.volumes,
+        initialTextOffset: _scrollOffset,
+        onPositionChanged: _recordPosition,
+        onSwitchReaderType: _switchMode,
+      );
+    }
+    return ReaderPage(
+      key: ValueKey('paged-reader-$_modeSwitchRevision'),
+      aid: _aid,
+      cid: _cid,
+      initialTitle: _title,
+      volumes: widget.volumes,
+      novelInfo: widget.novelInfo,
+      initialPage: _page,
+      initialTextOffset: _textOffset,
+      initialSourceOffset: _sourceOffset,
+      onPositionChanged: _recordPosition,
+      onSwitchReaderType: _switchMode,
+    );
+  }
 }
 
 Future<void> pushNovelReader(

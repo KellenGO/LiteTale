@@ -91,10 +91,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('reader-catalog')));
       await tester.pumpAndSettle();
-      final present = calls.singleWhere((c) => c.method == 'present').arguments as Map;
-      final config = present['configuration'] as Map;
-      final rows = ((config['sections'] as List).single as Map)['rows'] as List;
-      final target = rows.singleWhere((row) => row['title'] == '目标章节');
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       tester.view.padding = const FakeViewPadding();
       await tester.pumpAndSettle();
@@ -102,16 +98,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding();
       tester.view.padding = const FakeViewPadding(bottom: 34);
       await tester.pumpAndSettle();
-      await messenger.handlePlatformMessage(
-        AppleReaderPanel.channel.name,
-        AppleReaderPanel.channel.codec.encodeMethodCall(
-          MethodCall('dismissed', {
-            'session': present['session'],
-            'selection': {'id': target['id']},
-          }),
-        ),
-        (_) {},
-      );
+      await tester.tap(find.text('目标章节'));
       await tester.pumpAndSettle();
       expect((cubit.state as ReaderLoaded).cid, 'b');
       expect((cubit.state as ReaderLoaded).title, '目标章节');

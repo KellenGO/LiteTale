@@ -1,0 +1,64 @@
+import 'dart:math' as math;
+
+import 'package:wild/cubits/weread_reader_settings_cubit.dart';
+import 'package:wild/src/rust/wenku8/models.dart';
+
+/// Whole-book chapter index & reading progress calculator shared across
+/// paginated/scroll readers, footer, progress panel, and catalog drawer.
+class WeReadBookProgress {
+  WeReadBookProgress({
+    required List<Volume> volumes,
+    required this.currentAid,
+    required this.currentCid,
+    required double chapterFraction,
+  }) : chapters = _flatten(volumes),
+       chapterFraction =
+           chapterFraction.isFinite ? chapterFraction.clamp(0.0, 1.0) : 0.0 {
+    final index = chapters.indexWhere(
+      (chapter) => chapter.aid == currentAid && chapter.cid == currentCid,
+    );
+    chapterIndex = index < 0 ? 0 : index;
+  }
+
+  final List<Chapter> chapters;
+  final String currentAid;
+  final String currentCid;
+  final double chapterFraction;
+  late final int chapterIndex;
+
+  static List<Chapter> _flatten(List<Volume> volumes) => [
+    for (final volume in volumes) ...volume.chapters,
+  ];
+
+  int get totalChapters => chapters.length;
+  bool get hasPrevious => chapterIndex > 0 && chapters.isNotEmpty;
+  bool get hasNext =>
+      chapters.isNotEmpty && chapterIndex < chapters.length - 1;
+
+  Chapter? get currentChapter =>
+      chapters.isEmpty ? null : chapters[chapterIndex];
+  Chapter? get previousChapter =>
+      hasPrevious ? chapters[chapterIndex - 1] : null;
+  Chapter? get nextChapter => hasNext ? chapters[chapterIndex + 1] : null;
+
+  double get bookFraction {
+    final total = math.max(1, chapters.length);
+    return ((chapterIndex + chapterFraction) / total).clamp(0.0, 1.0);
+  }
+
+  String get bookPercentText => '${(bookFraction * 100).toStringAsFixed(1)}%';
+
+  String formatFooterLabel({
+    required String chapterPageText,
+    required WeReadProgressDisplay mode,
+  }) {
+    final percent = bookPercentText;
+    return switch (mode) {
+      WeReadProgressDisplay.chapterAndBook =>
+        chapterPageText.isEmpty ? percent : '$chapterPageText · $percent',
+      WeReadProgressDisplay.bookPercentOnly => percent,
+      WeReadProgressDisplay.chapterPagesOnly =>
+        chapterPageText.isEmpty ? percent : chapterPageText,
+    };
+  }
+}

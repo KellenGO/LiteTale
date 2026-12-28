@@ -5,6 +5,7 @@ import 'package:wild/services/epub/local_epub_library.dart';
 import 'package:wild/services/source_cache_store.dart';
 import 'package:wild/cubits/app_accent_cubit.dart';
 import 'package:wild/cubits/reader_curl_cubit.dart';
+import 'package:wild/cubits/weread_reader_settings_cubit.dart';
 import 'package:wild/cubits/font_settings_cubit.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
 import 'package:wild/sources/source_api.dart' show loadSourceSelection;
@@ -92,6 +93,7 @@ class _InitPageState extends State<InitPage> {
       context.read<FontSettingsCubit>().initialize(root),
       context.read<AppAccentCubit>().load(),
       context.read<ReaderCurlCubit>().load(),
+      context.read<WeReadReaderSettingsCubit>().initialize(),
       context.read<SettingsPreferencesCubit>().initialize(),
       context.read<ReadingStatisticsCubit>().initialize(),
       AppLogs.instance.initialize(root),

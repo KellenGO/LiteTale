@@ -1,8 +1,29 @@
 import 'package:wild/l10n/app_strings.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:wild/widgets/reader_chapter_sheet.dart';
 import 'package:wild/widgets/reader_controls.dart';
 import 'package:wild/widgets/reader_content_reveal.dart';
 import 'package:wild/widgets/reader_settings_panel.dart';
+import 'package:wild/cubits/weread_reader_settings_cubit.dart';
+import 'package:wild/pages/home/bookshelf_cubit.dart';
+import 'package:wild/pages/novel/reader_route.dart' show ReaderPositionSnapshot;
+import 'package:wild/services/ios_device_reader_bridge.dart';
+import 'package:wild/services/weread_book_progress.dart';
+import 'package:wild/theme/weread_reader_theme.dart';
+import 'package:wild/widgets/weread/weread_auto_read_bar.dart';
+import 'package:wild/widgets/weread/weread_bottom_bar.dart';
+import 'package:wild/widgets/weread/weread_catalog_drawer.dart';
+import 'package:wild/widgets/weread/weread_chrome_controller.dart';
+import 'package:wild/widgets/weread/weread_eye_care_overlay.dart';
+import 'package:wild/widgets/weread/weread_font_panel.dart';
+import 'package:wild/widgets/weread/weread_more_sheet.dart';
+import 'package:wild/widgets/weread/weread_progress_panel.dart';
+import 'package:wild/widgets/weread/weread_pull_bookmark_host.dart';
+import 'package:wild/widgets/weread/weread_reader_footer.dart';
+import 'package:wild/widgets/weread/weread_search_sheet.dart';
+import 'package:wild/widgets/weread/weread_theme_panel.dart';
+import 'package:wild/widgets/weread/weread_top_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:wild/services/hardware_turn_buffer.dart';
@@ -84,7 +105,7 @@ class _CssProgressVisibilityState extends State<_CssProgressVisibility> {
       );
 }
 
-class ReaderPage extends StatelessWidget {
+class ReaderPage extends StatefulWidget {
   final String aid;
   final String cid;
   final String initialTitle;
@@ -94,6 +115,8 @@ class ReaderPage extends StatelessWidget {
   final int? initialTextOffset;
   final int? initialSourceOffset;
   final ReaderMarkStore? markStore;
+  final ValueChanged<ReaderPositionSnapshot>? onPositionChanged;
+  final ValueChanged<ReaderType>? onSwitchReaderType;
 
   const ReaderPage({
     super.key,
@@ -106,10 +129,37 @@ class ReaderPage extends StatelessWidget {
     this.initialTextOffset,
     this.initialSourceOffset,
     this.markStore,
+    this.onPositionChanged,
+    this.onSwitchReaderType,
   });
 
   @override
+  State<ReaderPage> createState() => _ReaderPageState();
+}
+
+class _ReaderPageState extends State<ReaderPage> {
+  // Lives above _ReaderView's ObjectKey so font-size / keyboard repagination
+  // preserves the open WeRead sub-panel and Jump-Back anchor seamlessly.
+  final _weReadChrome = WeReadChromeController();
+
+  @override
+  void dispose() {
+    _weReadChrome.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final aid = widget.aid;
+    final cid = widget.cid;
+    final volumes = widget.volumes;
+    final novelInfo = widget.novelInfo;
+    final initialPage = widget.initialPage;
+    final initialTextOffset = widget.initialTextOffset;
+    final initialSourceOffset = widget.initialSourceOffset;
+    final markStore = widget.markStore;
+    final onPositionChanged = widget.onPositionChanged;
+    final onSwitchReaderType = widget.onSwitchReaderType;
     final fontSizeCubit = context.read<FontSizeCubit>();
     final fontWeightCubit = context.read<FontWeightCubit?>();
     final paragraphSpacingCubit = context.read<ParagraphSpacingCubit>();
@@ -152,6 +202,18 @@ class ReaderPage extends StatelessWidget {
                   readerTheme: () => context.read<ThemeCubit>().state,
                   layoutReady: ReaderSystemUiScope.layoutReadyOf(context),
                   initialRouteArrival: IosPageArrival.pendingOf(context),
+                  showPhoneHeader:
+                      () =>
+                          useWeReadIosReader(context) &&
+                          weReadSettingsOf(context, listen: false).showHeader,
+                  fontPreset:
+                      () =>
+                          useWeReadIosReader(context)
+                              ? weReadSettingsOf(
+                                context,
+                                listen: false,
+                              ).readerFontPreset
+                              : null,
                 )..loadChapter(
                   initialPage: initialPage,
                   initialTextOffset: initialTextOffset,
@@ -170,7 +232,8 @@ class ReaderPage extends StatelessWidget {
               builder: (context, state) {
                 if (state is ReaderLoading) {
                   return Scaffold(
-                    body:
+                    body: Stack(
+                      children: [
                         state.preparingLocalPage
                             ? Center(
                               child: Column(
@@ -186,30 +249,68 @@ class ReaderPage extends StatelessWidget {
                               source: sourceOf(aid),
                               requestKey: state,
                             ),
+                        if (useWeReadIosReader(context))
+                          Positioned(
+                            top: 0,
+                            left: 6,
+                            child: SafeArea(
+                              bottom: false,
+                              child: IconButton(
+                                key: const ValueKey('weread-loading-back'),
+                                tooltip: context.ui('返回'),
+                                onPressed: () => Navigator.maybePop(context),
+                                icon: const Icon(CupertinoIcons.back),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   );
                 }
                 if (state is ReaderError) {
                   return Scaffold(
                     body: SafeArea(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(state.error),
-                            const SizedBox(height: 16),
-                            SourceErrorActions(
-                              source: sourceOf(aid),
-                              readError: state.cause,
-                              onReload:
-                                  () => context.read<ReaderCubit>().loadChapter(
-                                    refresh:
-                                        sourceOf(aid) == SourceId.bili ||
-                                        sourceOf(aid).isRule,
-                                  ),
+                      child: Column(
+                        children: [
+                          if (useWeReadIosReader(context))
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: IconButton(
+                                  key: const ValueKey('weread-error-back'),
+                                  tooltip: context.ui('返回'),
+                                  onPressed: () => Navigator.maybePop(context),
+                                  icon: const Icon(CupertinoIcons.back),
+                                ),
+                              ),
                             ),
-                          ],
-                        ),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(state.error),
+                                  const SizedBox(height: 16),
+                                  SourceErrorActions(
+                                    source: sourceOf(aid),
+                                    readError: state.cause,
+                                    onReload:
+                                        () => context
+                                            .read<ReaderCubit>()
+                                            .loadChapter(
+                                              refresh:
+                                                  sourceOf(aid) ==
+                                                      SourceId.bili ||
+                                                  sourceOf(aid).isRule,
+                                            ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   );
@@ -218,6 +319,14 @@ class ReaderPage extends StatelessWidget {
                   // A new page list means new pagination. Recreate its controller at
                   // the latest clamped position, cancelling any old turn safely.
                   final cubit = context.read<ReaderCubit>();
+                  onPositionChanged?.call((
+                    aid: state.aid,
+                    cid: state.cid,
+                    title: state.title,
+                    page: cubit.chapterProgress.index,
+                    textOffset: null,
+                    sourceOffset: cubit.currentSourceOffset,
+                  ));
                   final chapter = (aid: state.aid, cid: state.cid);
                   final text = cubit.markText(chapter, ReaderMarkAxis.text);
                   return ReaderSpeechScope(
@@ -246,6 +355,8 @@ class ReaderPage extends StatelessWidget {
                         bookId: aid,
                         markStore: markStore,
                         panelContext: context,
+                        weReadChrome: _weReadChrome,
+                        onSwitchReaderType: onSwitchReaderType,
                       ),
                     ),
                   );
@@ -266,6 +377,8 @@ class _ReaderView extends StatefulWidget {
   final String bookId;
   final ReaderMarkStore? markStore;
   final BuildContext panelContext;
+  final WeReadChromeController weReadChrome;
+  final ValueChanged<ReaderType>? onSwitchReaderType;
 
   const _ReaderView({
     super.key,
@@ -273,14 +386,16 @@ class _ReaderView extends StatefulWidget {
     required this.title,
     required this.bookId,
     required this.panelContext,
+    required this.weReadChrome,
     this.markStore,
+    this.onSwitchReaderType,
   });
 
   @override
   State<_ReaderView> createState() => _ReaderViewState();
 }
 
-class _ReaderViewState extends State<_ReaderView> {
+class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   late final _hardwareTurns = HardwareTurnBuffer(
     active:
         () =>
@@ -300,6 +415,14 @@ class _ReaderViewState extends State<_ReaderView> {
   final _readingPointers = <int>{};
   bool _nativeTurnActive = false;
   late final ReaderMarkSelection _marks;
+  WeReadChromeController get _weReadChrome => widget.weReadChrome;
+  final _brightnessSession = WeReadBrightnessSession();
+  Timer? _autoReadTimer;
+  double _autoReadElapsedMs = 0;
+  bool _autoReadActive = false;
+  bool _autoReadPaused = false;
+  bool _showAutoReadBar = false;
+  bool _brightnessInitialized = false;
   bool _selecting = false;
   int _markPaintRevision = 0;
   bool _wasCurlEnabled = false;
@@ -364,7 +487,9 @@ class _ReaderViewState extends State<_ReaderView> {
     _marks.store.addListener(_savedMarksChanged);
     _markPaintRevision = _chapterMarksRevision();
     unawaited(_marks.store.load(_marks.book).catchError((Object _) {}));
-    setKeepScreenUpOnReading(true);
+    WidgetsBinding.instance.addObserver(this);
+    final keepOn = weReadSettingsOf(context, listen: false).keepScreenOn;
+    setKeepScreenUpOnReading(keepOn);
   }
 
   void _selectionChanged() {
@@ -414,7 +539,27 @@ class _ReaderViewState extends State<_ReaderView> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!useWeReadIosReader(context)) return;
+    if (state != AppLifecycleState.resumed) {
+      unawaited(_brightnessSession.restore(resetOriginal: false));
+      _autoReadElapsedMs = 0;
+    } else {
+      final settings = weReadSettingsOf(context, listen: false);
+      unawaited(
+        _brightnessSession.apply(
+          followSystem: settings.followSystemBrightness,
+          brightness: settings.brightness,
+        ),
+      );
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _autoReadTimer?.cancel();
+    _brightnessSession.dispose();
     _hardwareTurns.dispose();
     _pageController.dispose();
     _marks.store.removeListener(_savedMarksChanged);
@@ -425,9 +570,78 @@ class _ReaderViewState extends State<_ReaderView> {
     super.dispose();
   }
 
+  void _startAutoRead() {
+    final cubit = context.read<ReaderCubit>();
+    if (cubit.state.showControls) {
+      _weReadChrome.collapsePanel();
+      cubit.toggleControls();
+    }
+    setState(() {
+      _autoReadActive = true;
+      _autoReadPaused = false;
+      _showAutoReadBar = false;
+      _autoReadElapsedMs = 0;
+    });
+    _ensureAutoReadTimer();
+  }
+
+  void _stopAutoRead() {
+    _autoReadTimer?.cancel();
+    _autoReadTimer = null;
+    if (mounted) {
+      setState(() {
+        _autoReadActive = false;
+        _autoReadPaused = false;
+        _showAutoReadBar = false;
+        _autoReadElapsedMs = 0;
+      });
+    }
+  }
+
+  void _ensureAutoReadTimer() {
+    _autoReadTimer?.cancel();
+    _autoReadTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      if (!mounted || !_autoReadActive || _autoReadPaused) return;
+      final cubit = context.read<ReaderCubit>();
+      if (_selecting ||
+          _isTurning ||
+          cubit.state.showControls ||
+          _showAutoReadBar ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+      final durationMs =
+          weReadSettingsOf(context, listen: false).autoPageTurnSeconds * 1000;
+      final next = _autoReadElapsedMs + 100;
+      if (next >= durationMs) {
+        setState(() => _autoReadElapsedMs = 0);
+        if (_viewIndex < _viewCount - 1) {
+          _turnPage(1);
+        } else {
+          _handleBoundaryTurn(1);
+        }
+      } else {
+        setState(() => _autoReadElapsedMs = next);
+      }
+    });
+  }
+
   void _handleMenuTap() {
     if (_marks.clear()) return;
-    context.read<ReaderCubit>().toggleControls();
+    if (_autoReadActive) {
+      setState(() {
+        _showAutoReadBar = !_showAutoReadBar;
+        _autoReadElapsedMs = 0;
+      });
+      return;
+    }
+    final cubit = context.read<ReaderCubit>();
+    if (cubit.state.showControls) {
+      _weReadChrome.collapsePanel();
+    }
+    cubit.toggleControls();
   }
 
   Widget _progressOnTextPages(ReaderState state, Widget child) {
@@ -454,6 +668,11 @@ class _ReaderViewState extends State<_ReaderView> {
 
   void _handleTap(TapUpDetails details) {
     if (_marks.handleTap(details.globalPosition, _viewIndex)) return;
+    if (useWeReadIosReader(context) && widget.state.showControls) {
+      _weReadChrome.collapsePanel();
+      context.read<ReaderCubit>().toggleControls();
+      return;
+    }
     if (!settingsPreferencesOf(context, listen: false).tapToTurn) {
       _handleMenuTap();
       return;
@@ -475,22 +694,30 @@ class _ReaderViewState extends State<_ReaderView> {
     final useVerticalZones =
         Theme.of(context).platform != TargetPlatform.iOS &&
         !widget.state.layout.isSpread;
+    final leftNext =
+        useWeReadIosReader(context) &&
+        weReadSettingsOf(context, listen: false).leftTapNextPage;
+    void step(int dir) {
+      if (dir < 0) {
+        if (_viewIndex > 0) {
+          _turnPage(-1, startY: details.localPosition.dy);
+        } else {
+          _handleBoundaryTurn(-1);
+        }
+      } else {
+        if (_viewIndex < _viewCount - 1) {
+          _turnPage(1, startY: details.localPosition.dy);
+        } else {
+          _handleBoundaryTurn(1);
+        }
+      }
+    }
+
     if (tapX < leftArea || (useVerticalZones && tapY < topArea)) {
-      // 点击左侧或上方区域，上一页
-      if (_viewIndex > 0) {
-        _turnPage(-1, startY: details.localPosition.dy);
-      } else {
-        _handleBoundaryTurn(-1);
-      }
+      step(leftNext ? 1 : -1);
     } else if (tapX > rightArea || (useVerticalZones && tapY > bottomArea)) {
-      // 点击右侧或下方区域，下一页
-      if (_viewIndex < _viewCount - 1) {
-        _turnPage(1, startY: details.localPosition.dy);
-      } else {
-        _handleBoundaryTurn(1);
-      }
+      step(1);
     } else {
-      // 点击中央区域，切换菜单栏显示状态
       _handleMenuTap();
     }
   }
@@ -554,6 +781,258 @@ class _ReaderViewState extends State<_ReaderView> {
       return;
     }
     await cubit.loadChapter(aid: chapter.aid, cid: chapter.cid);
+  }
+
+  WeReadBookProgress _bookProgress(ReaderLoaded loaded, ReaderCubit cubit) {
+    final chapterProgress = cubit.chapterProgress;
+    final fraction =
+        chapterProgress.count <= 1
+            ? 1.0
+            : chapterProgress.index / (chapterProgress.count - 1);
+    return WeReadBookProgress(
+      volumes: loaded.volumes,
+      currentAid: loaded.aid,
+      currentCid: loaded.cid,
+      chapterFraction: fraction,
+    );
+  }
+
+  bool _isCurrentBookmarked(ReaderLoaded loaded, ReaderCubit cubit) =>
+      _marks.store
+          .marks(_marks.book)
+          .any(
+            (mark) =>
+                mark.isBookmark && cubit.markOnPage(loaded, mark.location),
+          );
+
+  void _captureJumpAnchor(ReaderLoaded loaded, ReaderCubit cubit) {
+    _weReadChrome.pushJumpAnchor(
+      WeReadJumpAnchor(
+        aid: loaded.aid,
+        cid: loaded.cid,
+        chapterTitle: loaded.title,
+        pageIndex: cubit.chapterProgress.index,
+        textOffset: cubit.currentSourceOffset,
+      ),
+    );
+  }
+
+  Future<void> _toggleBookmark(ReaderLoaded loaded, ReaderCubit cubit) async {
+    final existing = _marks.store
+        .marks(_marks.book)
+        .where(
+          (mark) => mark.isBookmark && cubit.markOnPage(loaded, mark.location),
+        )
+        .firstOrNull;
+    try {
+      if (existing != null) {
+        await _marks.store.remove(_marks.book, existing.id);
+        if (mounted) {
+          _showWeReadToast(context.ui('已移除书签'));
+        }
+        return;
+      }
+      final current = cubit.markLocation(loaded);
+      final page = loaded.pages[loaded.currentPageIndex];
+      final text = cubit.markText(current.chapter, current.axis);
+      final quote =
+          page.isImage || page.artworkText != null
+              ? '插图'
+              : readerMarkExcerpt(
+                (page.cssPage?.semanticText ?? page.content).characters
+                    .take(72)
+                    .toString(),
+                encoded: text?.encoded == true,
+              );
+      await _marks.store.addBookmark(
+        _marks.book,
+        current,
+        quote: quote,
+        pageNumber: cubit.chapterProgress.index + 1,
+      );
+      if (mounted) {
+        _showWeReadToast(context.ui('已添加书签'));
+      }
+    } catch (_) {
+      if (mounted) showReaderMarkError(context, context.ui('书签保存失败，请重试'));
+    }
+  }
+
+  Future<void> _openWeReadDrawer(
+    ReaderLoaded loaded,
+    ReaderCubit cubit,
+    WeReadChromePalette palette,
+  ) async {
+    final panelContext = widget.panelContext;
+    final action = await showWeReadCatalogDrawer(
+      panelContext,
+      novelInfo: cubit.novelInfo,
+      source: _bookSource,
+      volumes: loaded.volumes,
+      currentAid: loaded.aid,
+      currentCid: loaded.cid,
+      bookProgress: _bookProgress(loaded, cubit),
+      palette: palette,
+      markStore: _marks.store,
+      bookId: _marks.book,
+      isCurrentBookmarked: _isCurrentBookmarked(loaded, cubit),
+      onToggleCurrentBookmark: () => _toggleBookmark(loaded, cubit),
+      pageNumberForMark: cubit.savedMarkPageNumber,
+      isOnCurrentPage: (location) => cubit.markOnPage(loaded, location),
+    );
+    if (action == null || !panelContext.mounted || cubit.isClosed) return;
+    _captureJumpAnchor(loaded, cubit);
+    switch (action) {
+      case WeReadJumpToChapter(:final chapter):
+        await cubit.loadChapter(aid: chapter.aid, cid: chapter.cid);
+      case WeReadJumpToMark(:final mark):
+        final opened = await cubit.openMark(mark);
+        if (!opened && panelContext.mounted) {
+          showReaderMarkError(panelContext, '未能定位该标记');
+        }
+    }
+  }
+
+  Future<void> _openWeReadSearch(
+    ReaderLoaded loaded,
+    ReaderCubit cubit,
+    WeReadChromePalette palette, {
+    String initialQuery = '',
+  }) async {
+    final panelContext = widget.panelContext;
+    final currentText =
+        cubit.markText((aid: loaded.aid, cid: loaded.cid), ReaderMarkAxis.text);
+    final match = await showWeReadSearchSheet(
+      panelContext,
+      volumes: loaded.volumes,
+      source: _bookSource,
+      palette: palette,
+      currentAid: loaded.aid,
+      currentCid: loaded.cid,
+      currentChapterText: currentText?.encoded == true ? null : currentText?.text,
+      initialQuery: initialQuery,
+    );
+    if (match == null || !panelContext.mounted || cubit.isClosed) return;
+    _captureJumpAnchor(loaded, cubit);
+    await cubit.openOffset(match.aid, match.cid, match.offset);
+  }
+
+  void _updateWeReadSettings(
+    WeReadReaderSettings Function(WeReadReaderSettings) change,
+  ) {
+    final cubit = weReadSettingsCubitOf(widget.panelContext);
+    if (cubit == null) return;
+    unawaited(cubit.update(change));
+    final next = cubit.state;
+    setKeepScreenUpOnReading(next.keepScreenOn);
+    unawaited(
+      _brightnessSession.apply(
+        followSystem: next.followSystemBrightness,
+        brightness: next.brightness,
+      ),
+    );
+  }
+
+  Future<void> _applyWeReadTheme(WeReadPaperTheme preset) async {
+    final themeCubit = widget.panelContext.read<ThemeCubit>();
+    await themeCubit.setThemeMode(
+      preset.dark ? ReaderThemeMode.dark : ReaderThemeMode.light,
+    );
+    await themeCubit.updatePaperColors(
+      dark: preset.dark,
+      background: preset.paper,
+      text: preset.ink,
+    );
+    _updateWeReadSettings(
+      (current) =>
+          preset.dark
+              ? current.copyWith(lastDarkPaperId: preset.id)
+              : current.copyWith(lastLightPaperId: preset.id),
+    );
+  }
+
+  Future<void> _toggleWeReadNight(bool currentlyDark) async {
+    final settings = weReadSettingsOf(widget.panelContext, listen: false);
+    final targetDark = !currentlyDark;
+    final preset = resolveWeReadPaperPreset(
+      id: targetDark ? settings.lastDarkPaperId : settings.lastLightPaperId,
+      dark: targetDark,
+    );
+    await _applyWeReadTheme(preset);
+  }
+
+  void _switchReaderType(ReaderType target) {
+    final handler = widget.onSwitchReaderType;
+    if (handler != null) {
+      handler(target);
+      return;
+    }
+    widget.panelContext.read<ReaderTypeCubit>().updateType(target);
+  }
+
+  Future<void> _resetWeReadTypography() async {
+    final ctx = widget.panelContext;
+    final cubit = ctx.read<ReaderCubit>();
+    await Future.wait([
+      ctx.read<FontSizeCubit>().updateFontSize(weReadDefaultFontSize),
+      if (ctx.read<FontWeightCubit?>() case final weight?)
+        weight.updateWeight(weReadDefaultFontWeight),
+      ctx.read<LineHeightCubit>().updateLineHeight(weReadDefaultLineHeight),
+      ctx
+          .read<ParagraphSpacingCubit>()
+          .updateSpacing(weReadDefaultParagraphSpacing),
+      ctx
+          .read<LeftPaddingCubit>()
+          .updatePadding(weReadDefaultHorizontalPadding),
+      ctx
+          .read<RightPaddingCubit>()
+          .updatePadding(weReadDefaultHorizontalPadding),
+      ctx.read<TopBarHeightCubit>().updateHeight(weReadDefaultTopPadding),
+      ctx
+          .read<BottomBarHeightCubit>()
+          .updateHeight(weReadDefaultBottomPadding),
+    ]);
+    if (!cubit.isClosed) await cubit.reloadCurrentPage();
+  }
+
+  void _showWeReadToast(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message, textAlign: TextAlign.center),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(milliseconds: 1400),
+        margin: EdgeInsets.fromLTRB(
+          48,
+          0,
+          48,
+          MediaQuery.paddingOf(context).bottom + WeReadBottomBar.tabBarHeight + 16,
+        ),
+        shape: const StadiumBorder(),
+      ),
+    );
+  }
+
+  Future<void> _exportAllNotes() async {
+    await _marks.store.load(_marks.book).catchError((Object _) {});
+    final items = _marks.store.marks(_marks.book);
+    if (!mounted) return;
+    if (items.isEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.ui('这本书还没有划线或书签'))),
+      );
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: formatMarksAsMarkdown(items)));
+    if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(context.uiFormat('已复制 {0} 条笔记与书签', [items.length])),
+        ),
+      );
+    }
   }
 
   Future<void> _showSettings() async {
@@ -779,6 +1258,37 @@ class _ReaderViewState extends State<_ReaderView> {
       );
     }
 
+    final isWeRead = useWeReadIosReader(context);
+    final weReadSettings =
+        isWeRead ? weReadSettingsOf(context) : const WeReadReaderSettings();
+    if (isWeRead && !_brightnessInitialized) {
+      _brightnessInitialized = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(
+          _brightnessSession.apply(
+            followSystem: weReadSettings.followSystemBrightness,
+            brightness: weReadSettings.brightness,
+          ),
+        );
+      });
+    }
+    final weReadPalette =
+        isWeRead
+            ? WeReadChromePalette.resolve(
+              paperColor: backgroundColor,
+              textColor: textColor,
+              isDark: isDarkMode,
+            )
+            : null;
+    final bookshelfCubit =
+        isWeRead ? widget.panelContext.read<BookshelfCubit?>() : null;
+    final canAddToShelf =
+        isWeRead &&
+        _bookSource != SourceId.localEpub &&
+        bookshelfCubit != null &&
+        !bookshelfCubit.state.isBookInBookshelf(widget.state.aid);
+
     var viewer = BlocBuilder<ReaderCubit, ReaderState>(
       builder: (BuildContext context, state) {
         return BlocBuilder<ReaderBackgroundCubit, ReaderBackgroundState>(
@@ -806,6 +1316,133 @@ class _ReaderViewState extends State<_ReaderView> {
                       ),
             );
 
+            Widget readerSurface = ReaderContentFade(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: cubit.localPagePreload,
+                builder:
+                    (context, idle, _) =>
+                        BlocBuilder<ReaderCurlCubit, ReaderPageEffect>(
+                          builder: (context, selectedEffect) {
+                            final localCss =
+                                widget.state.pages.firstOrNull?.cssPage != null;
+                            final preload =
+                                idle && !state.showControls && !_selecting;
+                            final effect = _pageEffect(selectedEffect);
+                            final curlEnabled =
+                                effect == ReaderPageEffect.nativeCurl &&
+                                !mediaQuery.disableAnimations;
+                            _syncCurlMode(curlEnabled);
+                            if (curlEnabled) {
+                              final curl = PageCurlView(
+                                onReady:
+                                    () => ReaderContentRevealScope.ready(
+                                      context,
+                                    ),
+                                leafCount: widget.state.pages.length,
+                                key: _curlKey,
+                                pageCount: _viewCount,
+                                index: _viewIndex,
+                                isSpread: widget.state.layout.isSpread,
+                                tapToTurn: preferences.tapToTurn,
+                                waitForPageContent: localCss,
+                                preloadAdjacentPages: preload,
+                                onNativeInteraction:
+                                    localCss ? _onNativeTurnActive : null,
+                                paperDecoration: paperDecoration,
+                                paperColor: backgroundColor,
+                                onCenterTap: _handleMenuTap,
+                                onTextHold:
+                                    (point) => unawaited(
+                                      _marks.beginAtWithGeometry(
+                                        point,
+                                        _viewIndex,
+                                      ),
+                                    ),
+                                contentRevision: _markPaintRevision,
+                                onBoundaryTurn: _handleBoundaryTurn,
+                                pageBuilder:
+                                    (context, index) => _buildReaderPage(
+                                      context,
+                                      index,
+                                      textColor,
+                                    ),
+                                onPageChanged: _onViewChanged,
+                              );
+                              return Platform.isAndroid
+                                  ? curl
+                                  : GestureDetector(
+                                    onTapUp: _handleTap,
+                                    child: curl,
+                                  );
+                            }
+                            return GestureDetector(
+                              onTapUp: _handleTap,
+                              child: ReaderCoverView(
+                                onReady:
+                                    () => ReaderContentRevealScope.ready(
+                                      context,
+                                    ),
+                                controller: _pageController,
+                                index: _viewIndex,
+                                pageCount: _viewCount,
+                                leafCount: widget.state.pages.length,
+                                isSpread: widget.state.layout.isSpread,
+                                waitForPageContent: localCss,
+                                preloadAdjacentPages: preload,
+                                active: !state.showControls && !_selecting,
+                                revision: Object.hash(
+                                  widget.state.presentationKey ??
+                                      widget.state.pages,
+                                  paperDecoration,
+                                  widget.title,
+                                ),
+                                paperDecoration: paperDecoration,
+                                effect: effect,
+                                paperColor: backgroundColor,
+                                onPageChanged: _onViewChanged,
+                                onBoundaryTurn: _handleBoundaryTurn,
+                                pageBuilder:
+                                    (context, index) => _buildReaderPage(
+                                      context,
+                                      index,
+                                      textColor,
+                                    ),
+                              ),
+                            );
+                          },
+                        ),
+              ),
+            );
+
+            final loadedState = state is ReaderLoaded ? state : null;
+            final isBookmarked =
+                isWeRead &&
+                loadedState != null &&
+                _isCurrentBookmarked(loadedState, cubit);
+            if (isWeRead && loadedState != null && weReadPalette != null) {
+              readerSurface = WeReadPullBookmarkHost(
+                enabled:
+                    weReadSettings.pullDownBookmark &&
+                    !state.showControls &&
+                    !_selecting &&
+                    !_autoReadActive,
+                isBookmarked: isBookmarked,
+                palette: weReadPalette,
+                onToggleBookmark: () => _toggleBookmark(loadedState, cubit),
+                child: readerSurface,
+              );
+            }
+
+            final bookProgress =
+                loadedState != null ? _bookProgress(loadedState, cubit) : null;
+            final footerLabel =
+                isWeRead && bookProgress != null
+                    ? bookProgress.formatFooterLabel(
+                      chapterPageText: cubit.footerPageLabel,
+                      mode: weReadSettings.progressDisplay,
+                    )
+                    : cubit.footerPageLabel;
+
             return Scaffold(
               resizeToAvoidBottomInset: false,
               backgroundColor: backgroundColor,
@@ -824,181 +1461,341 @@ class _ReaderViewState extends State<_ReaderView> {
                       ),
                     ),
                   // 阅读内容
-                  Positioned.fill(
-                    child: ReaderContentFade(
-                      child: ValueListenableBuilder<bool>(
-                        valueListenable: cubit.localPagePreload,
-                        builder:
-                            (
-                              context,
-                              idle,
-                              _,
-                            ) => BlocBuilder<ReaderCurlCubit, ReaderPageEffect>(
-                              builder: (context, selectedEffect) {
-                                final localCss =
-                                    widget.state.pages.firstOrNull?.cssPage !=
-                                    null;
-                                final preload =
-                                    idle && !state.showControls && !_selecting;
-                                final effect = _pageEffect(selectedEffect);
-                                final curlEnabled =
-                                    effect == ReaderPageEffect.nativeCurl &&
-                                    !mediaQuery.disableAnimations;
-                                _syncCurlMode(curlEnabled);
-                                if (curlEnabled) {
-                                  final curl = PageCurlView(
-                                    onReady:
-                                        () => ReaderContentRevealScope.ready(
-                                          context,
-                                        ),
-                                    leafCount: widget.state.pages.length,
-                                    key: _curlKey,
-                                    pageCount: _viewCount,
-                                    index: _viewIndex,
-                                    isSpread: widget.state.layout.isSpread,
-                                    tapToTurn: preferences.tapToTurn,
-                                    waitForPageContent: localCss,
-                                    preloadAdjacentPages: preload,
-                                    onNativeInteraction:
-                                        localCss ? _onNativeTurnActive : null,
-                                    paperDecoration: paperDecoration,
-                                    paperColor: backgroundColor,
-                                    onCenterTap: _handleMenuTap,
-                                    onTextHold:
-                                        (point) => unawaited(
-                                          _marks.beginAtWithGeometry(
-                                            point,
-                                            _viewIndex,
-                                          ),
-                                        ),
-                                    contentRevision: _markPaintRevision,
-                                    onBoundaryTurn: _handleBoundaryTurn,
-                                    pageBuilder:
-                                        (context, index) => _buildReaderPage(
-                                          context,
-                                          index,
-                                          textColor,
-                                        ),
-                                    onPageChanged: _onViewChanged,
-                                  );
-                                  return Platform.isAndroid
-                                      ? curl
-                                      : GestureDetector(
-                                        onTapUp: _handleTap,
-                                        child: curl,
-                                      );
-                                }
-                                return GestureDetector(
-                                  onTapUp: _handleTap,
-                                  child: ReaderCoverView(
-                                    onReady:
-                                        () => ReaderContentRevealScope.ready(
-                                          context,
-                                        ),
-                                    controller: _pageController,
-                                    index: _viewIndex,
-                                    pageCount: _viewCount,
-                                    leafCount: widget.state.pages.length,
-                                    isSpread: widget.state.layout.isSpread,
-                                    waitForPageContent: localCss,
-                                    preloadAdjacentPages: preload,
-                                    active: !state.showControls && !_selecting,
-                                    revision: Object.hash(
-                                      widget.state.presentationKey ??
-                                          widget.state.pages,
-                                      paperDecoration,
-                                      widget.title,
-                                    ),
-                                    paperDecoration: paperDecoration,
-                                    effect: effect,
-                                    paperColor: backgroundColor,
-                                    onPageChanged: _onViewChanged,
-                                    onBoundaryTurn: _handleBoundaryTurn,
-                                    pageBuilder:
-                                        (context, index) => _buildReaderPage(
-                                          context,
-                                          index,
-                                          textColor,
-                                        ),
-                                  ),
-                                );
-                              },
-                            ),
-                      ),
-                    ),
-                  ),
+                  Positioned.fill(child: readerSurface),
                   if (preferences.showReaderFooter)
                     Positioned(
                       key: const ValueKey('reader-footer'),
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      child: ReaderFooter(
-                        layout: widget.state.layout,
-                        pageLabel: context.read<ReaderCubit>().footerPageLabel,
-                        color: textColor,
-                        fontFamily:
-                            context
-                                .read<FontSettingsCubit>()
-                                .state
-                                .readerFamily,
+                      child:
+                          isWeRead
+                              ? WeReadReaderFooter(
+                                layout: widget.state.layout,
+                                pageLabel: footerLabel,
+                                color: textColor,
+                                showBatteryAndTime:
+                                    weReadSettings.showBatteryAndTime,
+                                fontFamily:
+                                    context
+                                        .read<FontSettingsCubit>()
+                                        .state
+                                        .readerFamily,
+                              )
+                              : ReaderFooter(
+                                layout: widget.state.layout,
+                                pageLabel: cubit.footerPageLabel,
+                                color: textColor,
+                                fontFamily:
+                                    context
+                                        .read<FontSettingsCubit>()
+                                        .state
+                                        .readerFamily,
+                              ),
+                    ),
+                  if (isWeRead)
+                    Positioned.fill(
+                      child: ListenableBuilder(
+                        listenable: _brightnessSession,
+                        builder:
+                            (_, _) => WeReadEyeCareOverlay(
+                              eyeCareMode: weReadSettings.eyeCareMode,
+                              eyeCareStrength: weReadSettings.eyeCareStrength,
+                              followSystemBrightness:
+                                  weReadSettings.followSystemBrightness,
+                              brightness: weReadSettings.brightness,
+                              nativeBrightnessActive:
+                                  _brightnessSession.nativeActive,
+                            ),
                       ),
                     ),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: ReaderMenuMotion(
-                      visible: state.showControls,
-                      child: ReaderToolbar(
-                        title: widget.title,
-                        onBack: () => Navigator.pop(context),
-                        onCatalog: _showChapterList,
-                        onSettings: _showSettings,
+                  if (isWeRead && _autoReadActive && !_showAutoReadBar)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: WeReadAutoReadProgressLine(
+                        progress:
+                            _autoReadElapsedMs /
+                            (weReadSettings.autoPageTurnSeconds * 1000),
+                        color: weReadPalette!.accent,
                       ),
                     ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: _progressOnTextPages(
-                      state,
-                      ReaderMenuMotion(
-                        visible: state.showControls,
-                        fromBottom: true,
-                        child: Builder(
-                          builder: (context) {
-                            final cubit = context.read<ReaderCubit>();
-                            final progress = cubit.chapterProgress;
-                            return ReaderPageScrubber(
-                              pagesPerView:
-                                  widget.state.layout.isSpread ? 2 : 1,
-                              index: progress.index,
-                              count: progress.count,
-                              revision: progress.revision,
-                              active: state.showControls,
-                              onSeek: (page) async {
+                  if (isWeRead && _autoReadActive && _showAutoReadBar)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: WeReadAutoReadBar(
+                        palette: weReadPalette!,
+                        paused: _autoReadPaused,
+                        speedLabel:
+                            '${weReadSettings.autoPageTurnSeconds.round()} 秒/页',
+                        value: weReadSettings.autoPageTurnSeconds,
+                        min: 3,
+                        max: 30,
+                        onSpeedChanged: (v) {
+                          _updateWeReadSettings(
+                            (c) => c.copyWith(autoPageTurnSeconds: v),
+                          );
+                          setState(() => _autoReadElapsedMs = 0);
+                        },
+                        onDecrease: () {
+                          _updateWeReadSettings(
+                            (c) => c.copyWith(
+                              autoPageTurnSeconds: c.autoPageTurnSeconds + 1,
+                            ),
+                          );
+                          setState(() => _autoReadElapsedMs = 0);
+                        },
+                        onIncrease: () {
+                          _updateWeReadSettings(
+                            (c) => c.copyWith(
+                              autoPageTurnSeconds: c.autoPageTurnSeconds - 1,
+                            ),
+                          );
+                          setState(() => _autoReadElapsedMs = 0);
+                        },
+                        onTogglePause:
+                            () => setState(
+                              () => _autoReadPaused = !_autoReadPaused,
+                            ),
+                        onExit: _stopAutoRead,
+                      ),
+                    ),
+                  if (isWeRead &&
+                      loadedState != null &&
+                      weReadPalette != null &&
+                      bookProgress != null) ...[
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: ListenableBuilder(
+                        listenable: _marks.store,
+                        builder:
+                            (_, _) => WeReadTopBar(
+                              visible: state.showControls,
+                              title: cubit.novelInfo.title,
+                              palette: weReadPalette,
+                              isBookmarked: _isCurrentBookmarked(
+                                loadedState,
+                                cubit,
+                              ),
+                              showAddToShelf: canAddToShelf,
+                              onAddToShelf: () async {
+                                final messenger = ScaffoldMessenger.maybeOf(
+                                  context,
+                                );
+                                final okText = context.ui('已加入书架');
+                                final failText = context.ui('加入书架失败');
                                 try {
-                                  await cubit.seekChapterPage(page);
+                                  await bookshelfCubit!.addToBookshelf(
+                                    loadedState.aid,
+                                  );
+                                  messenger?.showSnackBar(
+                                    SnackBar(content: Text(okText)),
+                                  );
                                 } catch (_) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          context.ui('未能跳转到该页，请重试'),
-                                        ),
-                                      ),
-                                    );
-                                  }
+                                  messenger?.showSnackBar(
+                                    SnackBar(content: Text(failText)),
+                                  );
                                 }
                               },
-                            );
-                          },
+                              onBack: () => Navigator.pop(context),
+                              onToggleBookmark:
+                                  () => _toggleBookmark(loadedState, cubit),
+                              onSearch:
+                                  () => _openWeReadSearch(
+                                    loadedState,
+                                    cubit,
+                                    weReadPalette,
+                                  ),
+                              onMore: () {
+                                final speech = ReaderSpeechScope.actionOf(
+                                  context,
+                                );
+                                unawaited(
+                                  showWeReadMoreSheet(
+                                    widget.panelContext,
+                                    novelInfo: cubit.novelInfo,
+                                    source: _bookSource,
+                                    palette: weReadPalette,
+                                    bookProgress: bookProgress,
+                                    readSettings:
+                                        () => weReadSettingsOf(
+                                          widget.panelContext,
+                                          listen: false,
+                                        ),
+                                    onUpdateSettings: _updateWeReadSettings,
+                                    readPreferences:
+                                        () => settingsPreferencesOf(
+                                          widget.panelContext,
+                                          listen: false,
+                                        ),
+                                    onUpdatePreferences: (change) {
+                                      final prefsCubit =
+                                          widget.panelContext
+                                              .read<SettingsPreferencesCubit?>();
+                                      if (prefsCubit != null) {
+                                        unawaited(prefsCubit.update(change));
+                                      }
+                                    },
+                                    readPageEffect:
+                                        () =>
+                                            widget.panelContext
+                                                .read<ReaderCurlCubit>()
+                                                .state,
+                                    onSetPageEffect:
+                                        (e) => unawaited(
+                                          widget.panelContext
+                                              .read<ReaderCurlCubit>()
+                                              .setEffect(e),
+                                        ),
+                                    onStartAutoRead: _startAutoRead,
+                                    onStartSpeech: speech.open,
+                                    onDownloadOrReload:
+                                        _bookSource == SourceId.localEpub
+                                            ? null
+                                            : () => unawaited(
+                                              cubit.reloadCurrentChapter(),
+                                            ),
+                                    downloadOrReloadLabel:
+                                        _bookSource == SourceId.localEpub
+                                            ? '本地书籍'
+                                            : '刷新本章',
+                                    onExportNotes: _exportAllNotes,
+                                    onResetTypography: _resetWeReadTypography,
+                                    onLayoutChanged:
+                                        () => cubit.reloadCurrentPage(),
+                                  ),
+                                );
+                              },
+                            ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: WeReadBottomBar(
+                        visible: state.showControls,
+                        controller: _weReadChrome,
+                        palette: weReadPalette,
+                        isDark: isDarkMode,
+                        onCatalog:
+                            () => _openWeReadDrawer(
+                              loadedState,
+                              cubit,
+                              weReadPalette,
+                            ),
+                        onToggleNight: () => _toggleWeReadNight(isDarkMode),
+                        onJumpBack:
+                            (anchor) => unawaited(
+                              cubit.openOffset(
+                                anchor.aid,
+                                anchor.cid,
+                                anchor.textOffset ?? 0,
+                              ),
+                            ),
+                        progressPanelBuilder: (_) {
+                          final progress = cubit.chapterProgress;
+                          return WeReadProgressPanel(
+                            palette: weReadPalette,
+                            bookProgress: bookProgress,
+                            chapterTitle: loadedState.title,
+                            chapterIndex: progress.index,
+                            chapterCount: progress.count,
+                            chapterUnit: '页',
+                            onBeforeJump:
+                                () => _captureJumpAnchor(loadedState, cubit),
+                            onSeekChapterUnit:
+                                (page) =>
+                                    unawaited(cubit.seekChapterPage(page)),
+                            onSelectChapter:
+                                (chapter) => unawaited(
+                                  cubit.loadChapter(
+                                    aid: chapter.aid,
+                                    cid: chapter.cid,
+                                    initialPage: 0,
+                                  ),
+                                ),
+                          );
+                        },
+                        themePanelBuilder:
+                            (_) => WeReadThemePanel(
+                              palette: weReadPalette,
+                              settings: weReadSettings,
+                              onSelectTheme: _applyWeReadTheme,
+                              onUpdateSettings: _updateWeReadSettings,
+                            ),
+                        fontPanelBuilder:
+                            (_) => WeReadFontPanel(
+                              palette: weReadPalette,
+                              settings: weReadSettings,
+                              onUpdateSettings: _updateWeReadSettings,
+                              onLayoutChanged: () => cubit.reloadCurrentPage(),
+                              onSwitchReaderType: _switchReaderType,
+                            ),
+                      ),
+                    ),
+                  ] else ...[
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: ReaderMenuMotion(
+                        visible: state.showControls,
+                        child: ReaderToolbar(
+                          title: widget.title,
+                          onBack: () => Navigator.pop(context),
+                          onCatalog: _showChapterList,
+                          onSettings: _showSettings,
                         ),
                       ),
                     ),
-                  ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: _progressOnTextPages(
+                        state,
+                        ReaderMenuMotion(
+                          visible: state.showControls,
+                          fromBottom: true,
+                          child: Builder(
+                            builder: (context) {
+                              final cubit = context.read<ReaderCubit>();
+                              final progress = cubit.chapterProgress;
+                              return ReaderPageScrubber(
+                                pagesPerView:
+                                    widget.state.layout.isSpread ? 2 : 1,
+                                index: progress.index,
+                                count: progress.count,
+                                revision: progress.revision,
+                                active: state.showControls,
+                                onSeek: (page) async {
+                                  try {
+                                    await cubit.seekChapterPage(page);
+                                  } catch (_) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            context.ui('未能跳转到该页，请重试'),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (_selecting)
                     Positioned.fill(
                       child: GestureDetector(
@@ -1010,6 +1807,17 @@ class _ReaderViewState extends State<_ReaderView> {
                     child: ReaderMarkLayer(
                       selection: _marks,
                       pageNumberAt: context.read<ReaderCubit>().markPageNumber,
+                      onSearchSelectedText:
+                          isWeRead &&
+                                  loadedState != null &&
+                                  weReadPalette != null
+                              ? (query) => _openWeReadSearch(
+                                loadedState,
+                                cubit,
+                                weReadPalette,
+                                initialQuery: query,
+                              )
+                              : null,
                     ),
                   ),
                 ],

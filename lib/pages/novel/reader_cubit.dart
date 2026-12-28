@@ -93,6 +93,8 @@ class ReaderCubit extends Cubit<ReaderState> {
   final RightPaddingCubit rightPaddingCubit;
   final FontSettingsCubit fontSettingsCubit;
   final FontWeightCubit? fontWeightCubit;
+  final bool Function()? showPhoneHeader;
+  final String? Function()? fontPreset;
 
   ReaderCubit({
     required this.novelInfo,
@@ -110,6 +112,8 @@ class ReaderCubit extends Cubit<ReaderState> {
     this.fontWeightCubit,
     this.readerTheme,
     this.layoutReady,
+    this.showPhoneHeader,
+    this.fontPreset,
     Future<bool>? initialRouteArrival,
     Future<SourceChapter> Function({required String aid, required String cid})?
     read,
@@ -902,6 +906,31 @@ class ReaderCubit extends Cubit<ReaderState> {
         null;
   }
 
+  /// Jumps directly to a UTF-16 offset in the target chapter (used by WeRead
+  /// offline search results and Jump-Back anchors).
+  Future<void> openOffset(String aid, String cid, int textOffset) async {
+    if (_closing || isClosed) return;
+    final safeOffset = textOffset < 0 ? 0 : textOffset;
+    final before = state;
+    final local = sourceOf(aid) == SourceId.localEpub;
+    if (!local &&
+        before is ReaderLoaded &&
+        before.aid == aid &&
+        before.cid == cid) {
+      final page = _pageAtSourceOffset(before.pages, safeOffset);
+      onPageChanged(page);
+      return;
+    }
+    await loadChapter(aid: aid, cid: cid, initialSourceOffset: safeOffset);
+  }
+
+  int get currentSourceOffset {
+    final loaded = state;
+    if (loaded is! ReaderLoaded || loaded.pages.isEmpty) return 0;
+    final page = loaded.pages[loaded.currentPageIndex.clamp(0, loaded.pages.length - 1)];
+    return page.markStart ?? page.textStart ?? 0;
+  }
+
   void _savePageHistory(ReaderLoaded currentState) {
     final ref = _windowRef(currentState.currentPageIndex);
     final index = ref?.localIndex ?? currentState.currentPageIndex;
@@ -1034,11 +1063,17 @@ class ReaderCubit extends Cubit<ReaderState> {
       textScaler: metrics.textScaler,
       boldText: metrics.boldText,
       fontWeight: fontWeightCubit?.state ?? FontWeightCubit.defaultWeight,
+      showPhoneHeader: showPhoneHeader?.call() ?? false,
     );
+    final chapterFont = chapter == null ? _sourceFont : chapter.fontFamily;
+    final preset = fontPreset?.call();
+    final requestedFamily =
+        chapterFont ??
+        (preset == 'system' && fontSettingsCubit.state.reader == null
+            ? (Platform.isIOS || Platform.isMacOS ? 'PingFang SC' : 'sans-serif')
+            : fontSettingsCubit.state.resolveReaderFamily(chapterFont));
     final fontFamily = readerFamilyForText(
-      fontSettingsCubit.state.resolveReaderFamily(
-        chapter == null ? _sourceFont : chapter.fontFamily,
-      ),
+      requestedFamily,
       content,
       language: LocalEpubLibrary.instance.book(aid)?.language,
     );
@@ -1315,6 +1350,7 @@ class ReaderCubit extends Cubit<ReaderState> {
       textScaler: view.textScaler,
       boldText: view.boldText,
       fontWeight: fontWeightCubit?.state ?? FontWeightCubit.defaultWeight,
+      showPhoneHeader: showPhoneHeader?.call() ?? false,
     );
   }
 

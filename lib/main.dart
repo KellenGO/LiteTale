@@ -11,6 +11,7 @@ import 'package:wild/l10n/app_strings.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:wild/cubits/app_accent_cubit.dart';
 import 'package:wild/cubits/reader_curl_cubit.dart';
+import 'package:wild/cubits/weread_reader_settings_cubit.dart';
 import 'package:wild/theme/material_you.dart';
 import 'package:wild/theme/horizontal_page_transitions.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -120,6 +121,7 @@ class MyApp extends StatelessWidget {
         BlocProvider(create: (_) => ReadingStatisticsCubit()),
         BlocProvider(create: (_) => AppAccentCubit()),
         BlocProvider(create: (_) => ReaderCurlCubit()),
+        BlocProvider(create: (_) => WeReadReaderSettingsCubit()),
         BlocProvider(create: (context) => AuthCubit()),
         BlocProvider(create: (context) => BookshelfCubit()),
         BlocProvider(create: (context) => ThemeCubit()),

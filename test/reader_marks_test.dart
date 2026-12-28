@@ -237,37 +237,34 @@ void main() {
       if (!cubit.state.showControls) cubit.toggleControls();
       await tester.pumpAndSettle();
 
-      Future<void> openPanel() async {
-        await tester.tap(find.byKey(const ValueKey('reader-settings')));
+      Future<void> openBookmarks() async {
+        await tester.tap(find.byKey(const ValueKey('reader-catalog')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('reader-settings-marks')));
+        await tester.tap(
+          find.byKey(const ValueKey('weread-drawer-tab-bookmarks')),
+        );
         await tester.pumpAndSettle();
       }
 
-      await openPanel();
-      expect(find.text('乙章').hitTestable(), findsOneWidget);
-      expect(find.text('保存时第 1 页').hitTestable(), findsOneWidget);
-      await tester.tap(find.text('添加当前位置书签'));
+      await openBookmarks();
+      expect(find.textContaining('乙章').hitTestable(), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('weread-drawer-add-bookmark')));
       await tester.pumpAndSettle();
-      expect(find.text('移除当前位置书签').hitTestable(), findsOneWidget);
-      expect(find.text('第 1 页').hitTestable(), findsOneWidget);
+      expect(find.text('移除当前页书签').hitTestable(), findsOneWidget);
+      expect(find.textContaining('甲章 · 第1页').hitTestable(), findsOneWidget);
       expect(store.marks(aid).first.pageNumber, 1);
 
-      await tester.tap(find.text('高亮'));
+      await tester.tap(find.byKey(const ValueKey('weread-drawer-tab-notes')));
       await tester.pumpAndSettle();
-      final highlightRow = find.byKey(ValueKey(highlight.id));
-      expect(
-        find.descendant(of: highlightRow, matching: find.text('甲章')),
-        findsOneWidget,
-      );
+      expect(find.textContaining('甲章').hitTestable(), findsOneWidget);
       expect(find.text('原有高亮笔记').hitTestable(), findsOneWidget);
-      expect(find.text('第 $targetPage 页').hitTestable(), findsOneWidget);
+      expect(find.textContaining('第$targetPage页').hitTestable(), findsOneWidget);
       await tester.tap(find.text(quote));
       await tester.pumpAndSettle();
       expect((cubit.state as ReaderLoaded).currentPageIndex, targetPage - 1);
 
-      await openPanel();
-      await tester.tap(find.text('乙章'));
+      await openBookmarks();
+      await tester.tap(find.textContaining('乙章'));
       await tester.pumpAndSettle();
       expect((cubit.state as ReaderLoaded).cid, 'b');
       expect((cubit.state as ReaderLoaded).currentPageIndex, 0);
@@ -381,10 +378,14 @@ void main() {
         haptics,
         List.filled(hapticsPerSelection, 'HapticFeedbackType.selectionClick'),
       );
-      expect(find.text('高亮'), findsOneWidget);
-      expect(find.text('添加笔记'), findsOneWidget);
+      final isIos = defaultTargetPlatform == TargetPlatform.iOS;
+      final highlightLabel = isIos ? '划线' : '高亮';
+      final noteLabel = isIos ? '写想法' : '添加笔记';
+      final removeLabel = isIos ? '删除划线' : '移除';
+      expect(find.text(highlightLabel), findsOneWidget);
+      expect(find.text(noteLabel), findsOneWidget);
       expect(find.text('翻译'), findsNothing);
-      expect(find.text('移除'), findsNothing);
+      expect(find.text(removeLabel), findsNothing);
       expect(
         find.byKey(const ValueKey('selection-start-handle')),
         findsOneWidget,
@@ -409,7 +410,7 @@ void main() {
       expect(selection.value?.quote, startsWith('beta gam'));
       expect(haptics, hasLength(hapticsPerSelection));
       final highlighted = selection.value!.quote;
-      await tester.tap(find.text('高亮'));
+      await tester.tap(find.text(highlightLabel));
       await tester.pumpAndSettle();
       final original = store.marks('lns:1').single;
       expect(original.style, ReaderMarkStyle.highlight);
@@ -426,18 +427,18 @@ void main() {
       expect(haptics, hasLength(hapticsPerSelection));
       expect(store.marks('lns:1').single.color, ReaderMarkColor.pink);
       expect(store.marks('lns:1').single.pageNumber, 4);
-      expect(find.text('移除'), findsOneWidget);
+      expect(find.text(removeLabel), findsOneWidget);
       selection.clear();
       await tester.pumpAndSettle();
       await tester.longPressAt(point);
       await tester.pumpAndSettle();
       expect(selection.value!.quote, highlighted);
-      expect(find.text('移除'), findsOneWidget);
+      expect(find.text(removeLabel), findsOneWidget);
       expect(
         haptics,
         List.filled(2 * hapticsPerSelection, 'HapticFeedbackType.selectionClick'),
       );
-      await tester.tap(find.text('添加笔记'));
+      await tester.tap(find.text(noteLabel));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '这段值得记下来');
       await tester.pump();
@@ -471,13 +472,13 @@ void main() {
       await tester.pump();
       await tester.longPressAt(point);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('移除'));
+      await tester.tap(find.text(removeLabel));
       await tester.pumpAndSettle();
       expect(find.text('这段高亮附带的笔记也会删除。'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(store.marks('lns:1'), hasLength(2));
-      await tester.tap(find.text('移除'));
+      await tester.tap(find.text(removeLabel));
       await tester.pumpAndSettle();
       await tester.tap(find.text('移除高亮'));
       await tester.pumpAndSettle();
@@ -485,7 +486,7 @@ void main() {
       expect(selection.value, isNull);
       await tester.longPressAt(point);
       await tester.pumpAndSettle();
-      expect(find.text('移除'), findsNothing);
+      expect(find.text(removeLabel), findsNothing);
       expect(tester.takeException(), isNull);
     },
     variant: const TargetPlatformVariant({

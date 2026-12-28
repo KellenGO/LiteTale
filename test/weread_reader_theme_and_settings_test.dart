@@ -1,0 +1,200 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:wild/cubits/weread_reader_settings_cubit.dart';
+import 'package:wild/services/weread_book_progress.dart';
+import 'package:wild/src/rust/wenku8/models.dart';
+import 'package:wild/theme/reader_paper_presets.dart' show wcagContrastRatio;
+import 'package:wild/theme/weread_reader_theme.dart';
+
+void main() {
+  group('WeReadPaperTheme & WeReadChromePalette', () {
+    test('all 7 WeRead paper presets have strong readability contrast', () {
+      expect(wereadPaperThemes.length, 7);
+      for (final preset in wereadPaperThemes) {
+        final ratio = wcagContrastRatio(preset.paper, preset.ink);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(6.0),
+          reason: '${preset.id} contrast ratio was $ratio',
+        );
+      }
+    });
+
+    test('resolve returns exact preset tokens when matching', () {
+      final warm = findWeReadPaperThemeById('warm')!;
+      final palette = WeReadChromePalette.resolve(
+        paperColor: warm.paper,
+        textColor: warm.ink,
+        isDark: false,
+      );
+      expect(palette.matchedThemeId, 'warm');
+      expect(palette.chromeBg, warm.chromeBg);
+      expect(palette.accent, weReadLightAccent);
+    });
+
+    test('resolve derives harmonized chrome for custom paper colors', () {
+      final palette = WeReadChromePalette.resolve(
+        paperColor: const Color(0xFFE8E0D5),
+        textColor: const Color(0xFF2B241D),
+        isDark: false,
+      );
+      expect(palette.matchedThemeId, isNull);
+      expect(palette.isDark, isFalse);
+      expect(palette.accent, weReadLightAccent);
+      expect(palette.chromeBg.a, 1.0);
+    });
+
+    test('resolveWeReadPaperPreset falls back safely on mismatch', () {
+      expect(resolveWeReadPaperPreset(id: 'warm', dark: true).id, 'dark');
+      expect(resolveWeReadPaperPreset(id: 'oled', dark: false).id, 'white');
+      expect(resolveWeReadPaperPreset(id: 'unknown', dark: true).id, 'dark');
+    });
+  });
+
+  group('WeReadReaderSettingsCubit', () {
+    test('persists updates and reloads cleanly', () async {
+      String stored = '';
+      final cubit = WeReadReaderSettingsCubit(
+        read: () async => stored,
+        write: (value) async => stored = value,
+      );
+
+      await cubit.update(
+        (c) => c.copyWith(
+          followSystemBrightness: false,
+          brightness: 0.35,
+          eyeCareMode: true,
+          leftTapNextPage: true,
+          progressDisplay: WeReadProgressDisplay.bookPercentOnly,
+          autoPageTurnSeconds: 12,
+          lastLightPaperId: 'warm',
+          lastDarkPaperId: 'oled',
+          readerFontPreset: 'system',
+        ),
+      );
+      expect(stored, isNotEmpty);
+
+      final reloaded = WeReadReaderSettingsCubit(
+        read: () async => stored,
+        write: (_) async {},
+      );
+      await reloaded.initialize();
+      expect(reloaded.state.followSystemBrightness, isFalse);
+      expect(reloaded.state.brightness, closeTo(0.35, 0.001));
+      expect(reloaded.state.eyeCareMode, isTrue);
+      expect(reloaded.state.leftTapNextPage, isTrue);
+      expect(
+        reloaded.state.progressDisplay,
+        WeReadProgressDisplay.bookPercentOnly,
+      );
+      expect(reloaded.state.autoPageTurnSeconds, 12);
+      expect(reloaded.state.lastLightPaperId, 'warm');
+      expect(reloaded.state.lastDarkPaperId, 'oled');
+      expect(reloaded.state.readerFontPreset, 'system');
+
+      await cubit.close();
+      await reloaded.close();
+    });
+
+    test('clamps invalid numeric values and survives corrupt storage', () async {
+      final cubit = WeReadReaderSettingsCubit(
+        read: () async => '{corrupt json',
+        write: (_) async {},
+      );
+      await cubit.initialize();
+      expect(cubit.state.followSystemBrightness, isTrue);
+      expect(cubit.state.brightness, closeTo(0.7, 0.001));
+
+      await cubit.update(
+        (c) => c.copyWith(
+          brightness: -2,
+          eyeCareStrength: 9,
+          autoPageTurnSeconds: 999,
+          readerFontPreset: 'bogus',
+        ),
+      );
+      expect(cubit.state.brightness, 0.05);
+      expect(cubit.state.eyeCareStrength, 0.35);
+      expect(cubit.state.autoPageTurnSeconds, 30.0);
+      expect(cubit.state.readerFontPreset, 'default');
+      await cubit.close();
+    });
+  });
+
+  group('WeReadBookProgress', () {
+    final volumes = [
+      Volume(
+        id: 'v1',
+        title: '第一卷',
+        chapters: [
+          Chapter(title: '第一章', url: '', cid: 'c1', aid: 'a1'),
+          Chapter(title: '第二章', url: '', cid: 'c2', aid: 'a1'),
+        ],
+      ),
+      Volume(
+        id: 'v2',
+        title: '第二卷',
+        chapters: [
+          Chapter(title: '第三章', url: '', cid: 'c3', aid: 'a1'),
+          Chapter(title: '第四章', url: '', cid: 'c4', aid: 'a1'),
+        ],
+      ),
+    ];
+
+    test('calculates multi-volume fraction and navigation correctly', () {
+      final progress = WeReadBookProgress(
+        volumes: volumes,
+        currentAid: 'a1',
+        currentCid: 'c2',
+        chapterFraction: 0.5,
+      );
+      expect(progress.totalChapters, 4);
+      expect(progress.chapterIndex, 1);
+      expect(progress.bookFraction, closeTo(1.5 / 4, 0.0001));
+      expect(progress.bookPercentText, '37.5%');
+      expect(progress.previousChapter?.cid, 'c1');
+      expect(progress.nextChapter?.cid, 'c3');
+      expect(
+        progress.formatFooterLabel(
+          chapterPageText: '本章 2/4',
+          mode: WeReadProgressDisplay.chapterAndBook,
+        ),
+        '本章 2/4 · 37.5%',
+      );
+      expect(
+        progress.formatFooterLabel(
+          chapterPageText: '本章 2/4',
+          mode: WeReadProgressDisplay.bookPercentOnly,
+        ),
+        '37.5%',
+      );
+      expect(
+        progress.formatFooterLabel(
+          chapterPageText: '本章 2/4',
+          mode: WeReadProgressDisplay.chapterPagesOnly,
+        ),
+        '本章 2/4',
+      );
+    });
+
+    test('handles single-chapter edge cases gracefully', () {
+      final single = [
+        Volume(
+          id: 'v1',
+          title: '目录',
+          chapters: [Chapter(title: '序', url: '', cid: 'only', aid: 'a1')],
+        ),
+      ];
+      final progress = WeReadBookProgress(
+        volumes: single,
+        currentAid: 'a1',
+        currentCid: 'only',
+        chapterFraction: 1.0,
+      );
+      expect(progress.hasPrevious, isFalse);
+      expect(progress.hasNext, isFalse);
+      expect(progress.bookFraction, 1.0);
+      expect(progress.bookPercentText, '100.0%');
+    });
+  });
+}

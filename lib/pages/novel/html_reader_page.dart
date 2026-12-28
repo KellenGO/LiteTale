@@ -1,8 +1,30 @@
 import 'package:wild/l10n/app_strings.dart';
+import 'package:flutter/services.dart';
 import 'package:wild/widgets/reader_chapter_sheet.dart';
 import 'package:wild/widgets/reader_controls.dart';
 import 'package:wild/widgets/reader_content_reveal.dart';
 import 'package:wild/widgets/reader_settings_panel.dart';
+import 'package:wild/cubits/reader_curl_cubit.dart';
+import 'package:wild/cubits/weread_reader_settings_cubit.dart';
+import 'package:wild/pages/home/bookshelf_cubit.dart';
+import 'package:wild/pages/novel/reader_route.dart' show ReaderPositionSnapshot;
+import 'package:wild/pages/novel/reader_type_cubit.dart';
+import 'package:wild/services/ios_device_reader_bridge.dart';
+import 'package:wild/services/weread_book_progress.dart';
+import 'package:wild/theme/weread_reader_theme.dart';
+import 'package:wild/widgets/weread/weread_auto_read_bar.dart';
+import 'package:wild/widgets/weread/weread_bottom_bar.dart';
+import 'package:wild/widgets/weread/weread_catalog_drawer.dart';
+import 'package:wild/widgets/weread/weread_chrome_controller.dart';
+import 'package:wild/widgets/weread/weread_eye_care_overlay.dart';
+import 'package:wild/widgets/weread/weread_font_panel.dart';
+import 'package:wild/widgets/weread/weread_more_sheet.dart';
+import 'package:wild/widgets/weread/weread_progress_panel.dart';
+import 'package:wild/widgets/weread/weread_reader_footer.dart';
+import 'package:wild/widgets/weread/weread_reader_header.dart';
+import 'package:wild/widgets/weread/weread_search_sheet.dart';
+import 'package:wild/widgets/weread/weread_theme_panel.dart';
+import 'package:wild/widgets/weread/weread_top_bar.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/services/reader_images.dart';
@@ -60,6 +82,8 @@ class HtmlReaderPage extends StatelessWidget {
   final List<Volume> volumes;
   final ReaderMarkStore? markStore;
   final int? initialTextOffset;
+  final ValueChanged<ReaderPositionSnapshot>? onPositionChanged;
+  final ValueChanged<ReaderType>? onSwitchReaderType;
 
   const HtmlReaderPage({
     super.key,
@@ -69,6 +93,8 @@ class HtmlReaderPage extends StatelessWidget {
     required this.volumes,
     this.markStore,
     this.initialTextOffset,
+    this.onPositionChanged,
+    this.onSwitchReaderType,
   });
 
   @override
@@ -100,6 +126,8 @@ class HtmlReaderPage extends StatelessWidget {
           child: _HtmlReaderViewWrapper(
             bookId: initialAid,
             markStore: markStore,
+            onPositionChanged: onPositionChanged,
+            onSwitchReaderType: onSwitchReaderType,
           ),
         ),
       ),
@@ -108,9 +136,16 @@ class HtmlReaderPage extends StatelessWidget {
 }
 
 class _HtmlReaderViewWrapper extends StatefulWidget {
-  const _HtmlReaderViewWrapper({required this.bookId, this.markStore});
+  const _HtmlReaderViewWrapper({
+    required this.bookId,
+    this.markStore,
+    this.onPositionChanged,
+    this.onSwitchReaderType,
+  });
   final String bookId;
   final ReaderMarkStore? markStore;
+  final ValueChanged<ReaderPositionSnapshot>? onPositionChanged;
+  final ValueChanged<ReaderType>? onSwitchReaderType;
 
   @override
   State<_HtmlReaderViewWrapper> createState() => _HtmlReaderViewWrapperState();
@@ -123,6 +158,11 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
   final _markViewport = GlobalKey();
   late final FrameAutoScroller _autoScroller;
   late final ReaderMarkSelection _marks;
+  final _weReadChrome = WeReadChromeController();
+  final _brightnessSession = WeReadBrightnessSession();
+  final _scrollFraction = ValueNotifier<double>(0);
+  bool _brightnessInitialized = false;
+  bool _showAutoReadBar = false;
   bool _selecting = false;
   int _jumpRevision = 0;
   bool _progressScheduled = false;
@@ -190,6 +230,9 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     WidgetsBinding.instance.removeObserver(this);
     _autoScroller.dispose();
     _scrollController.dispose();
+    _weReadChrome.dispose();
+    _brightnessSession.dispose();
+    _scrollFraction.dispose();
     _marks.dispose();
 
     super.dispose();
@@ -208,6 +251,17 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
 
   void _onScroll() {
     _marks.clear();
+    if (_scrollController.hasClients) {
+      final pos = _scrollController.position;
+      final span = pos.maxScrollExtent - pos.minScrollExtent;
+      final next =
+          span <= 0
+              ? 1.0
+              : ((pos.pixels - pos.minScrollExtent) / span).clamp(0.0, 1.0);
+      if ((next - _scrollFraction.value).abs() > 0.002) {
+        _scrollFraction.value = next;
+      }
+    }
     if (_progressScheduled || _restoringOffset || _leaving) return;
     _progressScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -226,6 +280,15 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
         location.chapter.cid,
         location.offset,
       );
+      final state = cubit.state;
+      widget.onPositionChanged?.call((
+        aid: location.chapter.aid,
+        cid: location.chapter.cid,
+        title: state is HtmlReaderLoaded ? state.title : cubit.novelInfo.title,
+        page: null,
+        textOffset: location.offset,
+        sourceOffset: location.offset,
+      ));
     }
   }
 
@@ -426,8 +489,285 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
       _stopAutoScroll();
       _saveVisiblePosition();
       unawaited(ReadingProgressQueue.instance.flushBounded());
-    } else if (context.read<AutoScrollCubit>().state) {
-      _startAutoScroll();
+      if (useWeReadIosReader(context)) {
+        unawaited(_brightnessSession.restore(resetOriginal: false));
+      }
+    } else {
+      if (useWeReadIosReader(context)) {
+        final settings = weReadSettingsOf(context, listen: false);
+        unawaited(
+          _brightnessSession.apply(
+            followSystem: settings.followSystemBrightness,
+            brightness: settings.brightness,
+          ),
+        );
+      }
+      if (context.read<AutoScrollCubit>().state) {
+        _startAutoScroll();
+      }
+    }
+  }
+
+  WeReadBookProgress _scrollBookProgress(
+    HtmlReaderCubit cubit,
+    HtmlReaderLoaded loaded,
+    double chapterFraction,
+  ) => WeReadBookProgress(
+    volumes: cubit.initialVolumes,
+    currentAid: loaded.aid,
+    currentCid: loaded.cid,
+    chapterFraction: chapterFraction,
+  );
+
+  ReaderMarkLocation _currentScrollLocation(HtmlReaderLoaded loaded) =>
+      _marks.visiblePosition(0, _topInset) ??
+      ReaderMarkLocation(
+        (aid: loaded.aid, cid: loaded.cid),
+        loaded.title,
+        ReaderMarkAxis.text,
+        loaded.parsedContent.firstOrNull?.offset ?? 0,
+      );
+
+  bool _isScrollBookmarked(HtmlReaderLoaded loaded) {
+    final current = _currentScrollLocation(loaded);
+    return _marks.store
+        .marks(_marks.book)
+        .any(
+          (mark) =>
+              mark.isBookmark &&
+              mark.location.chapter == current.chapter &&
+              (mark.location.offset - current.offset).abs() < 240,
+        );
+  }
+
+  void _captureScrollJumpAnchor(HtmlReaderLoaded loaded) {
+    final current = _currentScrollLocation(loaded);
+    _weReadChrome.pushJumpAnchor(
+      WeReadJumpAnchor(
+        aid: loaded.aid,
+        cid: loaded.cid,
+        chapterTitle: loaded.title,
+        textOffset: current.offset,
+      ),
+    );
+  }
+
+  Future<void> _toggleScrollBookmark(HtmlReaderLoaded loaded) async {
+    final current = _currentScrollLocation(loaded);
+    final existing = _marks.store
+        .marks(_marks.book)
+        .where(
+          (mark) =>
+              mark.isBookmark &&
+              mark.location.chapter == current.chapter &&
+              (mark.location.offset - current.offset).abs() < 240,
+        )
+        .firstOrNull;
+    try {
+      if (existing != null) {
+        await _marks.store.remove(_marks.book, existing.id);
+        if (mounted) {
+          _showWeReadToast(context.ui('已移除书签'));
+        }
+        return;
+      }
+      final text = loaded.markContent ?? loaded.rawContent;
+      final safeStart = current.offset.clamp(0, text.length);
+      final quote =
+          safeStart < text.length
+              ? readerMarkExcerpt(
+                text.substring(safeStart).characters.take(72).toString(),
+                encoded: loaded.sourceFont != null,
+              )
+              : '';
+      await _marks.store.addBookmark(_marks.book, current, quote: quote);
+      if (mounted) {
+        _showWeReadToast(context.ui('已添加书签'));
+      }
+    } catch (_) {
+      if (mounted) showReaderMarkError(context, context.ui('书签保存失败，请重试'));
+    }
+  }
+
+  void _updateWeReadSettings(
+    WeReadReaderSettings Function(WeReadReaderSettings) change,
+  ) {
+    final cubit = weReadSettingsCubitOf(context);
+    if (cubit == null) return;
+    unawaited(cubit.update(change));
+    final next = cubit.state;
+    setKeepScreenUpOnReading(next.keepScreenOn);
+    unawaited(
+      _brightnessSession.apply(
+        followSystem: next.followSystemBrightness,
+        brightness: next.brightness,
+      ),
+    );
+  }
+
+  Future<void> _applyWeReadTheme(WeReadPaperTheme preset) async {
+    final themeCubit = context.read<ThemeCubit>();
+    await themeCubit.setThemeMode(
+      preset.dark ? ReaderThemeMode.dark : ReaderThemeMode.light,
+    );
+    await themeCubit.updatePaperColors(
+      dark: preset.dark,
+      background: preset.paper,
+      text: preset.ink,
+    );
+    _updateWeReadSettings(
+      (current) =>
+          preset.dark
+              ? current.copyWith(lastDarkPaperId: preset.id)
+              : current.copyWith(lastLightPaperId: preset.id),
+    );
+  }
+
+  Future<void> _toggleWeReadNight(bool currentlyDark) async {
+    final settings = weReadSettingsOf(context, listen: false);
+    final targetDark = !currentlyDark;
+    final preset = resolveWeReadPaperPreset(
+      id: targetDark ? settings.lastDarkPaperId : settings.lastLightPaperId,
+      dark: targetDark,
+    );
+    await _applyWeReadTheme(preset);
+  }
+
+  void _switchReaderType(ReaderType target) {
+    _saveVisiblePosition();
+    final handler = widget.onSwitchReaderType;
+    if (handler != null) {
+      handler(target);
+      return;
+    }
+    context.read<ReaderTypeCubit>().updateType(target);
+  }
+
+  Future<void> _openWeReadDrawer(
+    HtmlReaderCubit cubit,
+    HtmlReaderLoaded loaded,
+    WeReadChromePalette palette,
+  ) async {
+    final action = await showWeReadCatalogDrawer(
+      context,
+      novelInfo: cubit.novelInfo,
+      source: sourceOf(cubit.initialAid),
+      volumes: cubit.initialVolumes,
+      currentAid: loaded.aid,
+      currentCid: loaded.cid,
+      bookProgress: _scrollBookProgress(cubit, loaded, _scrollFraction.value),
+      palette: palette,
+      markStore: _marks.store,
+      bookId: _marks.book,
+      isCurrentBookmarked: _isScrollBookmarked(loaded),
+      onToggleCurrentBookmark: () => _toggleScrollBookmark(loaded),
+    );
+    if (action == null || !mounted || cubit.isClosed) return;
+    _captureScrollJumpAnchor(loaded);
+    switch (action) {
+      case WeReadJumpToChapter(:final chapter):
+        _saveVisiblePosition();
+        _marks.clear();
+        _landing = null;
+        await cubit.loadChapter(aid: chapter.aid, cid: chapter.cid);
+      case WeReadJumpToMark(:final mark):
+        await _openMark(cubit, mark);
+    }
+  }
+
+  Future<void> _openWeReadSearch(
+    HtmlReaderCubit cubit,
+    HtmlReaderLoaded loaded,
+    WeReadChromePalette palette, {
+    String initialQuery = '',
+  }) async {
+    final match = await showWeReadSearchSheet(
+      context,
+      volumes: cubit.initialVolumes,
+      source: sourceOf(cubit.initialAid),
+      palette: palette,
+      currentAid: loaded.aid,
+      currentCid: loaded.cid,
+      currentChapterText:
+          loaded.sourceFont != null
+              ? null
+              : (loaded.markContent ?? loaded.rawContent),
+      initialQuery: initialQuery,
+    );
+    if (match == null || !mounted || cubit.isClosed) return;
+    _captureScrollJumpAnchor(loaded);
+    if (match.aid != loaded.aid || match.cid != loaded.cid) {
+      await cubit.loadChapter(aid: match.aid, cid: match.cid);
+      final after = cubit.state;
+      if (mounted && after is HtmlReaderLoaded) {
+        await _restoreOffset(after, match.offset, ++_jumpRevision);
+      }
+      return;
+    }
+    await _restoreOffset(loaded, match.offset, ++_jumpRevision);
+  }
+
+  Future<void> _resetWeReadTypography() async {
+    await Future.wait([
+      context.read<FontSizeCubit>().updateFontSize(weReadDefaultFontSize),
+      if (context.read<FontWeightCubit?>() case final weight?)
+        weight.updateWeight(weReadDefaultFontWeight),
+      context
+          .read<LineHeightCubit>()
+          .updateLineHeight(weReadDefaultLineHeight),
+      context
+          .read<ParagraphSpacingCubit>()
+          .updateSpacing(weReadDefaultParagraphSpacing),
+      context
+          .read<LeftPaddingCubit>()
+          .updatePadding(weReadDefaultHorizontalPadding),
+      context
+          .read<RightPaddingCubit>()
+          .updatePadding(weReadDefaultHorizontalPadding),
+      context.read<TopBarHeightCubit>().updateHeight(weReadDefaultTopPadding),
+      context
+          .read<BottomBarHeightCubit>()
+          .updateHeight(weReadDefaultBottomPadding),
+    ]);
+  }
+
+  void _showWeReadToast(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message, textAlign: TextAlign.center),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(milliseconds: 1400),
+        margin: EdgeInsets.fromLTRB(
+          48,
+          0,
+          48,
+          MediaQuery.paddingOf(context).bottom + WeReadBottomBar.tabBarHeight + 16,
+        ),
+        shape: const StadiumBorder(),
+      ),
+    );
+  }
+
+  Future<void> _exportAllNotes() async {
+    await _marks.store.load(_marks.book).catchError((Object _) {});
+    final items = _marks.store.marks(_marks.book);
+    if (!mounted) return;
+    if (items.isEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.ui('这本书还没有划线或书签'))),
+      );
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: formatMarksAsMarkdown(items)));
+    if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(context.uiFormat('已复制 {0} 条笔记与书签', [items.length])),
+        ),
+      );
     }
   }
 
@@ -500,6 +840,37 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
             isDarkMode ? theme.darkBackgroundColor : theme.lightBackgroundColor;
         final textColor =
             isDarkMode ? theme.darkTextColor : theme.lightTextColor;
+        final isWeRead = useWeReadIosReader(context);
+        final weReadSettings =
+            isWeRead ? weReadSettingsOf(context) : const WeReadReaderSettings();
+        if (isWeRead && !_brightnessInitialized) {
+          _brightnessInitialized = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            unawaited(
+              _brightnessSession.apply(
+                followSystem: weReadSettings.followSystemBrightness,
+                brightness: weReadSettings.brightness,
+              ),
+            );
+          });
+        }
+        final weReadPalette =
+            isWeRead
+                ? WeReadChromePalette.resolve(
+                  paperColor: backgroundColor,
+                  textColor: textColor,
+                  isDark: isDarkMode,
+                )
+                : null;
+        final prefs = settingsPreferencesOf(context);
+        final bookshelfCubit =
+            isWeRead ? context.read<BookshelfCubit?>() : null;
+        final canAddToShelf =
+            isWeRead &&
+            sourceOf(cubit.initialAid) != SourceId.localEpub &&
+            bookshelfCubit != null &&
+            !bookshelfCubit.state.isBookInBookshelf(cubit.initialAid);
 
         return BlocConsumer<HtmlReaderCubit, HtmlReaderState>(
           listenWhen:
@@ -600,6 +971,18 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                         0,
                                       )) {
                                         return;
+                                      }
+                                      if (isWeRead &&
+                                          context.read<AutoScrollCubit>().state) {
+                                        setState(
+                                          () =>
+                                              _showAutoReadBar =
+                                                  !_showAutoReadBar,
+                                        );
+                                        return;
+                                      }
+                                      if (isWeRead && !isFullscreen) {
+                                        _weReadChrome.collapsePanel();
                                       }
                                       context.read<FullscreenCubit>().toggle();
                                     },
@@ -705,37 +1088,520 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                             )
                                             : const SizedBox.shrink(),
                                   ),
-                                  Positioned(
-                                    top: 0,
-                                    left: 0,
-                                    right: 0,
-                                    child: ReaderMenuMotion(
-                                      visible: !isFullscreen,
-                                      child: Builder(
+                                  if (isWeRead &&
+                                      state is HtmlReaderLoaded &&
+                                      weReadSettings.showHeader)
+                                    Positioned(
+                                      top: 0,
+                                      left: 0,
+                                      right: 0,
+                                      child: WeReadReaderHeader(
+                                        title: state.title,
+                                        color: textColor,
+                                        backgroundColor: backgroundColor,
+                                        horizontalPadding:
+                                            context
+                                                .read<LeftPaddingCubit>()
+                                                .state,
+                                        topOffset: 4,
+                                        fontFamily:
+                                            context
+                                                .read<FontSettingsCubit>()
+                                                .state
+                                                .readerFamily,
+                                      ),
+                                    ),
+                                  if (isWeRead &&
+                                      state is HtmlReaderLoaded &&
+                                      prefs.showReaderFooter)
+                                    Positioned(
+                                      key: const ValueKey('reader-footer'),
+                                      left: 0,
+                                      right: 0,
+                                      bottom: 0,
+                                      child: ValueListenableBuilder<double>(
+                                        valueListenable: _scrollFraction,
+                                        builder: (_, fraction, _) {
+                                          final bp = _scrollBookProgress(
+                                            cubit,
+                                            state,
+                                            fraction,
+                                          );
+                                          final chapterPct =
+                                              '本章 ${(fraction * 100).round()}%';
+                                          return WeReadReaderFooter(
+                                            pageLabel: bp.formatFooterLabel(
+                                              chapterPageText: chapterPct,
+                                              mode:
+                                                  weReadSettings
+                                                      .progressDisplay,
+                                            ),
+                                            color: textColor,
+                                            horizontalPadding:
+                                                context
+                                                    .read<LeftPaddingCubit>()
+                                                    .state,
+                                            showBatteryAndTime:
+                                                weReadSettings
+                                                    .showBatteryAndTime,
+                                            fontFamily:
+                                                context
+                                                    .read<FontSettingsCubit>()
+                                                    .state
+                                                    .readerFamily,
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  if (isWeRead)
+                                    Positioned.fill(
+                                      child: ListenableBuilder(
+                                        listenable: _brightnessSession,
                                         builder:
-                                            (context) => ReaderToolbar(
-                                              title:
-                                                  state is HtmlReaderLoaded
-                                                      ? state.title
-                                                      : cubit.novelInfo.title,
-                                              onBack:
-                                                  () => Navigator.pop(context),
-                                              onCatalog:
-                                                  () =>
-                                                      _showChapterList(context),
-                                              onSettings:
-                                                  () => _showSettings(context),
-                                              onAutoScroll:
-                                                  () => _toggleAutoScroll(
-                                                    context,
-                                                  ),
+                                            (_, _) => WeReadEyeCareOverlay(
+                                              eyeCareMode:
+                                                  weReadSettings.eyeCareMode,
+                                              eyeCareStrength:
+                                                  weReadSettings.eyeCareStrength,
+                                              followSystemBrightness:
+                                                  weReadSettings
+                                                      .followSystemBrightness,
+                                              brightness:
+                                                  weReadSettings.brightness,
+                                              nativeBrightnessActive:
+                                                  _brightnessSession
+                                                      .nativeActive,
                                             ),
                                       ),
                                     ),
-                                  ),
+                                  if (isWeRead &&
+                                      _showAutoReadBar &&
+                                      weReadPalette != null)
+                                    Positioned(
+                                      left: 0,
+                                      right: 0,
+                                      bottom: 0,
+                                      child: BlocBuilder<
+                                        AutoScrollConfigCubit,
+                                        AutoScrollConfig
+                                      >(
+                                        builder:
+                                            (context, config) =>
+                                                WeReadAutoReadBar(
+                                                  palette: weReadPalette,
+                                                  paused:
+                                                      !context
+                                                          .watch<
+                                                            AutoScrollCubit
+                                                          >()
+                                                          .state,
+                                                  speedLabel:
+                                                      '速度 ${config.scrollSpeed.toStringAsFixed(1)}',
+                                                  value: config.scrollSpeed
+                                                      .clamp(0.5, 10.0),
+                                                  min: 0.5,
+                                                  max: 10.0,
+                                                  onSpeedChanged:
+                                                      (v) => context
+                                                          .read<
+                                                            AutoScrollConfigCubit
+                                                          >()
+                                                          .updateScrollSpeed(v),
+                                                  onDecrease:
+                                                      () => context
+                                                          .read<
+                                                            AutoScrollConfigCubit
+                                                          >()
+                                                          .updateScrollSpeed(
+                                                            (config.scrollSpeed -
+                                                                    0.5)
+                                                                .clamp(
+                                                                  0.5,
+                                                                  10.0,
+                                                                ),
+                                                          ),
+                                                  onIncrease:
+                                                      () => context
+                                                          .read<
+                                                            AutoScrollConfigCubit
+                                                          >()
+                                                          .updateScrollSpeed(
+                                                            (config.scrollSpeed +
+                                                                    0.5)
+                                                                .clamp(
+                                                                  0.5,
+                                                                  10.0,
+                                                                ),
+                                                          ),
+                                                  onTogglePause: () {
+                                                    final autoCubit =
+                                                        context
+                                                            .read<
+                                                              AutoScrollCubit
+                                                            >();
+                                                    if (autoCubit.state) {
+                                                      autoCubit.stop();
+                                                      _stopAutoScroll();
+                                                    } else {
+                                                      autoCubit.start();
+                                                      _startAutoScroll();
+                                                    }
+                                                  },
+                                                  onExit: () {
+                                                    context
+                                                        .read<AutoScrollCubit>()
+                                                        .stop();
+                                                    _stopAutoScroll();
+                                                    setState(
+                                                      () =>
+                                                          _showAutoReadBar =
+                                                              false,
+                                                    );
+                                                  },
+                                                ),
+                                      ),
+                                    ),
+                                  if (isWeRead &&
+                                      state is HtmlReaderLoaded &&
+                                      weReadPalette != null) ...[
+                                    Positioned(
+                                      top: 0,
+                                      left: 0,
+                                      right: 0,
+                                      child: ListenableBuilder(
+                                        listenable: _marks.store,
+                                        builder:
+                                            (_, _) => WeReadTopBar(
+                                              visible: !isFullscreen,
+                                              title: cubit.novelInfo.title,
+                                              palette: weReadPalette,
+                                              isBookmarked: _isScrollBookmarked(
+                                                state,
+                                              ),
+                                              showAddToShelf: canAddToShelf,
+                                              onAddToShelf: () async {
+                                                final messenger =
+                                                    ScaffoldMessenger.maybeOf(
+                                                      context,
+                                                    );
+                                                final okText = context.ui(
+                                                  '已加入书架',
+                                                );
+                                                final failText = context.ui(
+                                                  '加入书架失败',
+                                                );
+                                                try {
+                                                  await bookshelfCubit!
+                                                      .addToBookshelf(
+                                                        cubit.initialAid,
+                                                      );
+                                                  messenger?.showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(okText),
+                                                    ),
+                                                  );
+                                                } catch (_) {
+                                                  messenger?.showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(failText),
+                                                    ),
+                                                  );
+                                                }
+                                              },
+                                              onBack:
+                                                  () => Navigator.pop(context),
+                                              onToggleBookmark:
+                                                  () => _toggleScrollBookmark(
+                                                    state,
+                                                  ),
+                                              onSearch:
+                                                  () => _openWeReadSearch(
+                                                    cubit,
+                                                    state,
+                                                    weReadPalette,
+                                                  ),
+                                              onMore: () {
+                                                final speech =
+                                                    ReaderSpeechScope.actionOf(
+                                                      context,
+                                                    );
+                                                final bp = _scrollBookProgress(
+                                                  cubit,
+                                                  state,
+                                                  _scrollFraction.value,
+                                                );
+                                                unawaited(
+                                                  showWeReadMoreSheet(
+                                                    context,
+                                                    novelInfo: cubit.novelInfo,
+                                                    source: sourceOf(
+                                                      cubit.initialAid,
+                                                    ),
+                                                    palette: weReadPalette,
+                                                    bookProgress: bp,
+                                                    readSettings:
+                                                        () => weReadSettingsOf(
+                                                          context,
+                                                          listen: false,
+                                                        ),
+                                                    onUpdateSettings:
+                                                        _updateWeReadSettings,
+                                                    readPreferences:
+                                                        () =>
+                                                            settingsPreferencesOf(
+                                                              context,
+                                                              listen: false,
+                                                            ),
+                                                    onUpdatePreferences: (
+                                                      change,
+                                                    ) {
+                                                      final prefsCubit =
+                                                          context
+                                                              .read<
+                                                                SettingsPreferencesCubit?
+                                                              >();
+                                                      if (prefsCubit != null) {
+                                                        unawaited(
+                                                          prefsCubit.update(
+                                                            change,
+                                                          ),
+                                                        );
+                                                      }
+                                                    },
+                                                    readPageEffect:
+                                                        () =>
+                                                            context
+                                                                .read<
+                                                                  ReaderCurlCubit
+                                                                >()
+                                                                .state,
+                                                    onSetPageEffect:
+                                                        (e) => unawaited(
+                                                          context
+                                                              .read<
+                                                                ReaderCurlCubit
+                                                              >()
+                                                              .setEffect(e),
+                                                        ),
+                                                    onStartAutoRead: () {
+                                                      _toggleAutoScroll(
+                                                        context,
+                                                      );
+                                                      setState(
+                                                        () =>
+                                                            _showAutoReadBar =
+                                                                false,
+                                                      );
+                                                    },
+                                                    onStartSpeech: speech.open,
+                                                    onDownloadOrReload:
+                                                        sourceOf(
+                                                                  cubit
+                                                                      .initialAid,
+                                                                ) ==
+                                                                SourceId
+                                                                    .localEpub
+                                                            ? null
+                                                            : () => unawaited(
+                                                              cubit
+                                                                  .reloadCurrentChapter(),
+                                                            ),
+                                                    downloadOrReloadLabel:
+                                                        sourceOf(
+                                                                  cubit
+                                                                      .initialAid,
+                                                                ) ==
+                                                                SourceId
+                                                                    .localEpub
+                                                            ? '本地书籍'
+                                                            : '刷新本章',
+                                                    onExportNotes:
+                                                        _exportAllNotes,
+                                                    onResetTypography:
+                                                        _resetWeReadTypography,
+                                                    onLayoutChanged:
+                                                        () async {},
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      left: 0,
+                                      right: 0,
+                                      bottom: 0,
+                                      child: ValueListenableBuilder<double>(
+                                        valueListenable: _scrollFraction,
+                                        builder: (_, fraction, _) {
+                                          final bp = _scrollBookProgress(
+                                            cubit,
+                                            state,
+                                            fraction,
+                                          );
+                                          return WeReadBottomBar(
+                                            visible: !isFullscreen,
+                                            controller: _weReadChrome,
+                                            palette: weReadPalette,
+                                            isDark: isDarkMode,
+                                            onCatalog:
+                                                () => _openWeReadDrawer(
+                                                  cubit,
+                                                  state,
+                                                  weReadPalette,
+                                                ),
+                                            onToggleNight:
+                                                () => _toggleWeReadNight(
+                                                  isDarkMode,
+                                                ),
+                                            onJumpBack:
+                                                (anchor) => unawaited(() async {
+                                                  if (anchor.aid != state.aid ||
+                                                      anchor.cid != state.cid) {
+                                                    await cubit.loadChapter(
+                                                      aid: anchor.aid,
+                                                      cid: anchor.cid,
+                                                    );
+                                                    final after = cubit.state;
+                                                    if (mounted &&
+                                                        after
+                                                            is HtmlReaderLoaded) {
+                                                      await _restoreOffset(
+                                                        after,
+                                                        anchor.textOffset ?? 0,
+                                                        ++_jumpRevision,
+                                                      );
+                                                    }
+                                                  } else {
+                                                    await _restoreOffset(
+                                                      state,
+                                                      anchor.textOffset ?? 0,
+                                                      ++_jumpRevision,
+                                                    );
+                                                  }
+                                                }()),
+                                            progressPanelBuilder:
+                                                (_) => WeReadProgressPanel(
+                                                  palette: weReadPalette,
+                                                  bookProgress: bp,
+                                                  chapterTitle: state.title,
+                                                  chapterIndex: 0,
+                                                  chapterCount: 1,
+                                                  chapterUnit: '%',
+                                                  chapterFractionOverride:
+                                                      fraction,
+                                                  onBeforeJump:
+                                                      () =>
+                                                          _captureScrollJumpAnchor(
+                                                            state,
+                                                          ),
+                                                  onSeekChapterUnit: (_) {},
+                                                  onSeekChapterFraction: (f) {
+                                                    if (!_scrollController
+                                                        .hasClients) {
+                                                      return;
+                                                    }
+                                                    final pos =
+                                                        _scrollController
+                                                            .position;
+                                                    final target =
+                                                        pos.minScrollExtent +
+                                                        (pos.maxScrollExtent -
+                                                                pos
+                                                                    .minScrollExtent) *
+                                                            f;
+                                                    _scrollController.jumpTo(
+                                                      target.clamp(
+                                                        pos.minScrollExtent,
+                                                        pos.maxScrollExtent,
+                                                      ),
+                                                    );
+                                                  },
+                                                  onSelectChapter:
+                                                      (chapter) => unawaited(
+                                                        () async {
+                                                          _saveVisiblePosition();
+                                                          _marks.clear();
+                                                          _landing = null;
+                                                          await cubit
+                                                              .loadChapter(
+                                                                aid:
+                                                                    chapter.aid,
+                                                                cid:
+                                                                    chapter.cid,
+                                                              );
+                                                        }(),
+                                                      ),
+                                                ),
+                                            themePanelBuilder:
+                                                (_) => WeReadThemePanel(
+                                                  palette: weReadPalette,
+                                                  settings: weReadSettings,
+                                                  onSelectTheme:
+                                                      _applyWeReadTheme,
+                                                  onUpdateSettings:
+                                                      _updateWeReadSettings,
+                                                ),
+                                            fontPanelBuilder:
+                                                (_) => WeReadFontPanel(
+                                                  palette: weReadPalette,
+                                                  settings: weReadSettings,
+                                                  onUpdateSettings:
+                                                      _updateWeReadSettings,
+                                                  onLayoutChanged: () async {},
+                                                  onSwitchReaderType:
+                                                      _switchReaderType,
+                                                ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ] else
+                                    Positioned(
+                                      top: 0,
+                                      left: 0,
+                                      right: 0,
+                                      child: ReaderMenuMotion(
+                                        visible: !isFullscreen,
+                                        child: Builder(
+                                          builder:
+                                              (context) => ReaderToolbar(
+                                                title:
+                                                    state is HtmlReaderLoaded
+                                                        ? state.title
+                                                        : cubit.novelInfo.title,
+                                                onBack:
+                                                    () =>
+                                                        Navigator.pop(context),
+                                                onCatalog:
+                                                    () => _showChapterList(
+                                                      context,
+                                                    ),
+                                                onSettings:
+                                                    () =>
+                                                        _showSettings(context),
+                                                onAutoScroll:
+                                                    () => _toggleAutoScroll(
+                                                      context,
+                                                    ),
+                                              ),
+                                        ),
+                                      ),
+                                    ),
                                   if (state is HtmlReaderLoaded)
                                     Positioned.fill(
-                                      child: ReaderMarkLayer(selection: _marks),
+                                      child: ReaderMarkLayer(
+                                        selection: _marks,
+                                        onSearchSelectedText:
+                                            isWeRead && weReadPalette != null
+                                                ? (query) => _openWeReadSearch(
+                                                  cubit,
+                                                  state,
+                                                  weReadPalette,
+                                                  initialQuery: query,
+                                                )
+                                                : null,
+                                      ),
                                     ),
                                 ],
                               ),

@@ -15,12 +15,16 @@ class ReaderViewportLayout {
     this.textScaler = TextScaler.noScaling,
     this.boldText = false,
     this.fontWeight = 400,
+    this.showPhoneHeader = false,
   }) : isSpread = size.width > size.height && size.shortestSide >= 600,
        viewportSize = size {
     leafWidth = size.width / (isSpread ? 2 : 1);
     footerHeight = math.max(16, textScaler.scale(11) * 1.25);
     final bookInset = isSpread ? (leafWidth * 0.105).clamp(24.0, 80.0) : 0.0;
-    headerHeight = isSpread ? math.max(28, textScaler.scale(12) * 1.2) : 0;
+    headerHeight =
+        isSpread
+            ? math.max(28, textScaler.scale(12) * 1.2)
+            : (showPhoneHeader ? math.max(24, textScaler.scale(11.5) * 1.4) : 0);
     insets = EdgeInsets.fromLTRB(
       leftPadding + bookInset,
       systemPadding.top +
@@ -31,6 +35,7 @@ class ReaderViewportLayout {
   }
 
   final bool isSpread;
+  final bool showPhoneHeader;
   final Size viewportSize;
   final EdgeInsets systemPadding;
   final TextScaler textScaler;

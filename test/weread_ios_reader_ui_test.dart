@@ -1,0 +1,566 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:wild/cubits/font_settings_cubit.dart';
+import 'package:wild/cubits/reader_background_cubit.dart';
+import 'package:wild/cubits/reader_curl_cubit.dart';
+import 'package:wild/cubits/weread_reader_settings_cubit.dart';
+import 'package:wild/models/reader_mark.dart';
+import 'package:wild/pages/novel/bottom_bar_height_cubit.dart';
+import 'package:wild/pages/novel/font_size_cubit.dart';
+import 'package:wild/pages/novel/font_weight_cubit.dart';
+import 'package:wild/pages/novel/left_padding_cubit.dart';
+import 'package:wild/pages/novel/line_height_cubit.dart';
+import 'package:wild/pages/novel/paragraph_spacing_cubit.dart';
+import 'package:wild/pages/novel/reader_type_cubit.dart';
+import 'package:wild/pages/novel/right_padding_cubit.dart';
+import 'package:wild/pages/novel/theme_cubit.dart';
+import 'package:wild/pages/novel/top_bar_height_cubit.dart';
+import 'package:wild/services/reader_mark_store.dart';
+import 'package:wild/services/weread_book_progress.dart';
+import 'package:wild/services/weread_book_search.dart';
+import 'package:wild/settings/settings_preferences.dart';
+import 'package:wild/sources/book_source.dart';
+import 'package:wild/src/rust/wenku8/models.dart';
+import 'package:wild/theme/weread_reader_theme.dart';
+import 'package:wild/widgets/weread/weread_auto_read_bar.dart';
+import 'package:wild/widgets/weread/weread_bottom_bar.dart';
+import 'package:wild/widgets/weread/weread_catalog_drawer.dart';
+import 'package:wild/widgets/weread/weread_chrome_controller.dart';
+import 'package:wild/widgets/weread/weread_eye_care_overlay.dart';
+import 'package:wild/widgets/weread/weread_font_panel.dart';
+import 'package:wild/widgets/weread/weread_more_sheet.dart';
+import 'package:wild/widgets/weread/weread_progress_panel.dart';
+import 'package:wild/widgets/weread/weread_pull_bookmark_host.dart';
+import 'package:wild/widgets/weread/weread_reader_footer.dart';
+import 'package:wild/widgets/weread/weread_search_sheet.dart';
+import 'package:wild/widgets/weread/weread_selection_menu.dart';
+import 'package:wild/widgets/weread/weread_theme_panel.dart';
+import 'package:wild/widgets/weread/weread_top_bar.dart';
+
+NovelInfo _sampleNovel() => NovelInfo(
+  title: '雪国',
+  author: '川端康成',
+  status: '已完结',
+  finUpdate: '2026-01-01',
+  imgUrl: '',
+  introduce: '穿过县界长长的隧道，便是雪国。',
+  tags: const ['文学'],
+  heat: '',
+  trending: '',
+  isAnimated: false,
+);
+
+List<Volume> _sampleVolumes(String aid) => [
+  Volume(
+    id: 'v1',
+    title: '第一卷',
+    chapters: [
+      Chapter(title: '第一章 隧道', url: '', cid: 'c1', aid: aid),
+      Chapter(title: '第二章 雪夜', url: '', cid: 'c2', aid: aid),
+      Chapter(title: '第三章 星空', url: '', cid: 'c3', aid: aid),
+    ],
+  ),
+];
+
+Widget _buildHost({
+  required Widget child,
+  ThemeCubit? themeCubit,
+  WeReadReaderSettingsCubit? weReadCubit,
+  FontSizeCubit? fontSizeCubit,
+  FontWeightCubit? fontWeightCubit,
+  LineHeightCubit? lineHeightCubit,
+  ParagraphSpacingCubit? paragraphSpacingCubit,
+  LeftPaddingCubit? leftPaddingCubit,
+  RightPaddingCubit? rightPaddingCubit,
+  TopBarHeightCubit? topPaddingCubit,
+  BottomBarHeightCubit? bottomPaddingCubit,
+  ReaderTypeCubit? readerTypeCubit,
+  ReaderCurlCubit? curlCubit,
+}) {
+  return MultiBlocProvider(
+    providers: [
+      BlocProvider.value(
+        value: themeCubit ?? ThemeCubit(read: ({required key}) async => '', write: ({required key, required value}) async {}),
+      ),
+      BlocProvider.value(
+        value: weReadCubit ?? WeReadReaderSettingsCubit(read: () async => '', write: (_) async {}),
+      ),
+      BlocProvider.value(
+        value: fontSizeCubit ?? FontSizeCubit(read: ({required key}) async => '', write: ({required key, required value}) async {}),
+      ),
+      BlocProvider.value(
+        value: fontWeightCubit ?? FontWeightCubit(),
+      ),
+      BlocProvider.value(
+        value: lineHeightCubit ?? LineHeightCubit(read: ({required key}) async => '', write: ({required key, required value}) async {}),
+      ),
+      BlocProvider.value(
+        value: paragraphSpacingCubit ?? ParagraphSpacingCubit(read: ({required key}) async => '', write: ({required key, required value}) async {}),
+      ),
+      BlocProvider.value(
+        value: leftPaddingCubit ?? LeftPaddingCubit(read: ({required key}) async => '', write: ({required key, required value}) async {}),
+      ),
+      BlocProvider.value(
+        value: rightPaddingCubit ?? RightPaddingCubit(read: ({required key}) async => '', write: ({required key, required value}) async {}),
+      ),
+      BlocProvider.value(
+        value: topPaddingCubit ?? TopBarHeightCubit(read: ({required key}) async => '', write: ({required key, required value}) async {}),
+      ),
+      BlocProvider.value(
+        value: bottomPaddingCubit ?? BottomBarHeightCubit(read: ({required key}) async => '', write: ({required key, required value}) async {}),
+      ),
+      BlocProvider.value(
+        value: readerTypeCubit ?? ReaderTypeCubit(read: ({required key}) async => '', write: ({required key, required value}) async {}),
+      ),
+      BlocProvider.value(
+        value: curlCubit ?? ReaderCurlCubit(read: () async => '', write: (_) async {}),
+      ),
+      BlocProvider(create: (_) => ReaderBackgroundCubit()),
+      BlocProvider(create: (_) => FontSettingsCubit()),
+    ],
+    child: MaterialApp(home: Scaffold(body: child)),
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final palette = WeReadChromePalette.resolve(
+    paperColor: const Color(0xFFFFFFFF),
+    textColor: const Color(0xFF262626),
+    isDark: false,
+  );
+
+  testWidgets(
+    'WeReadTopBar renders all offline actions and handles callbacks',
+    (tester) async {
+      var back = 0, bookmark = 0, search = 0, more = 0, addShelf = 0;
+      await tester.pumpWidget(
+        _buildHost(
+          child: WeReadTopBar(
+            visible: true,
+            title: '雪国',
+            palette: palette,
+            isBookmarked: false,
+            showAddToShelf: true,
+            onAddToShelf: () => addShelf++,
+            onBack: () => back++,
+            onToggleBookmark: () => bookmark++,
+            onSearch: () => search++,
+            onMore: () => more++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('weread-back')));
+      await tester.tap(find.byKey(const ValueKey('weread-add-shelf')));
+      await tester.tap(find.byKey(const ValueKey('weread-bookmark-toggle')));
+      await tester.tap(find.byKey(const ValueKey('weread-search')));
+      await tester.tap(find.byKey(const ValueKey('weread-more')));
+      expect((back, addShelf, bookmark, search, more), (1, 1, 1, 1, 1));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadBottomBar toggles sub-panels, Jump-Back pill, and Night/Day',
+    (tester) async {
+      final controller = WeReadChromeController();
+      var catalog = 0, night = 0;
+      WeReadJumpAnchor? jumpedBack;
+      final volumes = _sampleVolumes('100');
+      final progress = WeReadBookProgress(
+        volumes: volumes,
+        currentAid: '100',
+        currentCid: 'c2',
+        chapterFraction: 0.5,
+      );
+
+      await tester.pumpWidget(
+        _buildHost(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: WeReadBottomBar(
+              visible: true,
+              controller: controller,
+              palette: palette,
+              isDark: false,
+              onCatalog: () => catalog++,
+              onToggleNight: () => night++,
+              onJumpBack: (anchor) => jumpedBack = anchor,
+              progressPanelBuilder:
+                  (_) => WeReadProgressPanel(
+                    palette: palette,
+                    bookProgress: progress,
+                    chapterTitle: '第二章 雪夜',
+                    chapterIndex: 1,
+                    chapterCount: 5,
+                    chapterUnit: '页',
+                    onSeekChapterUnit: (_) {},
+                    onSelectChapter: (_) {},
+                  ),
+              themePanelBuilder:
+                  (_) => WeReadThemePanel(
+                    palette: palette,
+                    settings: const WeReadReaderSettings(),
+                    onSelectTheme: (_) {},
+                    onUpdateSettings: (_) {},
+                  ),
+              fontPanelBuilder:
+                  (_) => WeReadFontPanel(
+                    palette: palette,
+                    settings: const WeReadReaderSettings(),
+                    onUpdateSettings: (_) {},
+                    onLayoutChanged: () async {},
+                    onSwitchReaderType: (_) {},
+                  ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('reader-catalog')));
+      expect(catalog, 1);
+
+      await tester.tap(find.byKey(const ValueKey('weread-tab-progress')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('weread-progress-slider')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('weread-tab-theme')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('weread-theme-warm')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('weread-tab-font')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('weread-turn-scroll')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('weread-tab-night')));
+      expect(night, 1);
+
+      controller.pushJumpAnchor(
+        const WeReadJumpAnchor(
+          aid: '100',
+          cid: 'c1',
+          chapterTitle: '第一章 隧道',
+          textOffset: 42,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-jump-back')));
+      await tester.pumpAndSettle();
+      expect(jumpedBack?.cid, 'c1');
+      expect(jumpedBack?.textOffset, 42);
+      controller.dispose();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadPullBookmarkHost toggles bookmark on downward pull past threshold',
+    (tester) async {
+      var toggles = 0;
+      await tester.pumpWidget(
+        _buildHost(
+          child: WeReadPullBookmarkHost(
+            enabled: true,
+            isBookmarked: false,
+            palette: palette,
+            onToggleBookmark: () async => toggles++,
+            child: const ColoredBox(color: Colors.white),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(const Offset(200, 120));
+      await gesture.moveBy(const Offset(0, 120));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('weread-pull-bookmark-ribbon')),
+        findsOneWidget,
+      );
+      expect(find.text('松手添加书签'), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(toggles, 1);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadCatalogDrawer switches between 目录 / 笔记 / 书签 and returns chapter',
+    (tester) async {
+      final memory = <String, String>{};
+      final store = ReaderMarkStore(
+        read: (key) async => memory[key] ?? '',
+        write: (key, value) async => memory[key] = value,
+      );
+      await store.addBookmark(
+        '100',
+        const ReaderMarkLocation(
+          (aid: '100', cid: 'c1'),
+          '第一章 隧道',
+          ReaderMarkAxis.text,
+          0,
+        ),
+        quote: '穿过县界长长的隧道',
+        pageNumber: 1,
+      );
+      await store.saveHighlight(
+        '100',
+        const ReaderMarkLocation(
+          (aid: '100', cid: 'c1'),
+          '第一章 隧道',
+          ReaderMarkAxis.text,
+          10,
+        ),
+        quote: '便是雪国。',
+        color: ReaderMarkColor.yellow,
+        style: ReaderMarkStyle.underline,
+        note: '开篇经典',
+        pageNumber: 1,
+      );
+
+      final volumes = _sampleVolumes('100');
+      WeReadDrawerAction? result;
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  onPressed: () async {
+                    result = await showWeReadCatalogDrawer(
+                      context,
+                      novelInfo: _sampleNovel(),
+                      source: SourceId.wenku8,
+                      volumes: volumes,
+                      currentAid: '100',
+                      currentCid: 'c1',
+                      bookProgress: WeReadBookProgress(
+                        volumes: volumes,
+                        currentAid: '100',
+                        currentCid: 'c1',
+                        chapterFraction: 0.2,
+                      ),
+                      palette: palette,
+                      markStore: store,
+                      bookId: '100',
+                      isCurrentBookmarked: true,
+                      onToggleCurrentBookmark: () async {},
+                    );
+                  },
+                  child: const Text('open'),
+                ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('weread-drawer-tab-notes')));
+      await tester.pumpAndSettle();
+      expect(find.text('开篇经典'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey('weread-drawer-tab-bookmarks')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('穿过县界长长的隧道'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('weread-drawer-tab-toc')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('第二章 雪夜'));
+      await tester.pumpAndSettle();
+      expect(result, isA<WeReadJumpToChapter>());
+      expect((result as WeReadJumpToChapter).chapter.cid, 'c2');
+      store.dispose();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadSelectionPopover renders 复制 / 划线 / 写想法 / 搜本书 and 3 styles',
+    (tester) async {
+      var copied = 0, highlighted = 0, noted = 0, searched = 0;
+      await tester.pumpWidget(
+        _buildHost(
+          child: Center(
+            child: WeReadSelectionPopover(
+              activeColor: ReaderMarkColor.yellow,
+              activeStyle: ReaderMarkStyle.underline,
+              hasExisting: false,
+              existingNote: '',
+              encoded: false,
+              busy: false,
+              onHighlight: (_, _) => highlighted++,
+              onRemove: () {},
+              onCopy: () => copied++,
+              onNote: () => noted++,
+              onSearch: () => searched++,
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('weread-sel-copy')));
+      await tester.tap(find.byKey(const ValueKey('weread-sel-highlight')));
+      await tester.tap(find.byKey(const ValueKey('weread-sel-note')));
+      await tester.tap(find.byKey(const ValueKey('weread-sel-search')));
+      await tester.tap(find.byKey(const ValueKey('mark-style-wavy')));
+      expect((copied, highlighted, noted, searched), (1, 2, 1, 1));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadSearchSheet finds offline hits and returns jump match',
+    (tester) async {
+      final volumes = _sampleVolumes('epub:${'a' * 64}');
+      WeReadSearchMatch? hit;
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  onPressed: () async {
+                    hit = await showWeReadSearchSheet(
+                      context,
+                      volumes: volumes,
+                      source: SourceId.localEpub,
+                      palette: palette,
+                      initialQuery: '雪夜',
+                      loadChapterText:
+                          (_, cid) async =>
+                              cid == 'c2' ? '窗外飘着雪夜里的细雪，灯火安静。' : '第一章没有。',
+                    );
+                  },
+                  child: const Text('search'),
+                ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('search'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('weread-search-hit-0')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('weread-search-hit-0')));
+      await tester.pumpAndSettle();
+      expect(hit?.cid, 'c2');
+      expect(hit?.offset, 4);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadMoreSheet, AutoReadBar, EyeCareOverlay, and Footer render cleanly across phone & iPad widths',
+    (tester) async {
+      for (final size in const [
+        Size(320, 568),
+        Size(390, 844),
+        Size(430, 932),
+        Size(1024, 768),
+      ]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(
+              size: size,
+              textScaler: const TextScaler.linear(1.2),
+            ),
+            child: _buildHost(
+              child: Stack(
+                children: [
+                  const WeReadEyeCareOverlay(
+                    eyeCareMode: true,
+                    eyeCareStrength: 0.14,
+                    followSystemBrightness: false,
+                    brightness: 0.5,
+                    nativeBrightnessActive: false,
+                  ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        WeReadAutoReadBar(
+                          palette: palette,
+                          paused: false,
+                          speedLabel: '8 秒/页',
+                          value: 8,
+                          min: 3,
+                          max: 30,
+                          onSpeedChanged: (_) {},
+                          onDecrease: () {},
+                          onIncrease: () {},
+                          onTogglePause: () {},
+                          onExit: () {},
+                        ),
+                        WeReadReaderFooter(
+                          pageLabel: '本章 2/5 · 40.0%',
+                          color: palette.ink,
+                          now: () => DateTime(2026, 12, 29, 3, 15),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('weread-eyecare-overlay')), findsOneWidget);
+        expect(find.byKey(const ValueKey('weread-dim-overlay')), findsOneWidget);
+        expect(find.text('03:15'), findsOneWidget);
+        expect(find.text('本章 2/5 · 40.0%'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'overflow at $size');
+        await tester.binding.setSurfaceSize(null);
+      }
+
+      // Verify More sheet renders without overflow
+      final volumes = _sampleVolumes('100');
+      var startedAuto = 0;
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  onPressed: () {
+                    showWeReadMoreSheet(
+                      context,
+                      novelInfo: _sampleNovel(),
+                      source: SourceId.wenku8,
+                      palette: palette,
+                      bookProgress: WeReadBookProgress(
+                        volumes: volumes,
+                        currentAid: '100',
+                        currentCid: 'c1',
+                        chapterFraction: 0.1,
+                      ),
+                      readSettings: () => const WeReadReaderSettings(),
+                      onUpdateSettings: (_) {},
+                      readPreferences: () => const SettingsPreferences(),
+                      onUpdatePreferences: (_) {},
+                      readPageEffect: () => ReaderPageEffect.slide,
+                      onSetPageEffect: (_) {},
+                      onStartAutoRead: () => startedAuto++,
+                      onExportNotes: () {},
+                      onResetTypography: () async {},
+                      onLayoutChanged: () async {},
+                    );
+                  },
+                  child: const Text('more'),
+                ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('more'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-more-auto-read')));
+      await tester.pumpAndSettle();
+      expect(startedAuto, 1);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+}

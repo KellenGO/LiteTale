@@ -90,7 +90,9 @@ class ReaderPaperView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final first = layout.firstPage(viewIndex);
-    if (!layout.isSpread) return _leaf(first, showTitle: false);
+    if (!layout.isSpread) {
+      return _leaf(first, showTitle: layout.showPhoneHeader && layout.headerHeight > 0);
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -338,14 +340,16 @@ class ReaderPaperLeaf extends StatelessWidget {
             : content)
         .split('\n');
     final titleColor = textStyle.color?.withValues(
-      alpha: layout.isSpread ? 0.60 : 0.30,
+      alpha: layout.isSpread ? 0.60 : 0.48,
     );
+    final showHeader =
+        layout.headerHeight > 0 && (layout.isSpread || !page!.isImage);
     return Padding(
       padding: layout.insets,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (layout.isSpread)
+          if (showHeader)
             SizedBox(
               height: layout.headerHeight,
               child: Text(
@@ -356,7 +360,7 @@ class ReaderPaperLeaf extends StatelessWidget {
                 style: textStyle.copyWith(
                   fontFamily: titleFontFamily,
                   fontFamilyFallback: const [appFontFamily],
-                  fontSize: 12,
+                  fontSize: layout.isSpread ? 12 : 11.5,
                   height: 1.2,
                   color: titleColor,
                 ),

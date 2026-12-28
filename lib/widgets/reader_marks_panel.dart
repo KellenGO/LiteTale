@@ -14,6 +14,7 @@ import 'package:wild/widgets/ios_solid_surface.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/reader_mark_selection.dart';
 import 'package:wild/widgets/reader_mark_paint.dart';
+import 'package:wild/widgets/weread/weread_selection_menu.dart';
 
 const _markEaseOut = Cubic(.23, 1, .32, 1);
 const _markMotion = Duration(milliseconds: 180);
@@ -170,9 +171,11 @@ class ReaderMarkLayer extends StatefulWidget {
     super.key,
     required this.selection,
     this.pageNumberAt,
+    this.onSearchSelectedText,
   });
   final ReaderMarkSelection selection;
   final int? Function(ReaderMarkLocation)? pageNumberAt;
+  final ValueChanged<String>? onSearchSelectedText;
   @override
   State<ReaderMarkLayer> createState() => _ReaderMarkLayerState();
 }
@@ -224,11 +227,16 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
     _selection.clear();
     setState(() => _busy = true);
     try {
-      final note = await _editNote(
-        context,
-        existing?.note ?? '',
-        readerMarkExcerpt(target.quote, encoded: target.encoded),
-      );
+      final excerpt = readerMarkExcerpt(target.quote, encoded: target.encoded);
+      final noteFuture =
+          usesAppleGlass
+              ? showWeReadNoteComposer(
+                context,
+                initialNote: existing?.note ?? '',
+                quote: excerpt,
+              )
+              : _editNote(context, existing?.note ?? '', excerpt);
+      final note = await noteFuture;
       if (note != null && mounted) {
         await _save(
           target,
@@ -350,7 +358,7 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
                   scale: scale,
                   child: child,
                 ),
-            child: _menu(context, target, saved),
+            child: _menu(context, target, saved, arrowBelow: bounds.top >= media.padding.top + 114),
           ),
         ),
       ],
@@ -389,10 +397,39 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
   Widget _menu(
     BuildContext context,
     ReaderTextSelection target,
-    ReaderMark? existing,
-  ) {
+    ReaderMark? existing, {
+    bool arrowBelow = true,
+  }) {
     final color = existing?.color ?? _selection.lastColor;
     final style = existing?.style ?? _selection.lastStyle;
+    if (usesAppleGlass) {
+      return WeReadSelectionPopover(
+        activeColor: color,
+        activeStyle: style,
+        hasExisting: existing != null,
+        existingNote: existing?.note ?? '',
+        encoded: target.encoded,
+        busy: _busy,
+        arrowBelow: arrowBelow,
+        onHighlight: (c, s) => _highlight(target, c, s),
+        onRemove: () {
+          if (existing != null) _remove(target, existing);
+        },
+        onCopy: () => _copyText(target),
+        onNote: () => _note(target),
+        onSearch:
+            widget.onSearchSelectedText == null || target.encoded
+                ? null
+                : () {
+                  final text = readerMarkExcerpt(
+                    target.quote,
+                    encoded: target.encoded,
+                  );
+                  _selection.clear();
+                  if (text.isNotEmpty) widget.onSearchSelectedText!(text);
+                },
+      );
+    }
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final divider = VerticalDivider(

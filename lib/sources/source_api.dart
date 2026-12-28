@@ -984,6 +984,44 @@ bool isReaderChapterCached(String aid, String cid) {
   return false;
 }
 
+/// Reads a chapter's plain text strictly offline (never triggers network I/O).
+/// Returns null if the chapter is not locally stored or cached on disk.
+Future<String?> readCachedReaderChapterText(String aid, String cid) async {
+  final source = sourceOf(aid);
+  final generation = readerSessionGeneration(aid);
+  if (source == SourceId.localEpub) {
+    if (!supportsLocalEpub) return null;
+    try {
+      return await LocalEpubLibrary.instance.chapter(aid, cid);
+    } catch (_) {
+      return null;
+    }
+  }
+  final inMemory = _chapterCache.peek((aid, cid, generation));
+  if (inMemory != null && inMemory.fontFamily == null) {
+    return inMemory.content;
+  }
+  final store = _diskCache;
+  if (_usesDiskSourceCache(source) && store.isInitialized) {
+    try {
+      final cached = await store.readChapter(
+        source: source,
+        scope: sourceDiskScope(source),
+        bookId: aid,
+        chapterId: cid,
+      );
+      if (cached != null &&
+          cached.fontFamily == null &&
+          _isValidCachedChapter(aid, cached)) {
+        return cached.content;
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+
 void updateReaderWindow(String aid, List<String> windowCids) {
   final source = sourceOf(aid);
   final store = _diskCache;

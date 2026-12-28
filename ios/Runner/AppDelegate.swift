@@ -217,6 +217,30 @@ private enum LocalPDFRenderer {
                     }
                 }
                 result(nil as Any?)
+            } else if call.method == "getScreenBrightness" {
+                DispatchQueue.main.async {
+                    result(Double(UIScreen.main.brightness))
+                }
+            } else if call.method == "setScreenBrightness" {
+                if let value = call.arguments as? NSNumber {
+                    let numeric = value.doubleValue
+                    let clamped = numeric.isFinite ? min(1.0, max(0.0, numeric)) : 0.7
+                    DispatchQueue.main.async {
+                        UIScreen.main.brightness = CGFloat(clamped)
+                        result(nil as Any?)
+                    }
+                } else {
+                    result(FlutterError(code: "invalid_brightness", message: "Expected numeric brightness", details: nil))
+                }
+            } else if call.method == "getBatteryStatus" {
+                DispatchQueue.main.async {
+                    let device = UIDevice.current
+                    device.isBatteryMonitoringEnabled = true
+                    let level = Double(device.batteryLevel)
+                    let state = device.batteryState
+                    let charging = state == .charging || state == .full
+                    result(["level": level, "charging": charging])
+                }
             } else {
                 result(FlutterMethodNotImplemented)
             }
