@@ -29,7 +29,7 @@ concurrency:
 jobs:
   build:
     name: iPhone and iPad unsigned Release
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           mkdir -p build/ios-preview
           python3 tools/prepare_ios_assets.py pubspec.yaml
-          flutter build ios --release --no-codesign --build-number 188 2>&1 | tee build/ios-preview/build.log
+          flutter build ios --release --no-codesign --build-number 190 2>&1 | tee build/ios-preview/build.log
       - name: Validate and package the device IPA
         run: |
           set -euo pipefail
