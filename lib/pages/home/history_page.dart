@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:wild/l10n/app_strings.dart';
 import 'package:wild/widgets/book_cover_image.dart';
+import 'package:wild/widgets/bookshelf_search_field.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:wild/widgets/ios_solid_surface.dart';
@@ -59,6 +60,14 @@ class HistoryPage extends StatefulWidget {
 }
 
 class _HistoryPageState extends State<HistoryPage> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  void _onSearch(String value) {
+    final query = value.trim().toLowerCase();
+    if (query != _query) setState(() => _query = query);
+  }
+
   List<AllComicHistoryEntry> _allComicHistories = const [];
   bool _comicHistoryLoaded = false;
   int _comicLoadRequest = 0;
@@ -76,6 +85,7 @@ class _HistoryPageState extends State<HistoryPage> {
 
   @override
   void dispose() {
+    _search.dispose();
     final comics = ComicWorkspaceController.instance;
     sourceRevision.removeListener(_onLibraryOrRepoChanged);
     comics.libraryRevision.removeListener(_onLibraryOrRepoChanged);
@@ -176,6 +186,7 @@ class _HistoryPageState extends State<HistoryPage> {
               }
 
               Future<void> clearHistory() async {
+                if (_query.isNotEmpty) return;
                 final targetLabel =
                     !showingComics && cubit.localOnly
                         ? SourceId.localEpub.label
@@ -352,7 +363,7 @@ class _HistoryPageState extends State<HistoryPage> {
                                 label: context.ui('清空历史'),
                                 symbol: 'trash',
                                 fallbackIcon: CupertinoIcons.trash,
-                                onPressed: clearHistory,
+                                onPressed: _query.isEmpty ? clearHistory : null,
                               ),
                             ],
                           ),
@@ -362,7 +373,7 @@ class _HistoryPageState extends State<HistoryPage> {
                       AppIconButton(
                         tooltip: context.ui('清空历史'),
                         icon: const Icon(Icons.delete_outline_rounded),
-                        onPressed: clearHistory,
+                        onPressed: _query.isEmpty ? clearHistory : null,
                       ),
                   ],
                   bottom:
@@ -401,16 +412,29 @@ class _HistoryPageState extends State<HistoryPage> {
                           )
                           : null,
                 ),
-                body: _buildBody(
-                  context,
-                  apple: apple,
-                  cubit: cubit,
-                  historyState: historyState,
-                  allNovels: allNovels,
-                  isAllSources: isAllSources,
-                  showingComics: showingComics,
-                  effectiveValue: effectiveValue,
-                  selectedNovelSource: selectedNovelSource,
+                body: Column(
+                  children: [
+                    BookshelfSearchField(
+                      controller: _search,
+                      fieldKey: const ValueKey('history-search'),
+                      tooltip: context.ui('搜索阅读历史'),
+                      hintText: context.ui('查找书名、作者或章节'),
+                      onChanged: _onSearch,
+                    ),
+                    Expanded(
+                      child: _buildBody(
+                        context,
+                        apple: apple,
+                        cubit: cubit,
+                        historyState: historyState,
+                        allNovels: allNovels,
+                        isAllSources: isAllSources,
+                        showingComics: showingComics,
+                        effectiveValue: effectiveValue,
+                        selectedNovelSource: selectedNovelSource,
+                      ),
+                    ),
+                  ],
                 ),
               );
             },
@@ -430,6 +454,30 @@ class _HistoryPageState extends State<HistoryPage> {
     required SourceId? selectedNovelSource,
   }) {
     final comics = ComicWorkspaceController.instance;
+    // Filter only the timeline. The source picker and stored history stay intact.
+    final terms = _query.split(RegExp(r'\s+'));
+    bool matches(String text) {
+      final normalized = text.toLowerCase();
+      return terms.every(normalized.contains);
+    }
+
+    final novels = _query.isEmpty
+        ? allNovels
+        : allNovels.where((h) => matches(
+            '${h.novelName}\n${h.author}\n${h.volumeName}\n${h.chapterTitle}',
+          ));
+    final comicEntries = _query.isEmpty
+        ? _allComicHistories
+        : _allComicHistories.where((entry) => matches(
+            '${entry.progress.comicTitle}\n${entry.progress.chapterName}',
+          ));
+    Widget emptyHistory() => AppEmptyState(
+      icon: _query.isEmpty ? Icons.history_rounded : Icons.search_off_rounded,
+      message: _query.isEmpty
+          ? context.ui('暂无阅读历史')
+          : context.ui('没有匹配的阅读记录'),
+    );
+
     final listPadding =
         apple
             ? IosDockInsets.scrollPadding(
@@ -445,18 +493,13 @@ class _HistoryPageState extends State<HistoryPage> {
 
     if (showingComics && !cubit.localOnly) {
       final filteredComics =
-          _allComicHistories
+          comicEntries
               .where((entry) => entry.sourceValue == effectiveValue)
               .toList();
       if (!_comicHistoryLoaded && filteredComics.isEmpty) {
         return const CenteredLoadingIndicator();
       }
-      if (filteredComics.isEmpty) {
-        return AppEmptyState(
-          icon: Icons.history_rounded,
-          message: context.ui('暂无阅读历史'),
-        );
-      }
+      if (filteredComics.isEmpty) return emptyHistory();
       final current = (widget.now ?? DateTime.now)();
       final timeline = groupHistoryByRecency(
         filteredComics,
@@ -467,7 +510,10 @@ class _HistoryPageState extends State<HistoryPage> {
       return RefreshIndicator.adaptive(
         onRefresh: _loadAllComicHistory,
         child: ListView.builder(
-          key: PageStorageKey('history/comics/$effectiveValue'),
+          key: _query.isEmpty
+              ? PageStorageKey('history/comics/$effectiveValue')
+              : ValueKey((effectiveValue, _query)),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           cacheExtent: apple ? 160 : null,
           padding: listPadding,
           itemCount: timeline.length,
@@ -516,15 +562,10 @@ class _HistoryPageState extends State<HistoryPage> {
       final targetSource =
           cubit.localOnly ? SourceId.localEpub : selectedNovelSource!;
       final filtered =
-          allNovels
+          novels
               .where((h) => w8.trySourceOf(h.novelId) == targetSource)
               .toList();
-      if (filtered.isEmpty) {
-        return AppEmptyState(
-          icon: Icons.history_rounded,
-          message: context.ui('暂无阅读历史'),
-        );
-      }
+      if (filtered.isEmpty) return emptyHistory();
       final current = (widget.now ?? DateTime.now)();
       final timeline = groupHistoryByRecency(
         filtered,
@@ -545,6 +586,10 @@ class _HistoryPageState extends State<HistoryPage> {
       return RefreshIndicator.adaptive(
         onRefresh: () => cubit.load(),
         child: ListView.builder(
+          key: _query.isEmpty
+              ? PageStorageKey('history/novels/${targetSource.name}')
+              : ValueKey((targetSource, _query)),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           cacheExtent: apple ? 160 : null,
           padding: apple || usesMaterialYou ? listPadding : null,
           itemCount: timeline.length,
@@ -589,9 +634,9 @@ class _HistoryPageState extends State<HistoryPage> {
     }
     final combined =
         <({int ts, w8.ReadingHistory? novel, AllComicHistoryEntry? comic})>[
-          for (final h in allNovels)
+          for (final h in novels)
             (ts: _historyTimestampMs(h.lastReadAt), novel: h, comic: null),
-          for (final c in _allComicHistories)
+          for (final c in comicEntries)
             (
               ts: c.progress.updatedAt.millisecondsSinceEpoch,
               novel: null,
@@ -603,10 +648,7 @@ class _HistoryPageState extends State<HistoryPage> {
       if (loadingNovels || !_comicHistoryLoaded) {
         return const CenteredLoadingIndicator();
       }
-      return AppEmptyState(
-        icon: Icons.history_rounded,
-        message: context.ui('暂无阅读历史'),
-      );
+      return emptyHistory();
     }
 
     final current = (widget.now ?? DateTime.now)();
@@ -619,7 +661,10 @@ class _HistoryPageState extends State<HistoryPage> {
     return RefreshIndicator.adaptive(
       onRefresh: () => Future.wait([cubit.load(), _loadAllComicHistory()]),
       child: ListView.builder(
-        key: const PageStorageKey('history/all'),
+        key: _query.isEmpty
+            ? const PageStorageKey('history/all')
+            : ValueKey(_query),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         cacheExtent: apple ? 160 : null,
         padding: listPadding,
         itemCount: timeline.length,

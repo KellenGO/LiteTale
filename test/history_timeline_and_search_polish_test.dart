@@ -190,6 +190,64 @@ void main() {
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets(
+      '$platform history search combines terms and preserves unfiltered records',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 844);
+        addTearDown(tester.view.reset);
+        final cubit = HistoryCubit();
+        addTearDown(cubit.close);
+        await cubit.load();
+        final original = cubit.state;
+        await tester.pumpWidget(
+          wrap(
+            platform: platform,
+            child: BlocProvider.value(
+              value: cubit,
+              child: HistoryPage(now: () => fixedNow),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final input = find.descendant(
+          of: find.byKey(const ValueKey('history-search')),
+          matching: find.byType(EditableText),
+        );
+        await tester.enterText(input, '  昨日  作者 第一卷 第一章 ');
+        await tester.pumpAndSettle();
+        expect(find.text('昨日书'), findsOneWidget);
+        expect(find.text('今日书'), findsNothing);
+        expect(find.byKey(const ValueKey('history-group-today')), findsNothing);
+        expect(find.byKey(const ValueKey('history-group-yesterday')), findsOneWidget);
+        if (platform == TargetPlatform.android) {
+          expect(
+            tester.widget<AppIconButton>(find.byWidgetPredicate(
+              (w) => w is AppIconButton && w.tooltip == '清空历史',
+            )).onPressed,
+            isNull,
+          );
+        }
+        final originalSource = historySelectedSource.value;
+        addTearDown(() => historySelectedSource.value = originalSource);
+        historySelectedSource.value = trySourceOf('1')!.name;
+        await tester.pumpAndSettle();
+        expect(find.text('昨日书'), findsOneWidget);
+        await tester.enterText(input, '没有这本书');
+        await tester.pumpAndSettle();
+        expect(find.text('没有匹配的阅读记录'), findsOneWidget);
+        await tester.tap(find.byWidgetPredicate(
+          (w) => w is AppIconButton && w.tooltip == '清除搜索',
+        ));
+        await tester.pumpAndSettle();
+        expect(find.text('今日书'), findsOneWidget);
+        expect(find.text('昨日书'), findsOneWidget);
+        expect(cubit.state, same(original));
+        expect(tester.takeException(), isNull);
+      },
+      variant: TargetPlatformVariant.only(platform),
+    );
+
+    testWidgets(
       '$platform HistoryPage renders recency group headers and relative times cleanly',
       (tester) async {
         tester.view.devicePixelRatio = 1;

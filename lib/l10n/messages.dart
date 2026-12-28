@@ -449,6 +449,7 @@ const messages = <String, (String, String)>{
   "搜索书名、作者": ("Title or author", "搜尋書名、作者"),
   "搜索书名或作者": ("Search by title or author", "搜尋書名或作者"),
   "搜索书架": ("Search shelf", "搜尋書架"),
+  "搜索阅读历史": ("Search reading history", "搜尋閱讀歷史"),
   "搜索未完成": ("Search incomplete", "搜尋未完成"),
   "搜索超时，请检查网络后重试": (
     "Search timed out. Check your connection and retry.",
@@ -662,6 +663,7 @@ const messages = <String, (String, String)>{
     "來自輕書架 · 詳情與閱讀需該站帳號",
   ),
   "查找书名、作者": ("Title or author", "查詢書名、作者"),
+  "查找书名、作者或章节": ("Title, author or chapter", "查詢書名、作者或章節"),
   "查找本地书名、作者": ("Title or author", "查詢本地書名、作者"),
   "查看 LiteTale 源代码": ("LiteTale source code", "檢視 LiteTale 原始碼"),
   "查看上游 Wild 项目": ("Wild project", "檢視上游 Wild 專案"),
@@ -719,6 +721,7 @@ const messages = <String, (String, String)>{
   "汉字变体": ("Han glyphs", "漢字變體"),
   "没有书籍阅读时长。": ("No reading time recorded.", "沒有書籍閱讀時長。"),
   "没有匹配的书籍": ("No matching books", "沒有匹配的書籍"),
+  "没有匹配的阅读记录": ("No matching history", "沒有匹配的閱讀記錄"),
   "没有找到相关书籍，试试其他关键词": ("Try a different search.", "沒有找到相關書籍，試試其他關鍵詞"),
   "没有找到这本书": ("Book not found", "沒有找到這本書"),
   "没有更多内容": ("No more results", "沒有更多內容"),

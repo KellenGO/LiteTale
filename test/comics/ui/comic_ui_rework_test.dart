@@ -475,6 +475,19 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('第01话 启程 · 第 2 / 12 页'), findsOneWidget);
+      final input = find.descendant(
+        of: find.byKey(const ValueKey('history-search')),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(input, '星辰 启程');
+      await tester.pumpAndSettle();
+      expect(find.text('星辰之歌'), findsOneWidget);
+      await tester.enterText(input, '无结果');
+      await tester.pumpAndSettle();
+      expect(find.text('星辰之歌'), findsNothing);
+      expect(find.text('没有匹配的阅读记录'), findsOneWidget);
+      expect(historySelectedSource.value, 'comics:copy');
+      expect(repo.history.single.pageIndex, 1);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );

@@ -9,10 +9,16 @@ class BookshelfSearchField extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onChanged,
+    this.fieldKey = const ValueKey('bookshelf-search'),
+    this.tooltip,
+    this.hintText,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final Key fieldKey;
+  final String? tooltip;
+  final String? hintText;
 
   @override
   State<BookshelfSearchField> createState() => _BookshelfSearchFieldState();
@@ -34,7 +40,7 @@ class _BookshelfSearchFieldState extends State<BookshelfSearchField> {
       valueListenable: widget.controller,
       builder:
           (context, value, _) => AppTextField(
-            key: const ValueKey('bookshelf-search'),
+            key: widget.fieldKey,
             controller: widget.controller,
             focusNode: _focus,
             textInputAction: TextInputAction.search,
@@ -42,12 +48,12 @@ class _BookshelfSearchFieldState extends State<BookshelfSearchField> {
               prefixIcon:
                   usesAppleGlass
                       ? AppIconButton(
-                        tooltip: context.ui('搜索书架'),
+                        tooltip: widget.tooltip ?? context.ui('搜索书架'),
                         icon: const Icon(Icons.search),
                         onPressed: _focus.requestFocus,
                       )
                       : const Icon(Icons.search_rounded),
-              hintText: context.ui('查找书名、作者'),
+              hintText: widget.hintText ?? context.ui('查找书名、作者'),
               border:
                   usesMaterialYou
                       ? null
