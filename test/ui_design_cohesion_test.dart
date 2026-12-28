@@ -47,6 +47,32 @@ Widget _host(
 
 void main() {
   testWidgets(
+    'selected iOS pills adapt to custom and system accents',
+    (tester) async {
+      for (final accent in [
+        Colors.white,
+        Colors.black,
+        const Color(0xFFFFCC00),
+        const Color(0xFF757575),
+        const Color(0xFF007AFF),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: iosGlassTheme(Brightness.light, accent: accent),
+            home: Scaffold(
+              body: AppFilterPill(label: '已选', selected: true, onTap: () {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final fg = tester.widget<Text>(find.text('已选')).style!.color!;
+        expect(wcagContrastRatio(accent, fg), greaterThanOrEqualTo(4.5));
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
     'iOS status messages stay legible over light and dark grouped surfaces',
     (tester) async {
       for (final brightness in Brightness.values) {

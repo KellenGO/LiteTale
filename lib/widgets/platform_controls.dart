@@ -1578,10 +1578,12 @@ class AppFilterPill extends StatelessWidget {
                 : (usesMaterialYou
                     ? materialRaisedSurface(colors)
                     : colors.surfaceContainerHigh));
-    final fg =
-        selected
-            ? (apple ? colors.onPrimary : colors.onSecondaryContainer)
-            : (apple ? colors.onSurface : colors.onSurfaceVariant);
+    // Black and white have equal contrast at luminance sqrt(.0525) - .05.
+    final fg = selected
+        ? (apple
+            ? (bg.computeLuminance() > .179 ? Colors.black : Colors.white)
+            : colors.onSecondaryContainer)
+        : (apple ? colors.onSurface : colors.onSurfaceVariant);
     final side =
         selected || inCard
             ? BorderSide.none
@@ -1606,10 +1608,7 @@ class AppFilterPill extends StatelessWidget {
                 color: dotColor,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: (selected && apple
-                          ? colors.onPrimary
-                          : colors.onSurface)
-                      .withValues(alpha: .18),
+                  color: fg.withValues(alpha: .18),
                   width: .5,
                 ),
               ),
