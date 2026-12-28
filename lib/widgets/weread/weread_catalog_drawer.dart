@@ -48,6 +48,7 @@ Future<WeReadDrawerAction?> showWeReadCatalogDrawer(
   int? Function(ReaderMark)? pageNumberForMark,
   bool Function(ReaderMarkLocation)? isOnCurrentPage,
   int initialTab = 0,
+  String? readingTimeText,
 }) {
   final reduceMotion = MediaQuery.disableAnimationsOf(context);
   return Navigator.of(context).push<WeReadDrawerAction>(
@@ -85,6 +86,7 @@ Future<WeReadDrawerAction?> showWeReadCatalogDrawer(
               pageNumberForMark: pageNumberForMark,
               isOnCurrentPage: isOnCurrentPage,
               initialTab: initialTab,
+              readingTimeText: readingTimeText,
             ),
           ),
         );
@@ -123,6 +125,7 @@ class _WeReadCatalogDrawer extends StatefulWidget {
     required this.initialTab,
     this.pageNumberForMark,
     this.isOnCurrentPage,
+    this.readingTimeText,
   });
 
   final NovelInfo novelInfo;
@@ -139,6 +142,7 @@ class _WeReadCatalogDrawer extends StatefulWidget {
   final int? Function(ReaderMark)? pageNumberForMark;
   final bool Function(ReaderMarkLocation)? isOnCurrentPage;
   final int initialTab;
+  final String? readingTimeText;
 
   @override
   State<_WeReadCatalogDrawer> createState() => _WeReadCatalogDrawerState();
@@ -243,7 +247,13 @@ class _WeReadCatalogDrawerState extends State<_WeReadCatalogDrawer> {
                               ),
                             const SizedBox(height: 2),
                             Text(
-                              '共 ${widget.bookProgress.totalChapters} 章 · 已读 ${widget.bookProgress.bookPercentText}',
+                              [
+                                '共 ${widget.bookProgress.totalChapters} 章',
+                                widget.bookProgress.bookPercentText,
+                                if (widget.readingTimeText != null &&
+                                    widget.readingTimeText!.isNotEmpty)
+                                  widget.readingTimeText!,
+                              ].join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

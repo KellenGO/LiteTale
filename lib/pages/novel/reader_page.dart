@@ -69,6 +69,7 @@ import 'package:wild/widgets/page_curl_view.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart' show usesAppleGlass;
 import 'package:wild/settings/settings_preferences.dart';
 import 'package:wild/settings/reading_session_scope.dart';
+import 'package:wild/settings/reading_statistics.dart';
 import 'dart:async';
 import 'package:wild/services/reader_mark_store.dart';
 import 'package:wild/widgets/reader_mark_selection.dart';
@@ -860,6 +861,20 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     }
   }
 
+  String? _readingTimeText(BuildContext context, String aid) {
+    final stats = context.read<ReadingStatisticsCubit?>();
+    if (stats == null) return null;
+    final seconds = stats.state.events.fold<int>(
+      0,
+      (sum, event) =>
+          event.bookId == aid &&
+                  event.kind == ReadingStatisticsEventKind.duration
+              ? sum + event.seconds
+              : sum,
+    );
+    return formatWeReadBookReadingTime(seconds);
+  }
+
   Future<void> _openWeReadDrawer(
     ReaderLoaded loaded,
     ReaderCubit cubit,
@@ -881,6 +896,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       onToggleCurrentBookmark: () => _toggleBookmark(loaded, cubit),
       pageNumberForMark: cubit.savedMarkPageNumber,
       isOnCurrentPage: (location) => cubit.markOnPage(loaded, location),
+      readingTimeText: _readingTimeText(panelContext, loaded.aid),
     );
     if (action == null || !panelContext.mounted || cubit.isClosed) return;
     _captureJumpAnchor(loaded, cubit);
@@ -1698,6 +1714,10 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                     onResetTypography: _resetWeReadTypography,
                                     onLayoutChanged:
                                         () => cubit.reloadCurrentPage(),
+                                    readingTimeText: _readingTimeText(
+                                      widget.panelContext,
+                                      loadedState.aid,
+                                    ),
                                   ),
                                 );
                               },

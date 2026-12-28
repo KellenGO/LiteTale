@@ -62,3 +62,15 @@ class WeReadBookProgress {
     };
   }
 }
+
+/// Formats an offline per-book reading duration for WeRead book header cards.
+/// Returns `null` under 1 minute so fresh books remain uncluttered.
+String? formatWeReadBookReadingTime(int totalSeconds) {
+  if (totalSeconds < 60) return null;
+  final totalMinutes = totalSeconds ~/ 60;
+  final hours = totalMinutes ~/ 60;
+  final minutes = totalMinutes % 60;
+  if (hours == 0) return '已读 $totalMinutes 分钟';
+  if (minutes == 0) return '已读 $hours 小时';
+  return '已读 $hours 小时 $minutes 分';
+}

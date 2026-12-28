@@ -69,6 +69,7 @@ import 'package:wild/services/epub/local_epub_library.dart';
 import 'package:wild/cubits/font_settings_cubit.dart';
 import 'dart:io';
 import 'package:wild/settings/reading_session_scope.dart';
+import 'package:wild/settings/reading_statistics.dart';
 import 'dart:async';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:wild/models/reader_mark.dart';
@@ -646,6 +647,20 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     context.read<ReaderTypeCubit>().updateType(target);
   }
 
+  String? _readingTimeText(BuildContext context, String aid) {
+    final stats = context.read<ReadingStatisticsCubit?>();
+    if (stats == null) return null;
+    final seconds = stats.state.events.fold<int>(
+      0,
+      (sum, event) =>
+          event.bookId == aid &&
+                  event.kind == ReadingStatisticsEventKind.duration
+              ? sum + event.seconds
+              : sum,
+    );
+    return formatWeReadBookReadingTime(seconds);
+  }
+
   Future<void> _openWeReadDrawer(
     HtmlReaderCubit cubit,
     HtmlReaderLoaded loaded,
@@ -664,6 +679,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
       bookId: _marks.book,
       isCurrentBookmarked: _isScrollBookmarked(loaded),
       onToggleCurrentBookmark: () => _toggleScrollBookmark(loaded),
+      readingTimeText: _readingTimeText(context, loaded.aid),
     );
     if (action == null || !mounted || cubit.isClosed) return;
     _captureScrollJumpAnchor(loaded);
@@ -1512,6 +1528,11 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                         _resetWeReadTypography,
                                                     onLayoutChanged:
                                                         () async {},
+                                                    readingTimeText:
+                                                        _readingTimeText(
+                                                          context,
+                                                          state.aid,
+                                                        ),
                                                   ),
                                                 );
                                               },

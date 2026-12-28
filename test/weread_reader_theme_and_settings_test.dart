@@ -196,5 +196,14 @@ void main() {
       expect(progress.bookFraction, 1.0);
       expect(progress.bookPercentText, '100.0%');
     });
+
+    test('formatWeReadBookReadingTime formats durations cleanly', () {
+      expect(formatWeReadBookReadingTime(0), isNull);
+      expect(formatWeReadBookReadingTime(59), isNull);
+      expect(formatWeReadBookReadingTime(60), '已读 1 分钟');
+      expect(formatWeReadBookReadingTime(900), '已读 15 分钟');
+      expect(formatWeReadBookReadingTime(3600), '已读 1 小时');
+      expect(formatWeReadBookReadingTime(4320), '已读 1 小时 12 分');
+    });
   });
 }

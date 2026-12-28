@@ -857,6 +857,7 @@ void main() {
                           bookId: '100',
                           isCurrentBookmarked: true,
                           onToggleCurrentBookmark: () async {},
+                          readingTimeText: '已读 1 小时 12 分',
                         ),
                         child: const Text('drawer'),
                       ),
@@ -894,6 +895,7 @@ void main() {
                           onExportNotes: () {},
                           onResetTypography: () async {},
                           onLayoutChanged: () async {},
+                          readingTimeText: '已读 1 小时 12 分',
                         ),
                         child: const Text('more'),
                       ),
@@ -907,6 +909,7 @@ void main() {
       // Drawer + live count badges across all 3 tabs
       await tester.tap(find.text('drawer'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('已读 1 小时 12 分'), findsOneWidget);
       expect(find.text('笔记 1'), findsOneWidget);
       expect(find.text('书签 1'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('weread-drawer-tab-notes')));
@@ -929,6 +932,7 @@ void main() {
       // More sheet
       await tester.tap(find.text('more'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('已读 1 小时 12 分'), findsOneWidget);
       expect(tester.takeException(), isNull, reason: 'more sheet overflow');
       store.dispose();
     },

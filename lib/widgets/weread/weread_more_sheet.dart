@@ -36,6 +36,7 @@ Future<void> showWeReadMoreSheet(
   required VoidCallback onExportNotes,
   required Future<void> Function() onResetTypography,
   required Future<void> Function() onLayoutChanged,
+  String? readingTimeText,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -61,6 +62,7 @@ Future<void> showWeReadMoreSheet(
           onExportNotes: onExportNotes,
           onResetTypography: onResetTypography,
           onLayoutChanged: onLayoutChanged,
+          readingTimeText: readingTimeText,
         ),
   );
 }
@@ -84,6 +86,7 @@ class _WeReadMoreSheet extends StatefulWidget {
     this.onStartSpeech,
     this.onDownloadOrReload,
     this.downloadOrReloadLabel,
+    this.readingTimeText,
   });
 
   final NovelInfo novelInfo;
@@ -109,6 +112,7 @@ class _WeReadMoreSheet extends StatefulWidget {
   final VoidCallback onExportNotes;
   final Future<void> Function() onResetTypography;
   final Future<void> Function() onLayoutChanged;
+  final String? readingTimeText;
 
   @override
   State<_WeReadMoreSheet> createState() => _WeReadMoreSheetState();
@@ -256,7 +260,15 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '共 ${widget.bookProgress.totalChapters} 章 · 已读 ${widget.bookProgress.bookPercentText}',
+                              [
+                                '共 ${widget.bookProgress.totalChapters} 章',
+                                widget.bookProgress.bookPercentText,
+                                if (widget.readingTimeText != null &&
+                                    widget.readingTimeText!.isNotEmpty)
+                                  widget.readingTimeText!,
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: palette.secondaryInk,
