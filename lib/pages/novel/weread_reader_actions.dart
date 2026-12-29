@@ -23,6 +23,10 @@ import 'package:wild/widgets/reader_marks_panel.dart';
 import 'package:wild/widgets/reader_speech_scope.dart';
 import 'package:wild/widgets/weread/weread_book_info_sheet.dart';
 import 'package:wild/widgets/weread/weread_bottom_bar.dart';
+import 'package:wild/widgets/weread/weread_chrome_controller.dart';
+import 'package:wild/widgets/weread/weread_font_panel.dart';
+import 'package:wild/widgets/weread/weread_progress_panel.dart';
+import 'package:wild/widgets/weread/weread_theme_panel.dart';
 import 'package:wild/widgets/weread/weread_more_sheet.dart';
 import 'package:wild/widgets/weread/weread_top_bar.dart';
 
@@ -34,6 +38,7 @@ import 'line_height_cubit.dart';
 import 'novel_downloading_page.dart';
 import 'paragraph_spacing_cubit.dart';
 import 'reader_display_session.dart';
+import 'reader_type_cubit.dart';
 import 'right_padding_cubit.dart';
 import 'top_bar_height_cubit.dart';
 
@@ -50,6 +55,10 @@ class WeReadReaderActions {
     required this.chapter,
     required this.palette,
     required this.marks,
+    required this.openDrawer,
+    required this.onLayoutChanged,
+    required this.resetTypography,
+    required this.onStartAutoRead,
   });
 
   final BuildContext panelContext;
@@ -61,6 +70,10 @@ class WeReadReaderActions {
   final ReaderMarkChapter chapter;
   final WeReadChromePalette palette;
   final ReaderMarkSelection marks;
+  final ValueChanged<int> openDrawer;
+  final Future<void> Function() onLayoutChanged;
+  final Future<void> Function() resetTypography;
+  final VoidCallback onStartAutoRead;
 
   Future<WeReadSearchMatch?> search(String query, String? chapterText) =>
       showWeReadSearchSheet(
@@ -79,24 +92,27 @@ class WeReadReaderActions {
             () => display.update((c) => c.clearSearchQueries()),
       );
 
-  Future<void> readingDetail(VoidCallback openNotes) =>
-      showWeReadReadingDetailSheet(
-        panelContext,
-        novelInfo: novelInfo,
-        source: source,
-        bookId: chapter.aid,
-        stats: weReadBookStats(panelContext, chapter.aid),
-        palette: palette,
-        noteCount:
-            marks.store.marks(marks.book).where((m) => !m.isBookmark).length,
-        currentReadState:
-            weReadSettingsOf(panelContext, listen: false).bookReadStates[chapter
-                .aid],
-        onSelectReadState:
-            (state) =>
-                display.update((c) => c.withBookReadState(chapter.aid, state)),
-        onOpenNotes: openNotes,
-      );
+  void openNotes() => openDrawer(1);
+
+  int get _noteCount =>
+      marks.store.marks(marks.book).where((m) => !m.isBookmark).length;
+
+  Future<void> readingDetail() => showWeReadReadingDetailSheet(
+    panelContext,
+    novelInfo: novelInfo,
+    source: source,
+    bookId: chapter.aid,
+    stats: weReadBookStats(panelContext, chapter.aid),
+    palette: palette,
+    noteCount: _noteCount,
+    currentReadState:
+        weReadSettingsOf(panelContext, listen: false).bookReadStates[chapter
+            .aid],
+    onSelectReadState:
+        (state) =>
+            display.update((c) => c.withBookReadState(chapter.aid, state)),
+    onOpenNotes: openNotes,
+  );
 
   Future<WeReadDrawerAction?> catalog({
     required int initialTab,
@@ -127,6 +143,74 @@ class WeReadReaderActions {
     );
   }
 
+  WeReadBottomBar bottomBar({
+    required bool visible,
+    required WeReadChromeController controller,
+    required WeReadReaderSettings settings,
+    required WeReadBookProgress progress,
+    required String title,
+    required ValueChanged<WeReadJumpAnchor> onJumpBack,
+    required ValueChanged<ReaderType> switchReaderType,
+    required VoidCallback beforeJump,
+    required ValueChanged<Chapter> selectChapter,
+    required ValueChanged<int> seekPage,
+    int page = 0,
+    int pageCount = 1,
+    ValueChanged<double>? seekFraction,
+    bool allowScrollMode = true,
+  }) => WeReadBottomBar(
+    visible: visible,
+    controller: controller,
+    palette: palette,
+    onCatalog: () => openDrawer(0),
+    onNotes: openNotes,
+    onJumpBack: onJumpBack,
+    progressPanelBuilder: (_) {
+      final stats = weReadBookStats(panelContext, chapter.aid);
+      return WeReadProgressPanel(
+        palette: palette,
+        bookProgress: progress,
+        chapterTitle: title,
+        chapterIndex: page,
+        chapterCount: pageCount,
+        chapterUnit: seekFraction == null ? '页' : '%',
+        chapterFractionOverride:
+            seekFraction == null ? null : progress.chapterFraction,
+        readingTimeText: stats.shortDuration,
+        remainingTimeText: estimateRemainingTimeText(
+          bookFraction: progress.bookFraction,
+          totalSeconds: stats.totalSeconds,
+        ),
+        noteCount: _noteCount,
+        onOpenReadingDetail: readingDetail,
+        onStartAutoRead: onStartAutoRead,
+        onOpenNotes: openNotes,
+        onBeforeJump: beforeJump,
+        onSeekChapterUnit: seekPage,
+        onSeekChapterFraction: seekFraction,
+        onSelectChapter: selectChapter,
+      );
+    },
+    themePanelBuilder:
+        (_) => WeReadThemePanel(
+          palette: palette,
+          settings: settings,
+          onSelectTheme: display.applyTheme,
+          onUpdateSettings: display.update,
+        ),
+    fontPanelBuilder:
+        (_) => WeReadFontPanel(
+          palette: palette,
+          settings: settings,
+          onUpdateSettings: display.update,
+          onLayoutChanged: onLayoutChanged,
+          onSwitchReaderType: switchReaderType,
+          allowScrollMode: allowScrollMode,
+          onStartAutoRead: onStartAutoRead,
+          onResetTypography: resetTypography,
+        ),
+  );
+
   WeReadTopBar topBar(
     BuildContext context, {
     required WeReadBookProgress Function() progress,
@@ -134,10 +218,7 @@ class WeReadReaderActions {
     required bool isBookmarked,
     required VoidCallback onToggleBookmark,
     required VoidCallback onSearch,
-    required VoidCallback onStartAutoRead,
     required Future<void> Function() reloadChapter,
-    required Future<void> Function() resetTypography,
-    required Future<void> Function() onLayoutChanged,
   }) {
     Future<void> download() async {
       final nav = Navigator.of(panelContext);

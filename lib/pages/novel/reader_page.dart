@@ -11,16 +11,11 @@ import 'package:wild/pages/novel/weread_reader_actions.dart';
 import 'package:wild/services/weread_book_progress.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 import 'package:wild/widgets/weread/weread_auto_read_bar.dart';
-import 'package:wild/widgets/weread/weread_bottom_bar.dart';
 import 'package:wild/widgets/weread/weread_catalog_drawer.dart';
 import 'package:wild/widgets/weread/weread_chrome_controller.dart';
 import 'package:wild/widgets/weread/weread_eye_care_overlay.dart';
-import 'package:wild/widgets/weread/weread_font_panel.dart';
-import 'package:wild/widgets/weread/weread_progress_panel.dart';
 import 'package:wild/widgets/weread/weread_pull_bookmark_host.dart';
 import 'package:wild/widgets/weread/weread_reader_footer.dart';
-import 'package:wild/widgets/weread/weread_theme_panel.dart';
-import 'package:wild/widgets/weread/weread_reading_detail_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:wild/services/hardware_turn_buffer.dart';
@@ -780,8 +775,10 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     await cubit.loadChapter(aid: chapter.aid, cid: chapter.cid);
   }
 
-  WeReadBookProgress _bookProgress(ReaderLoaded loaded, ReaderCubit cubit) {
-    final chapterProgress = cubit.chapterProgress;
+  WeReadBookProgress _bookProgress(
+    ReaderLoaded loaded,
+    ({int index, int count, Object revision}) chapterProgress,
+  ) {
     final fraction =
         chapterProgress.count <= 1
             ? 1.0
@@ -869,14 +866,10 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     chapter: (aid: loaded.aid, cid: loaded.cid),
     palette: palette,
     marks: _marks,
-  );
-
-  Future<void> _openReadingDetail(
-    ReaderLoaded loaded,
-    ReaderCubit cubit,
-    WeReadChromePalette palette,
-  ) => _actions(loaded, cubit, palette).readingDetail(
-    () => unawaited(_openWeReadDrawer(loaded, cubit, palette, initialTab: 1)),
+    openDrawer: (tab) => _openWeReadDrawer(loaded, cubit, palette, initialTab: tab),
+    onStartAutoRead: _startAutoRead,
+    resetTypography: _resetWeReadTypography,
+    onLayoutChanged: () => cubit.reloadCurrentPage(),
   );
 
   Future<void> _openWeReadDrawer(
@@ -888,7 +881,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     final panelContext = widget.panelContext;
     final action = await _actions(loaded, cubit, palette).catalog(
       initialTab: initialTab,
-      progress: _bookProgress(loaded, cubit),
+      progress: _bookProgress(loaded, cubit.chapterProgress),
       bookmarked: _isCurrentBookmarked(loaded, cubit),
       toggleBookmark: () => _toggleBookmark(loaded, cubit),
       pageNumberForMark: cubit.savedMarkPageNumber,
@@ -909,7 +902,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       case WeReadOpenSearch():
         await _openWeReadSearch(loaded, cubit, palette);
       case WeReadOpenReadingDetail():
-        await _openReadingDetail(loaded, cubit, palette);
+        await _actions(loaded, cubit, palette).readingDetail();
       case WeReadSwitchPanel(:final panel):
         _weReadChrome.setPanel(panel);
     }
@@ -1335,8 +1328,11 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
               );
             }
 
+            late final chapterProgress = cubit.chapterProgress;
             final bookProgress =
-                loadedState != null ? _bookProgress(loadedState, cubit) : null;
+                isWeRead && loadedState != null
+                    ? _bookProgress(loadedState, chapterProgress)
+                    : null;
             final footerLabel =
                 isWeRead && bookProgress != null
                     ? bookProgress.formatFooterLabel(
@@ -1482,15 +1478,12 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                         builder:
                             (_, _) => _actions(loadedState, cubit, weReadPalette).topBar(
                               context,
-                              onStartAutoRead: _startAutoRead,
                               reloadChapter: cubit.reloadCurrentChapter,
                               progress: () => bookProgress,
                               visible: state.showControls,
                               isBookmarked: _isCurrentBookmarked(loadedState, cubit),
                               onToggleBookmark: () => _toggleBookmark(loadedState, cubit),
                               onSearch: () => _openWeReadSearch(loadedState, cubit, weReadPalette),
-                              resetTypography: _resetWeReadTypography,
-                              onLayoutChanged: () => cubit.reloadCurrentPage(),
                             ),
                       ),
                     ),
@@ -1498,107 +1491,24 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      child: WeReadBottomBar(
+                      child: _actions(loadedState, cubit, weReadPalette).bottomBar(
                         visible: state.showControls,
                         controller: _weReadChrome,
-                        palette: weReadPalette,
-                        onCatalog:
-                            () => _openWeReadDrawer(
-                              loadedState,
-                              cubit,
-                              weReadPalette,
-                              initialTab: 0,
-                            ),
-                        onNotes:
-                            () => _openWeReadDrawer(
-                              loadedState,
-                              cubit,
-                              weReadPalette,
-                              initialTab: 1,
-                            ),
-                        onJumpBack:
-                            (anchor) => unawaited(
-                              cubit.openOffset(
-                                anchor.aid,
-                                anchor.cid,
-                                anchor.textOffset ?? 0,
-                              ),
-                            ),
-                        progressPanelBuilder: (_) {
-                          final progress = cubit.chapterProgress;
-                          final stats = weReadBookStats(
-                            widget.panelContext,
-                            loadedState.aid,
-                          );
-                          final noteCount =
-                              _marks.store
-                                  .marks(_marks.book)
-                                  .where((m) => !m.isBookmark)
-                                  .length;
-                          return WeReadProgressPanel(
-                            palette: weReadPalette,
-                            bookProgress: bookProgress,
-                            chapterTitle: loadedState.title,
-                            chapterIndex: progress.index,
-                            chapterCount: progress.count,
-                            chapterUnit: '页',
-                            readingTimeText: stats.shortDuration,
-                            remainingTimeText: estimateRemainingTimeText(
-                              bookFraction: bookProgress.bookFraction,
-                              totalSeconds: stats.totalSeconds,
-                            ),
-                            noteCount: noteCount,
-                            onOpenReadingDetail:
-                                () => unawaited(
-                                  _openReadingDetail(
-                                    loadedState,
-                                    cubit,
-                                    weReadPalette,
-                                  ),
-                                ),
-                            onStartAutoRead: _startAutoRead,
-                            onOpenNotes:
-                                () => unawaited(
-                                  _openWeReadDrawer(
-                                    loadedState,
-                                    cubit,
-                                    weReadPalette,
-                                    initialTab: 1,
-                                  ),
-                                ),
-                            onBeforeJump:
-                                () => _captureJumpAnchor(loadedState, cubit),
-                            onSeekChapterUnit:
-                                (page) =>
-                                    unawaited(cubit.seekChapterPage(page)),
-                            onSelectChapter:
-                                (chapter) => unawaited(
-                                  cubit.loadChapter(
-                                    aid: chapter.aid,
-                                    cid: chapter.cid,
-                                    initialPage: 0,
-                                  ),
-                                ),
-                          );
-                        },
-                        themePanelBuilder:
-                            (_) => WeReadThemePanel(
-                              palette: weReadPalette,
-                              settings: weReadSettings,
-                              onSelectTheme: _display.applyTheme,
-                              onUpdateSettings: _display.update,
-                            ),
-                        fontPanelBuilder:
-                            (_) => WeReadFontPanel(
-                              palette: weReadPalette,
-                              settings: weReadSettings,
-                              onUpdateSettings: _display.update,
-                              onLayoutChanged: () => cubit.reloadCurrentPage(),
-                              onSwitchReaderType: _switchReaderType,
-                              allowScrollMode: widget.allowScrollMode,
-                              onStartAutoRead: _startAutoRead,
-                              onResetTypography: _resetWeReadTypography,
-                            ),
+                        settings: weReadSettings,
+                        progress: bookProgress,
+                        title: loadedState.title,
+                        page: chapterProgress.index,
+                        pageCount: chapterProgress.count,
+                        allowScrollMode: widget.allowScrollMode,
+                        switchReaderType: _switchReaderType,
+                        onJumpBack: (anchor) => cubit.openOffset(
+                          anchor.aid, anchor.cid, anchor.textOffset ?? 0,
+                        ),
+                        beforeJump: () => _captureJumpAnchor(loadedState, cubit),
+                        seekPage: cubit.seekChapterPage,
+                        selectChapter: (chapter) => cubit.loadChapter(
+                          aid: chapter.aid, cid: chapter.cid, initialPage: 0,
+                        ),
                       ),
                     ),
                   ] else ...[
