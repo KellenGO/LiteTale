@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:wild/methods.dart';
 
-import 'screen_up_on_reading_property.dart';
 import 'screen_up_on_scroll_property.dart';
 
 bool _screenKeepOn = false;
@@ -14,16 +13,21 @@ Future _setKeepScreenOn(bool keepScreenOn) async {
   if (_screenKeepOn == keepScreenOn) {
     return;
   }
-  await setKeepScreenOn(keepScreenOn);
   _screenKeepOn = keepScreenOn;
+  try {
+    await setKeepScreenOn(keepScreenOn);
+  } catch (_) {
+    if (_screenKeepOn == keepScreenOn) _screenKeepOn = !keepScreenOn;
+    rethrow;
+  }
 }
 
-bool _keepScreenUpOnReading = false;
+final _readingOwners = <Object>{};
 bool _keepScreenUpOnScroll = false;
 bool _keepScreenUpOnComics = false;
 
 bool get _shouldKeepScreenOn =>
-    (_keepScreenUpOnReading && currentScreenUpOnReading) ||
+    _readingOwners.isNotEmpty ||
     (_keepScreenUpOnScroll && currentScreenUpOnScroll) ||
     _keepScreenUpOnComics;
 
@@ -35,11 +39,13 @@ Future<void> setKeepScreenUpOnComics(bool enabled) async {
   await _setKeepScreenOn(_shouldKeepScreenOn);
 }
 
-Future setKeepScreenUpOnReading(bool keepScreenUpOnReading) async {
-  if (_keepScreenUpOnReading == keepScreenUpOnReading) {
-    return;
+// During a mode switch the new view may mount before the old one disposes.
+Future<void> setKeepScreenUpOnReading(Object owner, bool enabled) async {
+  if (enabled) {
+    _readingOwners.add(owner);
+  } else {
+    _readingOwners.remove(owner);
   }
-  _keepScreenUpOnReading = keepScreenUpOnReading;
   await _setKeepScreenOn(_shouldKeepScreenOn);
 }
 

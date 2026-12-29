@@ -51,6 +51,7 @@ import 'package:wild/widgets/reader_system_ui_scope.dart';
 import 'package:wild/widgets/reader_paper_view.dart';
 import 'package:wild/widgets/reader_footer.dart';
 import 'package:wild/cubits/screen_keep_on.dart';
+import 'package:wild/cubits/screen_up_on_reading_property.dart' show currentScreenUpOnReading;
 import 'package:wild/utils/controller_event.dart';
 import 'package:wild/widgets/reader_volume_turn_scope.dart';
 import 'dart:io';
@@ -498,8 +499,12 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     _markPaintRevision = _chapterMarksRevision();
     unawaited(_marks.store.load(_marks.book).catchError((Object _) {}));
     WidgetsBinding.instance.addObserver(this);
-    final keepOn = weReadSettingsOf(context, listen: false).keepScreenOn;
-    setKeepScreenUpOnReading(keepOn);
+    setKeepScreenUpOnReading(
+      this,
+      useWeReadIosReader(context)
+          ? weReadSettingsOf(context, listen: false).keepScreenOn
+          : currentScreenUpOnReading,
+    );
   }
 
   void _selectionChanged() {
@@ -574,7 +579,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     _pageController.dispose();
     _marks.store.removeListener(_savedMarksChanged);
     _marks.dispose();
-    setKeepScreenUpOnReading(false);
+    setKeepScreenUpOnReading(this, false);
     setKeepScreenUpOnScroll(false);
 
     super.dispose();
@@ -1003,7 +1008,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     if (cubit == null) return;
     unawaited(cubit.update(change));
     final next = cubit.state;
-    setKeepScreenUpOnReading(next.keepScreenOn);
+    setKeepScreenUpOnReading(this, next.keepScreenOn);
     unawaited(
       _brightnessSession.apply(
         followSystem: next.followSystemBrightness,

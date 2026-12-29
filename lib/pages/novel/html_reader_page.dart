@@ -62,6 +62,7 @@ import 'package:wild/cubits/reader_background_cubit.dart';
 import 'package:wild/widgets/cached_image.dart';
 import 'package:wild/pages/novel/fullscreen_cubit.dart';
 import 'package:wild/cubits/screen_keep_on.dart';
+import 'package:wild/cubits/screen_up_on_reading_property.dart' show currentScreenUpOnReading;
 import 'package:wild/pages/novel/auto_scroll_cubit.dart';
 import 'package:wild/pages/novel/auto_scroll_config_cubit.dart';
 import 'package:wild/utils/controller_event.dart';
@@ -181,7 +182,12 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
   @override
   void initState() {
     super.initState();
-    setKeepScreenUpOnReading(true);
+    setKeepScreenUpOnReading(
+      this,
+      useWeReadIosReader(context)
+          ? weReadSettingsOf(context, listen: false).keepScreenOn
+          : currentScreenUpOnReading,
+    );
     _scrollController = ScrollController(keepScrollOffset: false);
     final cubit = context.read<HtmlReaderCubit>();
     _marks = ReaderMarkSelection(
@@ -233,7 +239,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
 
   @override
   void dispose() {
-    setKeepScreenUpOnReading(false);
+    setKeepScreenUpOnReading(this, false);
     setKeepScreenUpOnScroll(false);
     WidgetsBinding.instance.removeObserver(this);
     _autoScroller.dispose();
@@ -614,7 +620,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     if (cubit == null) return;
     unawaited(cubit.update(change));
     final next = cubit.state;
-    setKeepScreenUpOnReading(next.keepScreenOn);
+    setKeepScreenUpOnReading(this, next.keepScreenOn);
     unawaited(
       _brightnessSession.apply(
         followSystem: next.followSystemBrightness,
