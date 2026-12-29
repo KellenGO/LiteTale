@@ -8,6 +8,7 @@ import 'package:wild/sources/book_source.dart';
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 import 'package:wild/widgets/cached_image.dart';
+import 'package:wild/widgets/weread/weread_primitives.dart';
 
 /// Aggregated offline per-book reading statistics derived strictly from local
 /// [ReadingStatisticsEvent] records.
@@ -311,10 +312,17 @@ class _WeReadReadingDetailSheetState extends State<_WeReadReadingDetailSheet> {
 
                   // Card 1: Book title, cover & reading status pills
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
                       color: palette.chromeBg,
                       borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: palette.cardShadowColor,
+                          blurRadius: 12,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -411,10 +419,17 @@ class _WeReadReadingDetailSheetState extends State<_WeReadReadingDetailSheet> {
 
                   // Card 2: 2x2 stats grid + mint-teal monthly bars
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
                       color: palette.chromeBg,
                       borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: palette.cardShadowColor,
+                          blurRadius: 12,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -586,18 +601,19 @@ class _StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected ? palette.accent : palette.ink;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
+    return WeReadPressable(
+      pressedScale: 0.96,
+      haptic: true,
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         height: 40,
         decoration: BoxDecoration(
-          color: selected ? palette.activeChipBg : palette.surface,
+          color: selected ? palette.selectedCardBg : palette.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected ? palette.accent : Colors.transparent,
-            width: 1,
+            width: 1.2,
           ),
         ),
         child: Row(
@@ -674,14 +690,15 @@ class _MonthlyBarRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final barWidth = (constraints.maxWidth * fraction).clamp(
+        final targetWidth = (constraints.maxWidth * fraction).clamp(
           110.0,
           constraints.maxWidth,
         );
         return Container(
-          height: 30,
+          height: 32,
           width: double.infinity,
           decoration: BoxDecoration(
             color:
@@ -691,31 +708,64 @@ class _MonthlyBarRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              width: barWidth,
-              height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF00D69A), Color(0xFF00BFA5)],
+          child: Stack(
+            children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0.35, end: 1.0),
+                duration:
+                    reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 420),
+                curve: Curves.easeOutCubic,
+                builder: (context, t, child) {
+                  return Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      width: (targetWidth * t).clamp(
+                        110.0,
+                        constraints.maxWidth,
+                      ),
+                      height: 32,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF00D69A), Color(0xFF00BFA5)],
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      alignment: Alignment.centerLeft,
+                      child: child,
+                    ),
+                  );
+                },
+                child: Text(
+                  monthLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.white,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(8),
               ),
-              alignment: Alignment.centerLeft,
-              child: Text(
-                monthLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.white,
-                  fontFeatures: [FontFeature.tabularFigures()],
+              Positioned(
+                right: 10,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: Icon(
+                    CupertinoIcons.chevron_down,
+                    size: 13,
+                    color:
+                        palette.isDark
+                            ? const Color(0xFF00D69A).withValues(alpha: 0.7)
+                            : const Color(0xFF00BFA5).withValues(alpha: 0.55),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         );
       },

@@ -14,15 +14,16 @@ import 'package:wild/pages/novel/paragraph_spacing_cubit.dart';
 import 'package:wild/pages/novel/reader_type_cubit.dart';
 import 'package:wild/pages/novel/right_padding_cubit.dart';
 import 'package:wild/pages/novel/top_bar_height_cubit.dart';
+import 'package:wild/theme/app_fonts.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
-import 'package:wild/widgets/weread/weread_progress_panel.dart'
-    show WeReadPillSlider;
+import 'package:wild/widgets/weread/weread_primitives.dart';
 
 enum _FontSubView { main, fontPicker, spacing, turnMode }
 
 /// Clean WeRead Font & Typography panel faithfully aligned with Screenshots
-/// 4, 10, 11, and 12 — keeping the minimalist main panel while preserving full
-/// exact numeric customization inside the `排版与间距` sub-view!
+/// 1, 2, 8, and 9 — fluid drill-in transitions, stadium oval labeled thumbs
+/// with live drag readouts, real font previews, sliding segmented font weight,
+/// and exact numeric sliders using iOS capsule styling.
 class WeReadFontPanel extends StatefulWidget {
   const WeReadFontPanel({
     super.key,
@@ -140,6 +141,7 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final palette = widget.palette;
     final fontSize = context.watch<FontSizeCubit>().state;
     final fontWeight = context.watch<FontWeightCubit?>()?.state ?? 400;
@@ -164,27 +166,17 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
       'custom' => fontSettings?.reader?.name ?? '自定义字体',
       _ => '致宋体',
     };
-    final thumbColor =
-        palette.isDark ? const Color(0xFFF2F2F7) : const Color(0xFFFFFFFF);
-    final thumbTextStyle = TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
-      color: const Color(0xFF1C1C1E),
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
 
-    if (_view == _FontSubView.fontPicker) {
-      return _buildFontPicker(
+    final content = switch (_view) {
+      _FontSubView.fontPicker => _buildFontPicker(
         context,
         palette,
         effectivePreset,
         fontLabel,
         fontWeight,
         fontSettings,
-      );
-    }
-    if (_view == _FontSubView.spacing) {
-      return _buildSpacingSubView(
+      ),
+      _FontSubView.spacing => _buildSpacingSubView(
         context,
         palette,
         lineHeight,
@@ -192,28 +184,97 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
         leftPadding,
         rightPadding,
         topPadding,
-      );
-    }
-    if (_view == _FontSubView.turnMode) {
-      return _buildTurnModeSubView(context, palette, readerType, pageEffect);
-    }
+      ),
+      _FontSubView.turnMode => _buildTurnModeSubView(
+        context,
+        palette,
+        readerType,
+        pageEffect,
+      ),
+      _FontSubView.main => _buildMainView(
+        context,
+        palette,
+        fontSize,
+        leftPadding,
+        lineHeight,
+        fontLabel,
+        readerType,
+        pageEffect,
+      ),
+    };
 
-    // Main View matching Screenshot 4
+    return AnimatedSwitcher(
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 210),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (currentChild, previousChildren) {
+        return Stack(
+          alignment: Alignment.bottomCenter,
+          children: [
+            ...previousChildren,
+            if (currentChild != null) currentChild,
+          ],
+        );
+      },
+      transitionBuilder: (child, animation) {
+        if (reduceMotion) return child;
+        final slide = Tween<Offset>(
+          begin: const Offset(0, 0.04),
+          end: Offset.zero,
+        ).animate(animation);
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(position: slide, child: child),
+        );
+      },
+      child: KeyedSubtree(key: ValueKey(_view), child: content),
+    );
+  }
+
+  // Main View matching Screenshot 2
+  Widget _buildMainView(
+    BuildContext context,
+    WeReadChromePalette palette,
+    double fontSize,
+    double leftPadding,
+    double lineHeight,
+    String fontLabel,
+    ReaderType readerType,
+    ReaderPageEffect pageEffect,
+  ) {
     final displayedFontSize = (_draftFontSize ?? fontSize).clamp(12.0, 34.0);
     final displayedMargin = (_draftMargin ?? leftPadding).clamp(8.0, 60.0);
     final displayedLine = (_draftLineHeight ?? lineHeight).clamp(1.0, 2.5);
+    const thumbInk = Color(0xFF1C1C1E);
+    final numericThumbStyle = const TextStyle(
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+      color: thumbInk,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
+    final labelThumbStyle = const TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      color: thumbInk,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 2, bottom: 8),
+            padding: const EdgeInsets.only(left: 2, bottom: 10),
             child: Text(
               context.ui('字体大小'),
-              style: TextStyle(fontSize: 12.5, color: palette.secondaryInk),
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: palette.ink,
+              ),
             ),
           ),
 
@@ -223,59 +284,64 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
             value: displayedFontSize,
             min: 12,
             max: 34,
-            height: 38,
-            thumbSize: 32,
-            trackColor: palette.surface,
-            thumbColor: thumbColor,
+            height: 40,
+            thumbSize: 40,
+            trackInsetLeading: 38,
+            trackInsetTrailing: 38,
+            hapticStep: 1.0,
+            trackColor: palette.pillTrackBg,
+            thumbColor: palette.thumbColor,
             thumbLabel: '${displayedFontSize.round()}',
-            thumbLabelStyle: thumbTextStyle,
-            leading: GestureDetector(
+            thumbLabelStyle: numericThumbStyle,
+            leading: WeReadPressable(
               key: const ValueKey('weread-font-dec'),
-              behavior: HitTestBehavior.opaque,
+              pressedScale: 0.85,
+              haptic: true,
               onTap:
                   fontSize > 12
                       ? () => _setFontSize(context, fontSize - 1)
                       : null,
               child: SizedBox(
                 width: 34,
-                height: 34,
+                height: 36,
                 child: Center(
                   child: Text(
                     'A',
                     textScaler: TextScaler.noScaling,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w500,
                       color:
                           fontSize > 12
                               ? palette.ink
-                              : palette.ink.withValues(alpha: 0.3),
+                              : palette.ink.withValues(alpha: 0.28),
                     ),
                   ),
                 ),
               ),
             ),
-            trailing: GestureDetector(
+            trailing: WeReadPressable(
               key: const ValueKey('weread-font-inc'),
-              behavior: HitTestBehavior.opaque,
+              pressedScale: 0.85,
+              haptic: true,
               onTap:
                   fontSize < 34
                       ? () => _setFontSize(context, fontSize + 1)
                       : null,
               child: SizedBox(
                 width: 34,
-                height: 34,
+                height: 36,
                 child: Center(
                   child: Text(
                     'A',
                     textScaler: TextScaler.noScaling,
                     style: TextStyle(
-                      fontSize: 18,
+                      fontSize: 18.5,
                       fontWeight: FontWeight.w500,
                       color:
                           fontSize < 34
                               ? palette.ink
-                              : palette.ink.withValues(alpha: 0.3),
+                              : palette.ink.withValues(alpha: 0.28),
                     ),
                   ),
                 ),
@@ -288,9 +354,9 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
             },
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // Row 2: Dual compact pill sliders (边距 + 行距) matching Screenshot 4
+          // Row 2: Dual compact pill sliders (边距 + 行距) with stadium oval thumbs
           Row(
             children: [
               Expanded(
@@ -299,34 +365,33 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                   value: displayedMargin,
                   min: 8,
                   max: 60,
-                  height: 36,
-                  thumbSize: 30,
-                  trackColor: palette.surface,
-                  thumbColor: thumbColor,
+                  height: 38,
+                  thumbWidth: 46,
+                  thumbHeight: 38,
+                  hapticStep: 4.0,
+                  trackColor: palette.pillTrackBg,
+                  thumbColor: palette.thumbColor,
                   thumbLabel: context.ui('边距'),
-                  thumbLabelStyle: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF1C1C1E),
-                  ),
-                  leading: Padding(
-                    padding: const EdgeInsets.only(left: 8),
+                  dragThumbLabelBuilder: (v) => '${v.round()}',
+                  thumbLabelStyle: labelThumbStyle,
+                  passiveLeading: Padding(
+                    padding: const EdgeInsets.only(left: 11),
                     child: Text(
                       context.ui('小'),
                       textScaler: TextScaler.noScaling,
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         color: palette.secondaryInk,
                       ),
                     ),
                   ),
-                  trailing: Padding(
-                    padding: const EdgeInsets.only(right: 8),
+                  passiveTrailing: Padding(
+                    padding: const EdgeInsets.only(right: 11),
                     child: Text(
                       context.ui('大'),
                       textScaler: TextScaler.noScaling,
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         color: palette.secondaryInk,
                       ),
                     ),
@@ -345,34 +410,33 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                   value: displayedLine,
                   min: 1.0,
                   max: 2.5,
-                  height: 36,
-                  thumbSize: 30,
-                  trackColor: palette.surface,
-                  thumbColor: thumbColor,
+                  height: 38,
+                  thumbWidth: 46,
+                  thumbHeight: 38,
+                  hapticStep: 0.1,
+                  trackColor: palette.pillTrackBg,
+                  thumbColor: palette.thumbColor,
                   thumbLabel: context.ui('行距'),
-                  thumbLabelStyle: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF1C1C1E),
-                  ),
-                  leading: Padding(
-                    padding: const EdgeInsets.only(left: 8),
+                  dragThumbLabelBuilder: (v) => v.toStringAsFixed(1),
+                  thumbLabelStyle: labelThumbStyle,
+                  passiveLeading: Padding(
+                    padding: const EdgeInsets.only(left: 11),
                     child: Text(
                       context.ui('紧'),
                       textScaler: TextScaler.noScaling,
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         color: palette.secondaryInk,
                       ),
                     ),
                   ),
-                  trailing: Padding(
-                    padding: const EdgeInsets.only(right: 8),
+                  passiveTrailing: Padding(
+                    padding: const EdgeInsets.only(right: 11),
                     child: Text(
                       context.ui('松'),
                       textScaler: TextScaler.noScaling,
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         color: palette.secondaryInk,
                       ),
                     ),
@@ -387,9 +451,9 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
             ],
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // Row 3: 3 capsule navigation pills matching Screenshot 4
+          // Row 3: 3 capsule navigation pills matching Screenshot 2
           Row(
             children: [
               Expanded(
@@ -400,7 +464,7 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                   onTap: () => setState(() => _view = _FontSubView.fontPicker),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: _SubViewCapsule(
                   key: const ValueKey('weread-open-spacing-picker'),
@@ -409,7 +473,7 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                   onTap: () => setState(() => _view = _FontSubView.spacing),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: _SubViewCapsule(
                   key: const ValueKey('weread-open-turn-picker'),
@@ -433,15 +497,16 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
     Widget? trailing,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Stack(
         alignment: Alignment.center,
         children: [
           Align(
             alignment: Alignment.centerLeft,
-            child: InkWell(
+            child: WeReadPressable(
               key: const ValueKey('weread-font-sub-back'),
-              borderRadius: BorderRadius.circular(18),
+              pressedScale: 0.85,
+              haptic: true,
               onTap: () => setState(() => _view = _FontSubView.main),
               child: Padding(
                 padding: const EdgeInsets.all(6),
@@ -459,16 +524,18 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: 15.5,
                   fontWeight: FontWeight.w600,
                   color: palette.ink,
                 ),
               ),
-              if (subtitle != null)
+              if (subtitle != null) ...[
+                const SizedBox(height: 1),
                 Text(
                   subtitle,
-                  style: TextStyle(fontSize: 11, color: palette.secondaryInk),
+                  style: TextStyle(fontSize: 11.5, color: palette.secondaryInk),
                 ),
+              ],
             ],
           ),
           if (trailing != null)
@@ -478,7 +545,7 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
     );
   }
 
-  // Sub-View 1: 字体 (Screenshot 12)
+  // Sub-View 1: 字体 (Screenshot 9)
   Widget _buildFontPicker(
     BuildContext context,
     WeReadChromePalette palette,
@@ -487,8 +554,9 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
     int fontWeight,
     FontSettingsState? fontSettings,
   ) {
+    final customFamily = fontSettings?.reader?.family;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -505,6 +573,7 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                 child: _FontGridCard(
                   key: const ValueKey('weread-font-default'),
                   label: context.ui('致宋体'),
+                  fontFamily: appFontFamily,
                   selected: effectivePreset == 'default',
                   palette: palette,
                   onTap: () async {
@@ -515,11 +584,12 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                   },
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: _FontGridCard(
                   key: const ValueKey('weread-font-system'),
                   label: context.ui('系统字体'),
+                  fontFamily: 'PingFang SC',
                   selected: effectivePreset == 'system',
                   palette: palette,
                   onTap: () async {
@@ -531,11 +601,12 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                 ),
               ),
               if (fontSettings != null) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 9),
                 Expanded(
                   child: _FontGridCard(
                     key: const ValueKey('weread-font-custom'),
                     label: fontSettings.reader?.name ?? context.ui('+ 导入'),
+                    fontFamily: customFamily,
                     selected: effectivePreset == 'custom',
                     palette: palette,
                     onTap: () async {
@@ -554,7 +625,7 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
               ],
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             children: [
               Text(
@@ -563,52 +634,19 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    children: [
-                      for (final (label, w) in const [
-                        ('细', 300),
-                        ('标准', 400),
-                        ('粗', 600),
-                      ])
-                        Expanded(
-                          child: GestureDetector(
-                            key: ValueKey('weread-weight-$w'),
-                            onTap: () => _setWeight(context, w),
-                            child: Container(
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color:
-                                    fontWeight == w
-                                        ? palette.chromeBg
-                                        : Colors.transparent,
-                                borderRadius: BorderRadius.circular(15),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                context.ui(label),
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight:
-                                      fontWeight == w
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                  color:
-                                      fontWeight == w
-                                          ? palette.accent
-                                          : palette.secondaryInk,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                child: WeReadSlidingSegmentedControl<int>(
+                  items: [
+                    (value: 300, label: context.ui('细')),
+                    (value: 400, label: context.ui('标准')),
+                    (value: 600, label: context.ui('粗')),
+                  ],
+                  selectedValue: fontWeight,
+                  onSelected: (w) => _setWeight(context, w),
+                  trackColor: palette.pillTrackBg,
+                  thumbColor: palette.thumbColor,
+                  activeTextColor: palette.accent,
+                  inactiveTextColor: palette.secondaryInk,
+                  keyBuilder: (w) => ValueKey('weread-weight-$w'),
                 ),
               ),
             ],
@@ -618,7 +656,7 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
     );
   }
 
-  // Sub-View 2: 排版与精确数值 (Screenshot 11 + user's exact custom values)
+  // Sub-View 2: 排版与间距 (Screenshot 8 + exact numeric sliders)
   Widget _buildSpacingSubView(
     BuildContext context,
     WeReadChromePalette palette,
@@ -628,14 +666,6 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
     double rightPadding,
     double topPadding,
   ) {
-    final sliderTheme = SliderTheme.of(context).copyWith(
-      trackHeight: 3,
-      activeTrackColor: palette.accent,
-      inactiveTrackColor: palette.divider,
-      thumbColor: palette.accent,
-      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-      overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-    );
     final matchedSpacing = wereadSpacingPresets.where(
       (preset) => preset.matches(
         lineHeight: lineHeight,
@@ -647,9 +677,9 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
     final activeId = matchedSpacing.firstOrNull?.id;
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 320),
+      constraints: const BoxConstraints(maxHeight: 340),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -661,28 +691,41 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
               trailing:
                   widget.onResetTypography == null
                       ? null
-                      : TextButton(
-                        onPressed: widget.onResetTypography,
-                        style: TextButton.styleFrom(
-                          foregroundColor: palette.accent,
-                          minimumSize: const Size(0, 30),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
-                        child: Text(
-                          context.ui('恢复默认'),
-                          style: const TextStyle(fontSize: 12),
+                      : WeReadPressable(
+                        pressedScale: 0.94,
+                        haptic: true,
+                        onTap: widget.onResetTypography,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.pillTrackBg,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            context.ui('恢复默认'),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: palette.accent,
+                            ),
+                          ),
                         ),
                       ),
             ),
             Row(
               children: [
                 for (var i = 0; i < wereadSpacingPresets.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
+                  if (i > 0) const SizedBox(width: 9),
                   Expanded(
                     child: _SpacingPresetCard(
-                      key: ValueKey('weread-spacing-${wereadSpacingPresets[i].id}'),
+                      key: ValueKey(
+                        'weread-spacing-${wereadSpacingPresets[i].id}',
+                      ),
                       label: context.ui(wereadSpacingPresets[i].label),
-                      gap: i == 0 ? 2.5 : (i == 1 ? 4.0 : 5.5),
+                      gap: i == 0 ? 2.5 : (i == 1 ? 4.2 : 6.0),
                       selected: activeId == wereadSpacingPresets[i].id,
                       palette: palette,
                       onTap:
@@ -695,11 +738,11 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                 ],
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
               decoration: BoxDecoration(
-                color: palette.surface,
+                color: palette.pillTrackBg,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Column(
@@ -710,7 +753,6 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                     value: lineHeight.clamp(1.0, 2.5),
                     min: 1.0,
                     max: 2.5,
-                    sliderTheme: sliderTheme,
                     palette: palette,
                     onCommit: (v) => _setLineHeight(context, v),
                   ),
@@ -720,7 +762,6 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                     value: paragraphSpacing.clamp(0.0, 60.0),
                     min: 0,
                     max: 60,
-                    sliderTheme: sliderTheme,
                     palette: palette,
                     onCommit: (v) async {
                       await context
@@ -735,7 +776,6 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                     value: leftPadding.clamp(8.0, 60.0),
                     min: 8,
                     max: 60,
-                    sliderTheme: sliderTheme,
                     palette: palette,
                     onCommit: (v) => _setMargin(context, v),
                   ),
@@ -745,7 +785,6 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                     value: topPadding.clamp(0.0, 60.0),
                     min: 0,
                     max: 60,
-                    sliderTheme: sliderTheme,
                     palette: palette,
                     onCommit: (v) async {
                       final rounded = v.roundToDouble();
@@ -767,13 +806,14 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
     );
   }
 
-  // Sub-View 3: 翻页方式 (Screenshot 10)
+  // Sub-View 3: 翻页方式 (Screenshot 1)
   Widget _buildTurnModeSubView(
     BuildContext context,
     WeReadChromePalette palette,
     ReaderType readerType,
     ReaderPageEffect pageEffect,
   ) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final options = [
       ('paper', '仿真翻页', ReaderPageEffect.paper, false),
       ('cover', '覆盖翻页', ReaderPageEffect.cover, false),
@@ -782,7 +822,7 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
     ];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -794,27 +834,31 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
             trailing:
                 widget.onStartAutoRead == null
                     ? null
-                    : InkWell(
-                      borderRadius: BorderRadius.circular(14),
+                    : WeReadPressable(
+                      pressedScale: 0.94,
+                      haptic: true,
                       onTap: widget.onStartAutoRead,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
+                        height: 30,
+                        padding: const EdgeInsets.symmetric(horizontal: 11),
                         decoration: BoxDecoration(
-                          color: palette.surface,
-                          borderRadius: BorderRadius.circular(14),
+                          color: palette.pillTrackBg,
+                          borderRadius: BorderRadius.circular(15),
                         ),
+                        alignment: Alignment.center,
                         child: Text(
                           context.ui('开启自动翻页'),
-                          style: TextStyle(fontSize: 11.5, color: palette.ink),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: palette.ink,
+                          ),
                         ),
                       ),
                     ),
           ),
           for (var i = 0; i < options.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
+            if (i > 0) const SizedBox(height: 10),
             () {
               final (keyId, label, effect, isScroll) = options[i];
               final disabled = isScroll && !widget.allowScrollMode;
@@ -825,9 +869,10 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                       : ((!widget.allowScrollMode ||
                               readerType == ReaderType.normal) &&
                           pageEffect == effect);
-              final card = InkWell(
+              final card = WeReadPressable(
                 key: ValueKey('weread-turn-$keyId'),
-                borderRadius: BorderRadius.circular(12),
+                pressedScale: 0.98,
+                haptic: true,
                 onTap:
                     disabled
                         ? null
@@ -844,11 +889,15 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                           }
                         },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  duration:
+                      reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 160),
+                  height: 50,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
                   decoration: BoxDecoration(
-                    color: selected ? palette.chromeBg : palette.surface,
+                    color:
+                        selected ? palette.selectedCardBg : palette.pillTrackBg,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: selected ? palette.accent : Colors.transparent,
@@ -859,7 +908,7 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                   child: Text(
                     context.ui(label),
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                       color: selected ? palette.accent : palette.ink,
                     ),
@@ -894,15 +943,16 @@ class _SubViewCapsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(19),
+    return WeReadPressable(
+      pressedScale: 0.96,
+      haptic: true,
       onTap: onTap,
       child: Container(
-        height: 38,
+        height: 42,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(19),
+          color: palette.pillTrackBg,
+          borderRadius: BorderRadius.circular(21),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -916,7 +966,7 @@ class _SubViewCapsule extends StatelessWidget {
                   context,
                 ).clamp(maxScaleFactor: 1.2),
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w500,
                   color: palette.ink,
                 ),
@@ -925,7 +975,7 @@ class _SubViewCapsule extends StatelessWidget {
             const SizedBox(width: 2),
             Icon(
               CupertinoIcons.chevron_right,
-              size: 13,
+              size: 12,
               color: palette.secondaryInk,
             ),
           ],
@@ -942,25 +992,30 @@ class _FontGridCard extends StatelessWidget {
     required this.selected,
     required this.palette,
     required this.onTap,
+    this.fontFamily,
   });
 
   final String label;
   final bool selected;
   final WeReadChromePalette palette;
   final VoidCallback onTap;
+  final String? fontFamily;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return WeReadPressable(
+      pressedScale: 0.96,
+      haptic: true,
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        height: 46,
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
+        height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
-          color: selected ? palette.chromeBg : palette.surface,
-          borderRadius: BorderRadius.circular(12),
+          color: selected ? palette.selectedCardBg : palette.pillTrackBg,
+          borderRadius: BorderRadius.circular(11),
           border: Border.all(
             color: selected ? palette.accent : Colors.transparent,
             width: 1.4,
@@ -973,9 +1028,10 @@ class _FontGridCard extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           textScaler: MediaQuery.textScalerOf(
             context,
-          ).clamp(maxScaleFactor: 1.2),
+          ).clamp(maxScaleFactor: 1.15),
           style: TextStyle(
-            fontSize: 13,
+            fontFamily: fontFamily,
+            fontSize: 13.5,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
             color: selected ? palette.accent : palette.ink,
           ),
@@ -1003,35 +1059,69 @@ class _SpacingPresetCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final fg = selected ? palette.accent : palette.ink;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
+    return WeReadPressable(
+      pressedScale: 0.96,
+      haptic: true,
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
         decoration: BoxDecoration(
-          color: selected ? palette.activeChipBg : palette.surface,
+          color: selected ? palette.selectedCardBg : palette.pillTrackBg,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected ? palette.accent : Colors.transparent,
-            width: 1.2,
+            width: 1.4,
           ),
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(width: 22, height: 1.8, color: fg),
+                Container(
+                  width: 24,
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: fg,
+                    borderRadius: BorderRadius.circular(1),
+                  ),
+                ),
                 SizedBox(height: gap),
-                Container(width: 22, height: 1.8, color: fg),
+                Container(
+                  width: 24,
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: fg,
+                    borderRadius: BorderRadius.circular(1),
+                  ),
+                ),
                 SizedBox(height: gap),
-                Container(width: 15, height: 1.8, color: fg),
+                Container(
+                  width: 24,
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: fg,
+                    borderRadius: BorderRadius.circular(1),
+                  ),
+                ),
+                SizedBox(height: gap),
+                Container(
+                  width: 15,
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: fg,
+                    borderRadius: BorderRadius.circular(1),
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             Text(
               label,
               maxLines: 1,
@@ -1040,8 +1130,8 @@ class _SpacingPresetCard extends StatelessWidget {
                 context,
               ).clamp(maxScaleFactor: 1.2),
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 color: fg,
               ),
             ),
@@ -1059,7 +1149,6 @@ class _ExactSliderRow extends StatefulWidget {
     required this.value,
     required this.min,
     required this.max,
-    required this.sliderTheme,
     required this.palette,
     required this.onCommit,
   });
@@ -1069,7 +1158,6 @@ class _ExactSliderRow extends StatefulWidget {
   final double value;
   final double min;
   final double max;
-  final SliderThemeData sliderTheme;
   final WeReadChromePalette palette;
   final ValueChanged<double> onCommit;
 
@@ -1082,44 +1170,47 @@ class _ExactSliderRowState extends State<_ExactSliderRow> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = widget.palette;
     final displayed = (_draft ?? widget.value).clamp(widget.min, widget.max);
     return SizedBox(
-      height: 30,
+      height: 36,
       child: Row(
         children: [
           SizedBox(
-            width: 56,
+            width: 58,
             child: Text(
               widget.label,
-              style: TextStyle(
-                fontSize: 11.5,
-                color: widget.palette.secondaryInk,
-              ),
+              style: TextStyle(fontSize: 12, color: palette.secondaryInk),
             ),
           ),
           Expanded(
-            child: SliderTheme(
-              data: widget.sliderTheme,
-              child: Slider(
-                value: displayed,
-                min: widget.min,
-                max: widget.max,
-                onChanged: (v) => setState(() => _draft = v),
-                onChangeEnd: (v) {
-                  setState(() => _draft = null);
-                  widget.onCommit(v);
-                },
-              ),
+            child: WeReadCompactPillSlider(
+              value: displayed,
+              min: widget.min,
+              max: widget.max,
+              activeColor: palette.accent,
+              trackColor:
+                  palette.isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.black.withValues(alpha: 0.06),
+              thumbColor: palette.thumbColor,
+              onChanged: (v) => setState(() => _draft = v),
+              onChangeEnd: (v) {
+                setState(() => _draft = null);
+                widget.onCommit(v);
+              },
             ),
           ),
+          const SizedBox(width: 8),
           SizedBox(
-            width: 32,
+            width: 34,
             child: Text(
               widget.formatValue(displayed),
               textAlign: TextAlign.right,
               style: TextStyle(
-                fontSize: 11.5,
-                color: widget.palette.ink,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: palette.ink,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),

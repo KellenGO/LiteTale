@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +32,7 @@ import 'package:wild/widgets/weread/weread_chrome_controller.dart';
 import 'package:wild/widgets/weread/weread_eye_care_overlay.dart';
 import 'package:wild/widgets/weread/weread_font_panel.dart';
 import 'package:wild/widgets/weread/weread_more_sheet.dart';
+import 'package:wild/widgets/weread/weread_primitives.dart';
 import 'package:wild/widgets/weread/weread_progress_panel.dart';
 import 'package:wild/widgets/weread/weread_pull_bookmark_host.dart';
 import 'package:wild/widgets/weread/weread_reader_footer.dart';
@@ -784,7 +786,7 @@ void main() {
                 find.descendant(
                   of: find.byType(WeReadBottomBar),
                   matching: find.byType(FractionalTranslation),
-                ),
+                ).first,
               )
               .translation
               .dy;
@@ -1084,7 +1086,7 @@ void main() {
       // Prev & Next disabled on single-chapter book
       expect(
         tester
-            .widget<GestureDetector>(
+            .widget<WeReadPressable>(
               find.byKey(const ValueKey('weread-prev-chapter')),
             )
             .onTap,
@@ -1092,7 +1094,7 @@ void main() {
       );
       expect(
         tester
-            .widget<GestureDetector>(
+            .widget<WeReadPressable>(
               find.byKey(const ValueKey('weread-next-chapter')),
             )
             .onTap,
@@ -2161,6 +2163,183 @@ void main() {
       await tester.tap(find.text('读完'));
       await tester.pumpAndSettle();
       expect(selectedState, 'finished');
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadBottomTabStrip renders custom WeRead glyphs (no compass icon) and switches cleanly',
+    (tester) async {
+      await tester.pumpWidget(
+        _buildHost(
+          child: WeReadBottomTabStrip(
+            palette: palette,
+            activeIndex: 1,
+            onCatalog: () {},
+            onNotes: () {},
+            onProgress: () {},
+            onTheme: () {},
+            onFont: () {},
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('weread-glyph-catalog')), findsOneWidget);
+      expect(find.byKey(const ValueKey('weread-glyph-notes')), findsOneWidget);
+      expect(find.byKey(const ValueKey('weread-glyph-progress')), findsOneWidget);
+      expect(find.byKey(const ValueKey('weread-glyph-theme')), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.compass), findsNothing);
+      expect(find.byIcon(CupertinoIcons.compass_fill), findsNothing);
+      expect(find.text('A'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadPillSlider reserves edge insets and shows live drag label on oval thumb',
+    (tester) async {
+      double value = 22;
+      await tester.pumpWidget(
+        _buildHost(
+          child: StatefulBuilder(
+            builder:
+                (context, setState) => Center(
+                  child: SizedBox(
+                    width: 240,
+                    child: WeReadPillSlider(
+                      key: const ValueKey('test-oval-slider'),
+                      value: value,
+                      min: 8,
+                      max: 60,
+                      height: 38,
+                      thumbWidth: 46,
+                      thumbHeight: 38,
+                      trackColor: palette.pillTrackBg,
+                      thumbColor: palette.thumbColor,
+                      thumbLabel: '边距',
+                      dragThumbLabelBuilder: (v) => '${v.round()}',
+                      onChanged: (v) => setState(() => value = v),
+                    ),
+                  ),
+                ),
+          ),
+        ),
+      );
+      expect(find.text('边距'), findsOneWidget);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('test-oval-slider'))),
+      );
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+      expect(find.text('边距'), findsNothing);
+      expect(find.text('${value.round()}'), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.text('边距'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadThemePanel and WeReadFontPanel use WeReadCompactPillSlider instead of raw Material Slider',
+    (tester) async {
+      await tester.pumpWidget(
+        _buildHost(
+          child: WeReadThemePanel(
+            palette: palette,
+            settings: const WeReadReaderSettings(eyeCareMode: true),
+            onSelectTheme: (_) {},
+            onUpdateSettings: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Slider), findsNothing);
+      expect(find.byType(WeReadCompactPillSlider), findsOneWidget);
+
+      await tester.pumpWidget(
+        _buildHost(
+          child: WeReadFontPanel(
+            palette: palette,
+            settings: const WeReadReaderSettings(),
+            onUpdateSettings: (_) {},
+            onLayoutChanged: () async {},
+            onSwitchReaderType: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-open-spacing-picker')));
+      await tester.pumpAndSettle();
+      expect(find.byType(Slider), findsNothing);
+      expect(find.byType(WeReadCompactPillSlider), findsNWidgets(4));
+      await tester.tap(find.byKey(const ValueKey('weread-font-sub-back')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-open-font-picker')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeReadSlidingSegmentedControl<int>), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadCatalogDrawer displays progress percentage on current row and supports drag-to-dismiss',
+    (tester) async {
+      final memory = <String, String>{};
+      final store = ReaderMarkStore(
+        read: (k) async => memory[k] ?? '',
+        write: (k, v) async => memory[k] = v,
+      );
+      addTearDown(store.dispose);
+
+      final volumes = _sampleVolumes('100');
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  key: const ValueKey('open-drag-toc'),
+                  onPressed:
+                      () => showWeReadCatalogDrawer(
+                        context,
+                        novelInfo: _sampleNovel(),
+                        source: SourceId.wenku8,
+                        volumes: volumes,
+                        currentAid: '100',
+                        currentCid: 'c2',
+                        bookProgress: WeReadBookProgress(
+                          volumes: volumes,
+                          currentAid: '100',
+                          currentCid: 'c2',
+                          chapterFraction: 0.5,
+                        ),
+                        palette: palette,
+                        markStore: store,
+                        bookId: '100',
+                        isCurrentBookmarked: false,
+                        onToggleCurrentBookmark: () async {},
+                      ),
+                  child: const Text('open'),
+                ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('open-drag-toc')));
+      await tester.pumpAndSettle();
+      expect(find.text('当前读到'), findsOneWidget);
+      expect(find.text('50.0%'), findsOneWidget);
+
+      await tester.drag(
+        find.byKey(const ValueKey('weread-catalog-drag-handle')),
+        const Offset(0, 180),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('weread-catalog-drag-handle')), findsNothing);
       expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),

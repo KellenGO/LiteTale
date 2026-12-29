@@ -200,6 +200,29 @@ class WeReadChromePalette {
   Color get activeChipBg => accent.withValues(alpha: isDark ? 0.22 : 0.12);
   Color get barrierColor => Colors.black.withValues(alpha: isDark ? 0.58 : 0.36);
 
+  /// Ice-blue active card fill matching real WeRead iOS selection states.
+  Color get selectedCardBg {
+    if (isDark) return accent.withValues(alpha: 0.16);
+    if (matchedThemeId == 'white' || matchedThemeId == 'gray') {
+      return const Color(0xFFF1F8FF);
+    }
+    return Color.alphaBlend(accent.withValues(alpha: 0.08), chromeBg);
+  }
+
+  /// Stadium pill track fill for sliders and secondary buttons.
+  Color get pillTrackBg =>
+      (!isDark && matchedThemeId == 'white') ? const Color(0xFFF2F3F5) : surface;
+
+  /// Elevated floating slider thumb fill.
+  Color get thumbColor =>
+      isDark ? const Color(0xFFF2F2F7) : const Color(0xFFFFFFFF);
+
+  Color get cardShadowColor =>
+      Colors.black.withValues(alpha: isDark ? 0.28 : 0.055);
+
+  Color get dockShadowColor =>
+      Colors.black.withValues(alpha: isDark ? 0.36 : 0.075);
+
   static WeReadChromePalette resolve({
     required Color paperColor,
     required Color textColor,

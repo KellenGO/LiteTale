@@ -1,201 +1,19 @@
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 import 'package:wild/l10n/app_strings.dart';
 import 'package:wild/services/weread_book_progress.dart';
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
+import 'package:wild/widgets/weread/weread_primitives.dart';
 
-/// Thick stadium pill slider matching WeRead iOS screenshots (brightness,
-/// chapter progress, font size with numeric thumb, and compact margin/line-height
-/// sliders with labeled thumbs).
-class WeReadPillSlider extends StatefulWidget {
-  const WeReadPillSlider({
-    super.key,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.trackColor,
-    required this.thumbColor,
-    required this.onChanged,
-    this.onChangeStart,
-    this.onChangeEnd,
-    this.height = 38,
-    this.thumbSize = 32,
-    this.thumbLabel,
-    this.thumbLabelStyle,
-    this.leading,
-    this.trailing,
-    this.enabled = true,
-  });
+export 'package:wild/widgets/weread/weread_primitives.dart'
+    show WeReadPillSlider;
 
-  final double value;
-  final double min;
-  final double max;
-  final Color trackColor;
-  final Color thumbColor;
-  final ValueChanged<double>? onChanged;
-  final ValueChanged<double>? onChangeStart;
-  final ValueChanged<double>? onChangeEnd;
-  final double height;
-  final double thumbSize;
-  final String? thumbLabel;
-  final TextStyle? thumbLabelStyle;
-  final Widget? leading;
-  final Widget? trailing;
-  final bool enabled;
-
-  @override
-  State<WeReadPillSlider> createState() => _WeReadPillSliderState();
-}
-
-class _WeReadPillSliderState extends State<WeReadPillSlider> {
-  double? _activeValue;
-
-  double _valueFromDx(double dx, double width) {
-    final inset = (widget.height - widget.thumbSize) / 2;
-    final usable = math.max(1.0, width - widget.thumbSize - inset * 2);
-    final fraction = ((dx - inset - widget.thumbSize / 2) / usable).clamp(
-      0.0,
-      1.0,
-    );
-    return widget.min + fraction * (widget.max - widget.min);
-  }
-
-  void _emitStart(double v) {
-    _activeValue = v;
-    widget.onChangeStart?.call(v);
-    widget.onChanged?.call(v);
-  }
-
-  void _emitUpdate(double v) {
-    _activeValue = v;
-    widget.onChanged?.call(v);
-  }
-
-  void _emitEnd() {
-    final finalVal = _activeValue ?? widget.value;
-    _activeValue = null;
-    widget.onChangeEnd?.call(finalVal);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final span = math.max(0.0001, widget.max - widget.min);
-    final clamped = widget.value.clamp(widget.min, widget.max);
-    final fraction = ((clamped - widget.min) / span).clamp(0.0, 1.0);
-    final inset = (widget.height - widget.thumbSize) / 2;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final travel = math.max(0.0, width - widget.thumbSize - inset * 2);
-        final thumbLeft = inset + travel * fraction;
-
-        return Opacity(
-          opacity: widget.enabled ? 1.0 : 0.48,
-          child: Container(
-            height: widget.height,
-            decoration: BoxDecoration(
-              color: widget.trackColor,
-              borderRadius: BorderRadius.circular(widget.height / 2),
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // Draggable track hit area (sits behind interactive leading/trailing buttons)
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onHorizontalDragStart:
-                        widget.enabled
-                            ? (d) => _emitStart(
-                              _valueFromDx(d.localPosition.dx, width),
-                            )
-                            : null,
-                    onHorizontalDragUpdate:
-                        widget.enabled
-                            ? (d) => _emitUpdate(
-                              _valueFromDx(d.localPosition.dx, width),
-                            )
-                            : null,
-                    onHorizontalDragEnd:
-                        widget.enabled ? (_) => _emitEnd() : null,
-                    onHorizontalDragCancel:
-                        widget.enabled ? () => _emitEnd() : null,
-                    onTapUp:
-                        widget.enabled
-                            ? (d) {
-                              final next = _valueFromDx(
-                                d.localPosition.dx,
-                                width,
-                              );
-                              widget.onChangeStart?.call(next);
-                              widget.onChanged?.call(next);
-                              widget.onChangeEnd?.call(next);
-                            }
-                            : null,
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-                // Thumb
-                Positioned(
-                  left: thumbLeft,
-                  child: IgnorePointer(
-                    child: Container(
-                      width: widget.thumbSize,
-                      height: widget.thumbSize,
-                      decoration: BoxDecoration(
-                        color: widget.thumbColor,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.14),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child:
-                          widget.thumbLabel != null
-                              ? Text(
-                                widget.thumbLabel!,
-                                textScaler: TextScaler.noScaling,
-                                style: widget.thumbLabelStyle,
-                              )
-                              : null,
-                    ),
-                  ),
-                ),
-                // Leading / trailing controls sit above so small taps (< / > / A / A) always work
-                if (widget.leading != null)
-                  Positioned(
-                    left: 4,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(child: widget.leading),
-                  ),
-                if (widget.trailing != null)
-                  Positioned(
-                    right: 4,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(child: widget.trailing),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// WeRead Progress & Reading Stats panel modeled directly after Screenshot 3:
-/// 3-column stats (`36% / 约X小时后读完`, `1小时37分钟 / 阅读时长`, `N条 / 笔记`),
-/// thick stadium chapter scrubber with `<` / `>`, and `阅读明细` + `开启自动翻页`.
+/// WeRead Progress & Reading Stats panel modeled directly after Screenshot 11:
+/// split-scale 3-column metrics (`36% / 约X小时后读完`, `1小时37分钟 / 阅读时长`,
+/// `N条 / 笔记`), thick stadium chapter scrubber with `<` / `>`, and
+/// `阅读明细` + `开启自动翻页`.
 class WeReadProgressPanel extends StatefulWidget {
   const WeReadProgressPanel({
     super.key,
@@ -320,8 +138,51 @@ class _WeReadProgressPanelState extends State<WeReadProgressPanel> {
     return '第 $page/$count ${widget.chapterUnit} · 全书 ${book.percentAt(fraction)}';
   }
 
+  /// Parses duration strings like `1时37分`, `42分`, `2小时15分钟`, `< 1分`
+  /// into WeRead's split-scale numeric + unit segments.
+  List<InlineSpan> _durationSpans(
+    String? raw,
+    TextStyle numStyle,
+    TextStyle unitStyle,
+  ) {
+    final text = (raw ?? '< 1分').trim();
+    final hourMin = RegExp(
+      r'^(\d+)\s*(?:小时|时)\s*(\d+)\s*(?:分钟|分)$',
+    ).firstMatch(text);
+    if (hourMin != null) {
+      return [
+        TextSpan(text: hourMin.group(1), style: numStyle),
+        TextSpan(text: '小时', style: unitStyle),
+        TextSpan(text: hourMin.group(2), style: numStyle),
+        TextSpan(text: '分钟', style: unitStyle),
+      ];
+    }
+    final hourOnly = RegExp(r'^(\d+)\s*(?:小时|时)$').firstMatch(text);
+    if (hourOnly != null) {
+      return [
+        TextSpan(text: hourOnly.group(1), style: numStyle),
+        TextSpan(text: '小时', style: unitStyle),
+      ];
+    }
+    final minOnly = RegExp(r'^(\d+)\s*(?:分钟|分)$').firstMatch(text);
+    if (minOnly != null) {
+      return [
+        TextSpan(text: minOnly.group(1), style: numStyle),
+        TextSpan(text: '分钟', style: unitStyle),
+      ];
+    }
+    if (text.contains('<')) {
+      return [
+        TextSpan(text: '<1', style: numStyle),
+        TextSpan(text: '分钟', style: unitStyle),
+      ];
+    }
+    return [TextSpan(text: text, style: numStyle.copyWith(fontSize: 17))];
+  }
+
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final palette = widget.palette;
     final sliderValue = (_draftValue ?? _currentSliderValue()).clamp(
       0.0,
@@ -330,40 +191,47 @@ class _WeReadProgressPanelState extends State<WeReadProgressPanel> {
     final prev = widget.bookProgress.previousChapter;
     final next = widget.bookProgress.nextChapter;
     final scrubbing = _draftValue != null;
-    final wholePct = '${(widget.bookProgress.bookFraction * 100).round()}%';
-    final thumbColor =
-        palette.isDark ? const Color(0xFFF2F2F7) : const Color(0xFFFFFFFF);
+    final wholePctInt = '${(widget.bookProgress.bookFraction * 100).round()}';
     final chapterCaption =
         widget.remainingTimeText ??
         (widget.chapterFractionOverride != null
             ? '本章 ${(widget.chapterFractionOverride! * 100).round()}%'
             : '第 ${widget.chapterIndex + 1}/${math.max(1, widget.chapterCount)} ${widget.chapterUnit}');
 
+    final numStyle = TextStyle(
+      fontSize: 23,
+      fontWeight: FontWeight.w600,
+      color: palette.ink,
+      height: 1.1,
+      letterSpacing: -0.4,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final unitStyle = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w500,
+      color: palette.ink.withValues(alpha: 0.85),
+      height: 1.1,
+    );
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Top row: Screenshot 3's 3-column metrics OR live scrub preview badge
+          // Top row: Screenshot 11 split-scale 3-column metrics OR clean scrub readout
           SizedBox(
-            height: 52,
-            child:
-                scrubbing
-                    ? Center(
-                      child: Container(
+            height: 54,
+            child: AnimatedSwitcher(
+              duration:
+                  reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 160),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child:
+                  scrubbing
+                      ? Center(
                         key: const ValueKey('weread-progress-scrub-badge'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.activeChipBg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: palette.accent.withValues(alpha: 0.35),
-                            width: 0.8,
-                          ),
-                        ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -372,18 +240,20 @@ class _WeReadProgressPanelState extends State<WeReadProgressPanel> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: palette.accent,
+                                color: palette.ink,
                               ),
                             ),
+                            const SizedBox(height: 3),
                             Text(
                               _scrubSubtitle(sliderValue),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 11,
-                                color: palette.ink.withValues(alpha: 0.78),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: palette.accent,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
                                 ],
@@ -391,72 +261,94 @@ class _WeReadProgressPanelState extends State<WeReadProgressPanel> {
                             ),
                           ],
                         ),
+                      )
+                      : Row(
+                        key: const ValueKey('weread-progress-metrics'),
+                        children: [
+                          Expanded(
+                            child: WeReadPressable(
+                              pressedScale: 0.96,
+                              haptic: true,
+                              onTap:
+                                  () => setState(() {
+                                    _wholeBookMode = !_wholeBookMode;
+                                    _draftValue = null;
+                                  }),
+                              child: _ProgressMetric(
+                                valueSpans: [
+                                  TextSpan(text: wholePctInt, style: numStyle),
+                                  TextSpan(
+                                    text: '%',
+                                    style: unitStyle.copyWith(fontSize: 12.5),
+                                  ),
+                                ],
+                                label:
+                                    _wholeBookMode
+                                        ? context.ui('全书滑杆')
+                                        : chapterCaption,
+                                palette: palette,
+                              ),
+                            ),
+                          ),
+                          _MetricDivider(color: palette.divider),
+                          Expanded(
+                            flex: 12,
+                            child: WeReadPressable(
+                              pressedScale: 0.96,
+                              onTap: widget.onOpenReadingDetail,
+                              child: _ProgressMetric(
+                                valueSpans: _durationSpans(
+                                  widget.readingTimeText,
+                                  numStyle,
+                                  unitStyle,
+                                ),
+                                label: context.ui('阅读时长'),
+                                palette: palette,
+                              ),
+                            ),
+                          ),
+                          _MetricDivider(color: palette.divider),
+                          Expanded(
+                            child: WeReadPressable(
+                              pressedScale: 0.96,
+                              onTap: widget.onOpenNotes,
+                              child: _ProgressMetric(
+                                valueSpans: [
+                                  TextSpan(
+                                    text: '${widget.noteCount}',
+                                    style: numStyle,
+                                  ),
+                                  TextSpan(text: ' 条', style: unitStyle),
+                                ],
+                                label: context.ui('笔记'),
+                                palette: palette,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    )
-                    : Row(
-                      children: [
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap:
-                                () => setState(() {
-                                  _wholeBookMode = !_wholeBookMode;
-                                  _draftValue = null;
-                                }),
-                            child: _ProgressMetric(
-                              value: wholePct,
-                              label:
-                                  _wholeBookMode
-                                      ? context.ui('全书滑杆')
-                                      : chapterCaption,
-                              palette: palette,
-                            ),
-                          ),
-                        ),
-                        _MetricDivider(color: palette.divider),
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: widget.onOpenReadingDetail,
-                            child: _ProgressMetric(
-                              value: widget.readingTimeText ?? '< 1分',
-                              label: context.ui('阅读时长'),
-                              palette: palette,
-                            ),
-                          ),
-                        ),
-                        _MetricDivider(color: palette.divider),
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: widget.onOpenNotes,
-                            child: _ProgressMetric(
-                              value: '${widget.noteCount} 条',
-                              label: context.ui('笔记'),
-                              palette: palette,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+            ),
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // Thick pill slider with embedded < and > chapter buttons
+          // Thick stadium pill slider with non-overlapping < / > chapter buttons
           WeReadPillSlider(
             key: const ValueKey('weread-progress-slider'),
             value: sliderValue,
             min: 0,
             max: _maxSliderValue(),
-            height: 36,
-            thumbSize: 30,
-            trackColor: palette.surface,
-            thumbColor: thumbColor,
+            height: 38,
+            thumbSize: 38,
+            trackInsetLeading: 38,
+            trackInsetTrailing: 38,
+            trackColor: palette.pillTrackBg,
+            thumbColor: palette.thumbColor,
             enabled: _sliderEnabled || prev != null || next != null,
-            leading: GestureDetector(
+            leading: WeReadPressable(
               key: const ValueKey('weread-prev-chapter'),
-              behavior: HitTestBehavior.opaque,
+              pressedScale: 0.85,
+              haptic: true,
               onTap:
                   prev == null
                       ? null
@@ -465,23 +357,24 @@ class _WeReadProgressPanelState extends State<WeReadProgressPanel> {
                         widget.onSelectChapter(prev);
                       },
               child: SizedBox(
-                width: 32,
-                height: 32,
+                width: 34,
+                height: 34,
                 child: Center(
                   child: Icon(
                     CupertinoIcons.chevron_left,
-                    size: 15,
+                    size: 16,
                     color:
                         prev == null
-                            ? palette.ink.withValues(alpha: 0.25)
+                            ? palette.ink.withValues(alpha: 0.22)
                             : palette.secondaryInk,
                   ),
                 ),
               ),
             ),
-            trailing: GestureDetector(
+            trailing: WeReadPressable(
               key: const ValueKey('weread-next-chapter'),
-              behavior: HitTestBehavior.opaque,
+              pressedScale: 0.85,
+              haptic: true,
               onTap:
                   next == null
                       ? null
@@ -490,15 +383,15 @@ class _WeReadProgressPanelState extends State<WeReadProgressPanel> {
                         widget.onSelectChapter(next);
                       },
               child: SizedBox(
-                width: 32,
-                height: 32,
+                width: 34,
+                height: 34,
                 child: Center(
                   child: Icon(
                     CupertinoIcons.chevron_right,
-                    size: 15,
+                    size: 16,
                     color:
                         next == null
-                            ? palette.ink.withValues(alpha: 0.25)
+                            ? palette.ink.withValues(alpha: 0.22)
                             : palette.secondaryInk,
                   ),
                 ),
@@ -518,9 +411,9 @@ class _WeReadProgressPanelState extends State<WeReadProgressPanel> {
             },
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // Bottom 2 stadium action pills matching Screenshot 3
+          // Bottom 2 stadium action pills matching Screenshot 11
           Row(
             children: [
               Expanded(
@@ -550,43 +443,35 @@ class _WeReadProgressPanelState extends State<WeReadProgressPanel> {
 
 class _ProgressMetric extends StatelessWidget {
   const _ProgressMetric({
-    required this.value,
+    required this.valueSpans,
     required this.label,
     required this.palette,
   });
 
-  final String value;
+  final List<InlineSpan> valueSpans;
   final String label;
   final WeReadChromePalette palette;
 
   @override
   Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15);
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textScaler: MediaQuery.textScalerOf(
-            context,
-          ).clamp(maxScaleFactor: 1.2),
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: palette.ink,
-            height: 1.15,
-            fontFeatures: const [FontFeature.tabularFigures()],
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text.rich(
+            TextSpan(children: valueSpans),
+            maxLines: 1,
+            textScaler: scaler,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 5),
         Text(
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          textScaler: MediaQuery.textScalerOf(
-            context,
-          ).clamp(maxScaleFactor: 1.2),
+          textScaler: scaler,
           style: TextStyle(fontSize: 11.5, color: palette.secondaryInk),
         ),
       ],
@@ -600,7 +485,7 @@ class _MetricDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(width: 0.6, height: 28, color: color);
+    return Container(width: 0.5, height: 24, color: color);
   }
 }
 
@@ -618,14 +503,15 @@ class _BottomPillAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
+    return WeReadPressable(
+      pressedScale: 0.97,
+      haptic: true,
       onTap: onTap,
       child: Container(
-        height: 40,
+        height: 44,
         decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(20),
+          color: palette.pillTrackBg,
+          borderRadius: BorderRadius.circular(22),
         ),
         alignment: Alignment.center,
         child: Text(
@@ -636,7 +522,7 @@ class _BottomPillAction extends StatelessWidget {
             context,
           ).clamp(maxScaleFactor: 1.25),
           style: TextStyle(
-            fontSize: 13.5,
+            fontSize: 14,
             fontWeight: FontWeight.w500,
             color:
                 onTap == null

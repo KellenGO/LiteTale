@@ -17,6 +17,7 @@ import 'package:wild/widgets/reader_marks_panel.dart'
 import 'package:wild/widgets/weread/weread_book_info_sheet.dart';
 import 'package:wild/widgets/weread/weread_bottom_bar.dart';
 import 'package:wild/widgets/weread/weread_chrome_controller.dart';
+import 'package:wild/widgets/weread/weread_primitives.dart';
 import 'package:wild/widgets/weread/weread_selection_menu.dart'
     show showWeReadNoteComposer;
 
@@ -162,16 +163,58 @@ class _WeReadCatalogSheet extends StatefulWidget {
   State<_WeReadCatalogSheet> createState() => _WeReadCatalogSheetState();
 }
 
-class _WeReadCatalogSheetState extends State<_WeReadCatalogSheet> {
-  // 0: 目录 (Screenshot 9), 1: 笔记 (Screenshot 5), 2: 书签
+class _WeReadCatalogSheetState extends State<_WeReadCatalogSheet>
+    with SingleTickerProviderStateMixin {
+  // 0: 目录 (Screenshot 6), 1: 笔记 (Screenshot 7), 2: 书签
   late int _tab = widget.initialTab.clamp(0, 2);
   late bool _bookmarked = widget.isCurrentBookmarked;
   bool _showNoteSearch = false;
+  double _dragOffset = 0;
+  late final AnimationController _snapBack = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+  );
+  double _snapFrom = 0;
 
   @override
   void initState() {
     super.initState();
     widget.markStore.load(widget.bookId).catchError((Object _) {});
+    _snapBack.addListener(() {
+      if (mounted) {
+        final t = Curves.easeOutCubic.transform(_snapBack.value);
+        setState(() => _dragOffset = _snapFrom * (1 - t));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _snapBack.dispose();
+    super.dispose();
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    final delta = details.primaryDelta ?? 0;
+    final next = (_dragOffset + delta).clamp(0.0, 480.0);
+    if (next != _dragOffset) {
+      _snapBack.stop();
+      setState(() => _dragOffset = next);
+    }
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (_dragOffset > 96 || velocity > 600) {
+      Navigator.of(context).pop();
+      return;
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _dragOffset = 0);
+      return;
+    }
+    _snapFrom = _dragOffset;
+    _snapBack.forward(from: 0);
   }
 
   Future<void> _toggleBookmark() async {
@@ -183,118 +226,159 @@ class _WeReadCatalogSheetState extends State<_WeReadCatalogSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final palette = widget.palette;
     final sheetBg = _tab == 0 ? palette.chromeBg : palette.surface;
 
-    return Material(
-      color: sheetBg,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Top drag handle
-          Center(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.of(context).pop(),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 32),
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: palette.divider,
-                    borderRadius: BorderRadius.circular(2),
+    return Transform.translate(
+      offset: Offset(0, _dragOffset),
+      child: AnimatedContainer(
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: sheetBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          boxShadow: [
+            BoxShadow(
+              color: palette.dockShadowColor,
+              blurRadius: 20,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Interactive drag-to-dismiss top handle zone
+              GestureDetector(
+                key: const ValueKey('weread-catalog-drag-handle'),
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragUpdate: _onDragUpdate,
+                onVerticalDragEnd: _onDragEnd,
+                onVerticalDragCancel: () => _onDragEnd(DragEndDetails()),
+                onTap: () => Navigator.of(context).pop(),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 48,
+                    ),
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: palette.divider,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
 
-          Expanded(
-            child:
-                _tab == 0
-                    ? _TocTab(
-                      volumes: widget.volumes,
-                      currentAid: widget.currentAid,
-                      currentCid: widget.currentCid,
-                      source: widget.source,
-                      palette: palette,
-                      isCurrentBookmarked: _bookmarked,
-                      onToggleBookmark: _toggleBookmark,
-                      onOpenSearch:
-                          () => Navigator.of(
-                            context,
-                          ).pop(const WeReadOpenSearch()),
-                      onSelect:
-                          (chapter) => Navigator.of(
-                            context,
-                          ).pop(WeReadJumpToChapter(chapter)),
-                    )
-                    : _NotesAndBookmarksView(
-                      novelInfo: widget.novelInfo,
-                      source: widget.source,
-                      volumes: widget.volumes,
-                      bookProgress: widget.bookProgress,
-                      palette: palette,
-                      store: widget.markStore,
-                      bookId: widget.bookId,
-                      readingTimeText: widget.readingTimeText,
-                      isCurrentBookmarked: _bookmarked,
-                      onToggleBookmark: _toggleBookmark,
-                      subTab: _tab == 2 ? 1 : 0,
-                      onSwitchSubTab: (sub) => setState(() => _tab = sub == 1 ? 2 : 1),
-                      showNoteSearch: _showNoteSearch,
-                      onToggleNoteSearch:
-                          () => setState(
-                            () => _showNoteSearch = !_showNoteSearch,
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration:
+                      reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child:
+                      _tab == 0
+                          ? KeyedSubtree(
+                            key: const ValueKey('catalog-sheet-toc'),
+                            child: _TocTab(
+                              volumes: widget.volumes,
+                              currentAid: widget.currentAid,
+                              currentCid: widget.currentCid,
+                              bookProgress: widget.bookProgress,
+                              source: widget.source,
+                              palette: palette,
+                              isCurrentBookmarked: _bookmarked,
+                              onToggleBookmark: _toggleBookmark,
+                              onOpenSearch:
+                                  () => Navigator.of(
+                                    context,
+                                  ).pop(const WeReadOpenSearch()),
+                              onSelect:
+                                  (chapter) => Navigator.of(
+                                    context,
+                                  ).pop(WeReadJumpToChapter(chapter)),
+                            ),
+                          )
+                          : KeyedSubtree(
+                            key: const ValueKey('catalog-sheet-notes'),
+                            child: _NotesAndBookmarksView(
+                              novelInfo: widget.novelInfo,
+                              source: widget.source,
+                              volumes: widget.volumes,
+                              bookProgress: widget.bookProgress,
+                              palette: palette,
+                              store: widget.markStore,
+                              bookId: widget.bookId,
+                              readingTimeText: widget.readingTimeText,
+                              isCurrentBookmarked: _bookmarked,
+                              onToggleBookmark: _toggleBookmark,
+                              subTab: _tab == 2 ? 1 : 0,
+                              onSwitchSubTab:
+                                  (sub) =>
+                                      setState(() => _tab = sub == 1 ? 2 : 1),
+                              showNoteSearch: _showNoteSearch,
+                              onToggleNoteSearch:
+                                  () => setState(
+                                    () => _showNoteSearch = !_showNoteSearch,
+                                  ),
+                              pageNumberForMark: widget.pageNumberForMark,
+                              isOnCurrentPage: widget.isOnCurrentPage,
+                              onOpenReadingDetail:
+                                  () => Navigator.of(
+                                    context,
+                                  ).pop(const WeReadOpenReadingDetail()),
+                              onSelectMark:
+                                  (mark) => Navigator.of(
+                                    context,
+                                  ).pop(WeReadJumpToMark(mark)),
+                            ),
                           ),
-                      pageNumberForMark: widget.pageNumberForMark,
-                      isOnCurrentPage: widget.isOnCurrentPage,
-                      onOpenReadingDetail:
-                          () => Navigator.of(
-                            context,
-                          ).pop(const WeReadOpenReadingDetail()),
-                      onSelectMark:
-                          (mark) => Navigator.of(
-                            context,
-                          ).pop(WeReadJumpToMark(mark)),
-                    ),
-          ),
-
-          // Pinned bottom 5-tab bar matching Screenshots 5 & 9
-          Material(
-            color: palette.chromeBg,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: palette.divider, width: 0.5),
                 ),
               ),
-              child: WeReadBottomTabStrip(
-                palette: palette,
-                activeIndex: _tab == 0 ? 0 : 1,
-                onCatalog: () => setState(() => _tab = 0),
-                onNotes: () {
-                  if (_tab == 0) setState(() => _tab = 1);
-                },
-                onProgress:
-                    () => Navigator.of(
-                      context,
-                    ).pop(const WeReadSwitchPanel(WeReadBottomPanel.progress)),
-                onTheme:
-                    () => Navigator.of(
-                      context,
-                    ).pop(const WeReadSwitchPanel(WeReadBottomPanel.theme)),
-                onFont:
-                    () => Navigator.of(
-                      context,
-                    ).pop(const WeReadSwitchPanel(WeReadBottomPanel.font)),
+
+              // Pinned bottom 5-tab bar matching Screenshots 6 & 7
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.chromeBg,
+                  border: Border(
+                    top: BorderSide(color: palette.divider, width: 0.5),
+                  ),
+                ),
+                child: WeReadBottomTabStrip(
+                  palette: palette,
+                  activeIndex: _tab == 0 ? 0 : 1,
+                  onCatalog: () => setState(() => _tab = 0),
+                  onNotes: () {
+                    if (_tab == 0) setState(() => _tab = 1);
+                  },
+                  onProgress:
+                      () => Navigator.of(context).pop(
+                        const WeReadSwitchPanel(WeReadBottomPanel.progress),
+                      ),
+                  onTheme:
+                      () => Navigator.of(
+                        context,
+                      ).pop(const WeReadSwitchPanel(WeReadBottomPanel.theme)),
+                  onFont:
+                      () => Navigator.of(
+                        context,
+                      ).pop(const WeReadSwitchPanel(WeReadBottomPanel.font)),
+                ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -350,13 +434,14 @@ Widget _highlightedChapterTitle(
 ) {
   final style = TextStyle(
     fontSize: 15,
+    height: 1.38,
     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
     color: baseColor,
   );
   if (query.isEmpty) {
     return Text(
       title,
-      maxLines: 1,
+      maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: style,
     );
@@ -365,14 +450,14 @@ Widget _highlightedChapterTitle(
   if (index < 0) {
     return Text(
       title,
-      maxLines: 1,
+      maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: style,
     );
   }
   final end = (index + query.length).clamp(index, title.length);
   return RichText(
-    maxLines: 1,
+    maxLines: 2,
     overflow: TextOverflow.ellipsis,
     text: TextSpan(
       style: style,
@@ -404,6 +489,7 @@ class _TocTab extends StatefulWidget {
     required this.volumes,
     required this.currentAid,
     required this.currentCid,
+    required this.bookProgress,
     required this.source,
     required this.palette,
     required this.isCurrentBookmarked,
@@ -415,6 +501,7 @@ class _TocTab extends StatefulWidget {
   final List<Volume> volumes;
   final String currentAid;
   final String currentCid;
+  final WeReadBookProgress bookProgress;
   final SourceId source;
   final WeReadChromePalette palette;
   final bool isCurrentBookmarked;
@@ -435,11 +522,31 @@ class _TocTabState extends State<_TocTab> {
   final Set<String> _collapsedVolumes = <String>{};
   late List<Object> _rows;
   bool _scrolledInitial = false;
+  double _scrollFraction = 0;
+  bool _canFastScroll = false;
 
   @override
   void initState() {
     super.initState();
     _rebuildRows();
+    _scrollController.addListener(_syncScrollThumb);
+  }
+
+  void _syncScrollThumb() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    final canScroll = pos.maxScrollExtent > 80;
+    final fraction =
+        canScroll ? (pos.pixels / pos.maxScrollExtent).clamp(0.0, 1.0) : 0.0;
+    if (canScroll != _canFastScroll ||
+        (fraction - _scrollFraction).abs() > 0.005) {
+      if (mounted) {
+        setState(() {
+          _canFastScroll = canScroll;
+          _scrollFraction = fraction;
+        });
+      }
+    }
   }
 
   @override
@@ -454,6 +561,7 @@ class _TocTabState extends State<_TocTab> {
 
   @override
   void dispose() {
+    _scrollController.removeListener(_syncScrollThumb);
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -568,202 +676,284 @@ class _TocTabState extends State<_TocTab> {
     if (!_scrolledInitial) {
       _scrolledInitial = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _locateCurrent(animate: false);
+        if (mounted) {
+          _locateCurrent(animate: false);
+          _syncScrollThumb();
+        }
       });
     }
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final totalChapters = widget.bookProgress.totalChapters;
+
     return Column(
       children: [
-        // Screenshot 9 top stadium bar: [ 🔍 搜本书 | (目录) ] + locate / reverse
+        // Screenshot 6 full-width symmetric stadium bar: [ 🔍 搜本书 | (目录) ]
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 8, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 38,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(19),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          key: const ValueKey('weread-toc-open-search'),
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: widget.onOpenSearch,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  CupertinoIcons.search,
-                                  size: 16,
-                                  color: palette.secondaryInk,
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    context.ui('搜本书'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      color: palette.secondaryInk,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: palette.pillTrackBg,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: WeReadPressable(
+                    key: const ValueKey('weread-toc-open-search'),
+                    pressedScale: 0.96,
+                    haptic: true,
+                    onTap: widget.onOpenSearch,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            CupertinoIcons.search,
+                            size: 16,
+                            color: palette.secondaryInk,
                           ),
-                        ),
-                      ),
-                      Expanded(
-                        child: InkWell(
-                          key: const ValueKey('weread-toc-filter-toggle'),
-                          borderRadius: BorderRadius.circular(16),
-                          onTap:
-                              () => setState(() {
-                                _showFilterInput = !_showFilterInput;
-                                if (!_showFilterInput && _query.isNotEmpty) {
-                                  _searchController.clear();
-                                  _query = '';
-                                  _rebuildRows();
-                                }
-                              }),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: palette.chromeBg,
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.06),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ],
-                            ),
-                            alignment: Alignment.center,
+                          const SizedBox(width: 6),
+                          Flexible(
                             child: Text(
-                              context.ui('目录'),
+                              context.ui('搜本书'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: palette.ink,
+                                color: palette.secondaryInk,
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                key: const ValueKey('weread-drawer-locate'),
-                tooltip: context.ui('定位当前章节'),
-                icon: Icon(
-                  CupertinoIcons.scope,
-                  size: 18,
-                  color: palette.secondaryInk,
+                Expanded(
+                  child: WeReadPressable(
+                    key: const ValueKey('weread-toc-filter-toggle'),
+                    pressedScale: 0.96,
+                    haptic: true,
+                    onTap:
+                        () => setState(() {
+                          _showFilterInput = !_showFilterInput;
+                          if (!_showFilterInput && _query.isNotEmpty) {
+                            _searchController.clear();
+                            _query = '';
+                            _rebuildRows();
+                          }
+                        }),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: palette.chromeBg,
+                        borderRadius: BorderRadius.circular(17),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: palette.isDark ? 0.24 : 0.06,
+                            ),
+                            blurRadius: 5,
+                            offset: const Offset(0, 1.5),
+                          ),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        context.ui('目录'),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-                onPressed: () {
-                  final currentKey = _currentVolumeKey();
-                  final needsExpand =
-                      currentKey != null &&
-                      _collapsedVolumes.contains(currentKey);
-                  if (_query.isNotEmpty || needsExpand) {
-                    if (_query.isNotEmpty) _searchController.clear();
-                    setState(() {
-                      _query = '';
-                      if (currentKey != null) {
-                        _collapsedVolumes.remove(currentKey);
-                      }
-                      _rebuildRows();
-                    });
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) _locateCurrent(animate: true);
-                    });
-                  } else {
-                    _locateCurrent(animate: true);
-                  }
-                },
-              ),
-              IconButton(
-                key: const ValueKey('weread-drawer-reverse'),
-                tooltip: context.ui(_reversed ? '正序' : '倒序'),
-                icon: Icon(
-                  CupertinoIcons.arrow_up_arrow_down,
-                  size: 17,
-                  color: _reversed ? palette.accent : palette.secondaryInk,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _reversed = !_reversed;
-                    _rebuildRows();
-                  });
-                },
-              ),
-            ],
+              ],
+            ),
           ),
         ),
 
-        if (_showFilterInput)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Container(
-              height: 34,
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(17),
-              ),
-              child: TextField(
-                key: const ValueKey('weread-drawer-search'),
-                controller: _searchController,
-                autofocus: true,
-                onChanged: (value) {
-                  setState(() {
-                    _query = value;
-                    _rebuildRows();
-                  });
-                },
-                style: TextStyle(fontSize: 13, color: palette.ink),
-                decoration: InputDecoration(
-                  hintText: context.ui('筛选章节标题'),
-                  hintStyle: TextStyle(
-                    fontSize: 13,
+        // Slim utility row keeping locate & reverse neatly accessible
+        SizedBox(
+          height: 32,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Row(
+              children: [
+                Text(
+                  '共 $totalChapters 章',
+                  style: TextStyle(
+                    fontSize: 12,
                     color: palette.secondaryInk,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  prefixIcon: Icon(
-                    CupertinoIcons.search,
-                    size: 15,
-                    color: palette.secondaryInk,
-                  ),
-                  suffixIcon:
-                      _query.isNotEmpty
-                          ? GestureDetector(
-                            onTap: () {
-                              _searchController.clear();
-                              setState(() {
-                                _query = '';
-                                _rebuildRows();
-                              });
-                            },
-                            child: Icon(
-                              CupertinoIcons.xmark_circle_fill,
-                              size: 15,
-                              color: palette.secondaryInk,
-                            ),
-                          )
-                          : null,
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
                 ),
-              ),
+                const Spacer(),
+                WeReadPressable(
+                  key: const ValueKey('weread-drawer-locate'),
+                  pressedScale: 0.92,
+                  haptic: true,
+                  onTap: () {
+                    final currentKey = _currentVolumeKey();
+                    final needsExpand =
+                        currentKey != null &&
+                        _collapsedVolumes.contains(currentKey);
+                    if (_query.isNotEmpty || needsExpand) {
+                      if (_query.isNotEmpty) _searchController.clear();
+                      setState(() {
+                        _query = '';
+                        if (currentKey != null) {
+                          _collapsedVolumes.remove(currentKey);
+                        }
+                        _rebuildRows();
+                      });
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _locateCurrent(animate: true);
+                      });
+                    } else {
+                      _locateCurrent(animate: true);
+                    }
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          CupertinoIcons.scope,
+                          size: 14,
+                          color: palette.secondaryInk,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          context.ui('定位'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.secondaryInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                WeReadPressable(
+                  key: const ValueKey('weread-drawer-reverse'),
+                  pressedScale: 0.92,
+                  haptic: true,
+                  onTap: () {
+                    setState(() {
+                      _reversed = !_reversed;
+                      _rebuildRows();
+                    });
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          CupertinoIcons.arrow_up_arrow_down,
+                          size: 13.5,
+                          color:
+                              _reversed ? palette.accent : palette.secondaryInk,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          context.ui(_reversed ? '正序' : '倒序'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight:
+                                _reversed ? FontWeight.w500 : FontWeight.w400,
+                            color:
+                                _reversed
+                                    ? palette.accent
+                                    : palette.secondaryInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
+        ),
+
+        AnimatedSize(
+          duration:
+              reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child:
+              _showFilterInput
+                  ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                    child: Container(
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: palette.pillTrackBg,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: TextField(
+                        key: const ValueKey('weread-drawer-search'),
+                        controller: _searchController,
+                        autofocus: true,
+                        onChanged: (value) {
+                          setState(() {
+                            _query = value;
+                            _rebuildRows();
+                          });
+                        },
+                        style: TextStyle(fontSize: 13, color: palette.ink),
+                        decoration: InputDecoration(
+                          hintText: context.ui('筛选章节标题'),
+                          hintStyle: TextStyle(
+                            fontSize: 13,
+                            color: palette.secondaryInk,
+                          ),
+                          prefixIcon: Icon(
+                            CupertinoIcons.search,
+                            size: 15,
+                            color: palette.secondaryInk,
+                          ),
+                          suffixIcon:
+                              _query.isNotEmpty
+                                  ? GestureDetector(
+                                    onTap: () {
+                                      _searchController.clear();
+                                      setState(() {
+                                        _query = '';
+                                        _rebuildRows();
+                                      });
+                                    },
+                                    child: Icon(
+                                      CupertinoIcons.xmark_circle_fill,
+                                      size: 15,
+                                      color: palette.secondaryInk,
+                                    ),
+                                  )
+                                  : null,
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 9,
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                  : const SizedBox(width: double.infinity),
+        ),
 
         Expanded(
           child:
@@ -777,195 +967,328 @@ class _TocTabState extends State<_TocTab> {
                       ),
                     ),
                   )
-                  : ListView.builder(
-                    controller: _scrollController,
-                    itemCount: _rows.length,
-                    itemBuilder: (context, index) {
-                      final row = _rows[index];
-                      if (row is _TocVolumeRow) {
-                        final canToggle = _query.trim().isEmpty;
-                        return InkWell(
-                          key: ValueKey('weread-toc-vol-${row.key}'),
-                          onTap:
-                              canToggle
-                                  ? () => setState(() {
-                                    if (!_collapsedVolumes.add(row.key)) {
-                                      _collapsedVolumes.remove(row.key);
-                                    }
-                                    _rebuildRows();
-                                  })
-                                  : null,
-                          child: Container(
-                            height: 44,
-                            color: palette.surface.withValues(alpha: 0.65),
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                            alignment: Alignment.centerLeft,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    row.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: palette.secondaryInk,
-                                    ),
-                                  ),
+                  : Stack(
+                    children: [
+                      ListView.builder(
+                        controller: _scrollController,
+                        itemCount: _rows.length,
+                        itemBuilder: (context, index) {
+                          final row = _rows[index];
+                          if (row is _TocVolumeRow) {
+                            final canToggle = _query.trim().isEmpty;
+                            return WeReadPressable(
+                              key: ValueKey('weread-toc-vol-${row.key}'),
+                              pressedScale: 0.99,
+                              onTap:
+                                  canToggle
+                                      ? () => setState(() {
+                                        if (!_collapsedVolumes.add(row.key)) {
+                                          _collapsedVolumes.remove(row.key);
+                                        }
+                                        _rebuildRows();
+                                      })
+                                      : null,
+                              child: Container(
+                                height: 42,
+                                color: palette.surface.withValues(alpha: 0.65),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
                                 ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  '${row.count} 章',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: palette.secondaryInk.withValues(
-                                      alpha: 0.85,
-                                    ),
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                                if (canToggle) ...[
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    row.collapsed
-                                        ? CupertinoIcons.chevron_right
-                                        : CupertinoIcons.chevron_down,
-                                    size: 13,
-                                    color: palette.secondaryInk.withValues(
-                                      alpha: 0.78,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        );
-                      }
-
-                      if (row is _TocCurrentRow) {
-                        return Container(
-                          padding: const EdgeInsets.fromLTRB(36, 10, 18, 12),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: palette.divider.withValues(alpha: 0.55),
-                                width: 0.5,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                CupertinoIcons.book,
-                                size: 15,
-                                color: palette.accent,
-                              ),
-                              const SizedBox(width: 6),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    context.ui('当前读到'),
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: palette.accent,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  GestureDetector(
-                                    key: const ValueKey(
-                                      'weread-toc-current-bookmark',
-                                    ),
-                                    onTap: widget.onToggleBookmark,
-                                    child: Text(
-                                      context.ui(
-                                        row.bookmarked ? '已加书签 · 点击移除' : '添加书签',
+                                alignment: Alignment.centerLeft,
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        row.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.secondaryInk,
+                                        ),
                                       ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${row.count} 章',
                                       style: TextStyle(
                                         fontSize: 11.5,
-                                        color: palette.secondaryInk,
+                                        color: palette.secondaryInk.withValues(
+                                          alpha: 0.85,
+                                        ),
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        );
-                      }
-
-                      final entry = row as _TocChapterRow;
-                      final chapter = entry.chapter;
-                      final cached =
-                          widget.source != SourceId.localEpub &&
-                          isReaderChapterCached(chapter.aid, chapter.cid);
-
-                      return InkWell(
-                        onTap: () => widget.onSelect(chapter),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 54),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: palette.divider.withValues(alpha: 0.55),
-                                width: 0.5,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _highlightedChapterTitle(
-                                  chapter.title,
-                                  _query.trim(),
-                                  palette.ink,
-                                  palette.accent,
-                                  entry.selected,
-                                ),
-                              ),
-                              if (cached) ...[
-                                const SizedBox(width: 8),
-                                Tooltip(
-                                  message: context.ui('已缓存，可离线阅读'),
-                                  child: Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      color: palette.accent.withValues(
-                                        alpha: entry.selected ? 0.9 : 0.45,
+                                    if (canToggle) ...[
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        row.collapsed
+                                            ? CupertinoIcons.chevron_right
+                                            : CupertinoIcons.chevron_down,
+                                        size: 13,
+                                        color: palette.secondaryInk.withValues(
+                                          alpha: 0.78,
+                                        ),
                                       ),
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(width: 8),
-                              Text(
-                                '${entry.number}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: palette.secondaryInk.withValues(
-                                    alpha: 0.78,
-                                  ),
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
+                                    ],
                                   ],
                                 ),
                               ),
-                            ],
+                            );
+                          }
+
+                          if (row is _TocCurrentRow) {
+                            return Container(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              padding: const EdgeInsets.fromLTRB(
+                                12,
+                                10,
+                                0,
+                                12,
+                              ),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: palette.divider.withValues(
+                                      alpha: 0.55,
+                                    ),
+                                    width: 0.5,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 1.5),
+                                    child: Icon(
+                                      CupertinoIcons.book,
+                                      size: 15,
+                                      color: palette.accent,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          context.ui('当前读到'),
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: palette.accent,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        WeReadPressable(
+                                          key: const ValueKey(
+                                            'weread-toc-current-bookmark',
+                                          ),
+                                          pressedScale: 0.94,
+                                          haptic: true,
+                                          onTap: widget.onToggleBookmark,
+                                          child: Text(
+                                            context.ui(
+                                              row.bookmarked
+                                                  ? '已加书签 · 点击移除'
+                                                  : '添加书签',
+                                            ),
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: palette.secondaryInk,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      widget.bookProgress.bookPercentText,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: palette.secondaryInk,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+
+                          final entry = row as _TocChapterRow;
+                          final chapter = entry.chapter;
+                          final cached =
+                              widget.source != SourceId.localEpub &&
+                              isReaderChapterCached(chapter.aid, chapter.cid);
+
+                          return WeReadPressable(
+                            pressedScale: 0.99,
+                            onTap: () => widget.onSelect(chapter),
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 54),
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: palette.divider.withValues(
+                                      alpha: 0.55,
+                                    ),
+                                    width: 0.5,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: _highlightedChapterTitle(
+                                      chapter.title,
+                                      _query.trim(),
+                                      palette.ink,
+                                      palette.accent,
+                                      entry.selected,
+                                    ),
+                                  ),
+                                  if (cached) ...[
+                                    const SizedBox(width: 8),
+                                    Tooltip(
+                                      message: context.ui('已缓存，可离线阅读'),
+                                      child: Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: palette.accent.withValues(
+                                            alpha: entry.selected ? 0.9 : 0.45,
+                                          ),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    '${entry.number}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: palette.secondaryInk.withValues(
+                                        alpha: 0.78,
+                                      ),
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      if (_canFastScroll)
+                        Positioned(
+                          top: 8,
+                          bottom: 8,
+                          right: 3,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              const thumbH = 34.0;
+                              final travel = (constraints.maxHeight - thumbH)
+                                  .clamp(1.0, double.infinity);
+                              return SizedBox(
+                                width: 22,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onVerticalDragUpdate: (d) {
+                                    if (!_scrollController.hasClients) return;
+                                    final nextFrac = ((d.localPosition.dy -
+                                                thumbH / 2) /
+                                            travel)
+                                        .clamp(0.0, 1.0);
+                                    _scrollController.jumpTo(
+                                      nextFrac *
+                                          _scrollController
+                                              .position
+                                              .maxScrollExtent,
+                                    );
+                                  },
+                                  child: Stack(
+                                    children: [
+                                      Positioned(
+                                        top: travel * _scrollFraction,
+                                        right: 1,
+                                        child: Container(
+                                          key: const ValueKey(
+                                            'weread-toc-fast-scroll-thumb',
+                                          ),
+                                          width: 14,
+                                          height: thumbH,
+                                          decoration: BoxDecoration(
+                                            color: palette.chromeBg,
+                                            borderRadius: BorderRadius.circular(
+                                              7,
+                                            ),
+                                            border: Border.all(
+                                              color: palette.divider,
+                                              width: 0.6,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(
+                                                  alpha:
+                                                      palette.isDark
+                                                          ? 0.35
+                                                          : 0.1,
+                                                ),
+                                                blurRadius: 4,
+                                                offset: const Offset(0, 1),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Container(
+                                                width: 6,
+                                                height: 1.2,
+                                                color: palette.secondaryInk
+                                                    .withValues(alpha: 0.65),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Container(
+                                                width: 6,
+                                                height: 1.2,
+                                                color: palette.secondaryInk
+                                                    .withValues(alpha: 0.65),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ),
-                      );
-                    },
+                    ],
                   ),
         ),
       ],
@@ -1178,14 +1501,21 @@ class _NotesAndBookmarksViewState extends State<_NotesAndBookmarksView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Elevated book summary card matching Screenshot 5
+            // Elevated book summary card matching Screenshot 7
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 15, 16, 10),
                 decoration: BoxDecoration(
                   color: palette.chromeBg,
                   borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: palette.cardShadowColor,
+                      blurRadius: 12,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
                 child: Column(
                   children: [
@@ -1215,75 +1545,112 @@ class _NotesAndBookmarksViewState extends State<_NotesAndBookmarksView> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 16.5,
+                                    fontSize: 17,
                                     fontWeight: FontWeight.w600,
                                     color: palette.ink,
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 6),
-                              Text(
-                                '共 ${allNotes.length} 条笔记 · ${allBookmarks.length} 个书签',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: palette.secondaryInk,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              GestureDetector(
-                                key: const ValueKey('weread-notes-open-detail'),
-                                onTap: widget.onOpenReadingDetail,
-                                child: Text.rich(
-                                  TextSpan(
-                                    children: [
-                                      TextSpan(
-                                        text:
-                                            widget.readingTimeText != null &&
-                                                    widget
-                                                        .readingTimeText!
-                                                        .isNotEmpty
-                                                ? '${widget.readingTimeText!} · '
-                                                : '',
-                                        style: TextStyle(
-                                          color: palette.secondaryInk,
-                                        ),
-                                      ),
-                                      TextSpan(
-                                        text: context.ui('阅读明细'),
-                                        style: TextStyle(
-                                          color: palette.accent,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
-                                    style: const TextStyle(fontSize: 12.5),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Icon(
+                                    CupertinoIcons.arrow_right,
+                                    size: 12,
+                                    color: palette.secondaryInk,
                                   ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      '共 ${allNotes.length} 条笔记 · ${allBookmarks.length} 个书签',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: palette.secondaryInk,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 5),
+                              WeReadPressable(
+                                key: const ValueKey('weread-notes-open-detail'),
+                                pressedScale: 0.96,
+                                onTap: widget.onOpenReadingDetail,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      CupertinoIcons.graph_square,
+                                      size: 12.5,
+                                      color: palette.secondaryInk,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text.rich(
+                                        TextSpan(
+                                          children: [
+                                            TextSpan(
+                                              text:
+                                                  widget.readingTimeText !=
+                                                              null &&
+                                                          widget
+                                                              .readingTimeText!
+                                                              .isNotEmpty
+                                                      ? '${widget.readingTimeText!} · '
+                                                      : '',
+                                              style: TextStyle(
+                                                color: palette.secondaryInk,
+                                              ),
+                                            ),
+                                            TextSpan(
+                                              text: context.ui('阅读明细'),
+                                              style: TextStyle(
+                                                color: palette.accent,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ],
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
                         const SizedBox(width: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(5),
-                          child: SizedBox(
-                            width: 48,
-                            height: 66,
-                            child:
-                                widget.novelInfo.imgUrl.isNotEmpty
-                                    ? Image(
-                                      image: CachedImageProvider(
-                                        widget.novelInfo.imgUrl,
-                                        source: widget.source,
-                                      ),
-                                      fit: BoxFit.cover,
-                                      errorBuilder:
-                                          (_, _, _) => _CoverFallback(
-                                            palette: palette,
-                                          ),
-                                    )
-                                    : _CoverFallback(palette: palette),
+                        Container(
+                          width: 54,
+                          height: 74,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(
+                              color: palette.divider,
+                              width: 0.5,
+                            ),
                           ),
+                          clipBehavior: Clip.antiAlias,
+                          child:
+                              widget.novelInfo.imgUrl.isNotEmpty
+                                  ? Image(
+                                    image: CachedImageProvider(
+                                      widget.novelInfo.imgUrl,
+                                      source: widget.source,
+                                    ),
+                                    fit: BoxFit.cover,
+                                    errorBuilder:
+                                        (_, _, _) =>
+                                            _CoverFallback(palette: palette),
+                                  )
+                                  : _CoverFallback(palette: palette),
                         ),
                       ],
                     ),
@@ -1365,52 +1732,64 @@ class _NotesAndBookmarksViewState extends State<_NotesAndBookmarksView> {
               ),
             ),
 
-            if (widget.showNoteSearch)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Container(
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: palette.chromeBg,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: TextField(
-                    key: const ValueKey('weread-notes-search'),
-                    controller: _searchController,
-                    autofocus: true,
-                    onChanged: (v) => setState(() => _query = v),
-                    style: TextStyle(fontSize: 13, color: palette.ink),
-                    decoration: InputDecoration(
-                      hintText: context.ui('搜索划线、想法或章节'),
-                      hintStyle: TextStyle(
-                        fontSize: 13,
-                        color: palette.secondaryInk,
-                      ),
-                      prefixIcon: Icon(
-                        CupertinoIcons.search,
-                        size: 15,
-                        color: palette.secondaryInk,
-                      ),
-                      suffixIcon:
-                          _query.isNotEmpty
-                              ? GestureDetector(
-                                onTap: () {
-                                  _searchController.clear();
-                                  setState(() => _query = '');
-                                },
-                                child: Icon(
-                                  CupertinoIcons.xmark_circle_fill,
-                                  size: 15,
-                                  color: palette.secondaryInk,
-                                ),
-                              )
-                              : null,
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                    ),
-                  ),
-                ),
-              ),
+            AnimatedSize(
+              duration:
+                  MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child:
+                  widget.showNoteSearch
+                      ? Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: Container(
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: palette.chromeBg,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: TextField(
+                            key: const ValueKey('weread-notes-search'),
+                            controller: _searchController,
+                            autofocus: true,
+                            onChanged: (v) => setState(() => _query = v),
+                            style: TextStyle(fontSize: 13, color: palette.ink),
+                            decoration: InputDecoration(
+                              hintText: context.ui('搜索划线、想法或章节'),
+                              hintStyle: TextStyle(
+                                fontSize: 13,
+                                color: palette.secondaryInk,
+                              ),
+                              prefixIcon: Icon(
+                                CupertinoIcons.search,
+                                size: 15,
+                                color: palette.secondaryInk,
+                              ),
+                              suffixIcon:
+                                  _query.isNotEmpty
+                                      ? GestureDetector(
+                                        onTap: () {
+                                          _searchController.clear();
+                                          setState(() => _query = '');
+                                        },
+                                        child: Icon(
+                                          CupertinoIcons.xmark_circle_fill,
+                                          size: 15,
+                                          color: palette.secondaryInk,
+                                        ),
+                                      )
+                                      : null,
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                      : const SizedBox(width: double.infinity),
+            ),
 
             if (widget.subTab == 0) ...[
               // Header row: sort label + 筛选 button matching Screenshot 5
@@ -1474,68 +1853,94 @@ class _NotesAndBookmarksViewState extends State<_NotesAndBookmarksView> {
                   ],
                 ),
               ),
-              if (_showFilters)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () => setState(() => _notesOnly = !_notesOnly),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                _notesOnly
-                                    ? palette.activeChipBg
-                                    : palette.chromeBg,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            context.ui('仅看想法'),
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color:
-                                  _notesOnly
-                                      ? palette.accent
-                                      : palette.secondaryInk,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      for (final color in ReaderMarkColor.values)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: GestureDetector(
-                            onTap:
-                                () => setState(
-                                  () =>
-                                      _colorFilter =
-                                          _colorFilter == color ? null : color,
-                                ),
-                            child: Container(
-                              width: 20,
-                              height: 20,
-                              decoration: BoxDecoration(
-                                color: Color(color.argb),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color:
-                                      _colorFilter == color
-                                          ? palette.ink
-                                          : Colors.transparent,
-                                  width: 2,
+              AnimatedSize(
+                duration:
+                    MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child:
+                    _showFilters
+                        ? Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: Row(
+                            children: [
+                              WeReadPressable(
+                                pressedScale: 0.94,
+                                haptic: true,
+                                onTap:
+                                    () => setState(
+                                      () => _notesOnly = !_notesOnly,
+                                    ),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        _notesOnly
+                                            ? palette.selectedCardBg
+                                            : palette.chromeBg,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color:
+                                          _notesOnly
+                                              ? palette.accent
+                                              : Colors.transparent,
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    context.ui('仅看想法'),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color:
+                                          _notesOnly
+                                              ? palette.accent
+                                              : palette.secondaryInk,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
+                              const SizedBox(width: 8),
+                              for (final color in ReaderMarkColor.values)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: WeReadPressable(
+                                    pressedScale: 0.88,
+                                    haptic: true,
+                                    onTap:
+                                        () => setState(
+                                          () =>
+                                              _colorFilter =
+                                                  _colorFilter == color
+                                                      ? null
+                                                      : color,
+                                        ),
+                                    child: Container(
+                                      width: 20,
+                                      height: 20,
+                                      decoration: BoxDecoration(
+                                        color: Color(color.argb),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color:
+                                              _colorFilter == color
+                                                  ? palette.ink
+                                                  : Colors.transparent,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                        ),
-                    ],
-                  ),
-                ),
+                        )
+                        : const SizedBox(width: double.infinity),
+              ),
               Expanded(
                 child:
                     visibleNotes.isEmpty
@@ -1614,14 +2019,21 @@ class _NotesAndBookmarksViewState extends State<_NotesAndBookmarksView> {
                                   ),
                                 Padding(
                                   padding: const EdgeInsets.only(bottom: 10),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(14),
+                                  child: WeReadPressable(
+                                    pressedScale: 0.985,
                                     onTap: () => widget.onSelectMark(mark),
                                     child: Container(
-                                      padding: const EdgeInsets.all(14),
+                                      padding: const EdgeInsets.all(15),
                                       decoration: BoxDecoration(
                                         color: palette.chromeBg,
                                         borderRadius: BorderRadius.circular(14),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: palette.cardShadowColor,
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ],
                                       ),
                                       child: Column(
                                         crossAxisAlignment:
@@ -1632,8 +2044,8 @@ class _NotesAndBookmarksViewState extends State<_NotesAndBookmarksView> {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Container(
-                                                width: 22,
-                                                height: 22,
+                                                width: 24,
+                                                height: 24,
                                                 margin: const EdgeInsets.only(
                                                   right: 10,
                                                   top: 1,
@@ -1650,7 +2062,7 @@ class _NotesAndBookmarksViewState extends State<_NotesAndBookmarksView> {
                                                   textScaler:
                                                       TextScaler.noScaling,
                                                   style: TextStyle(
-                                                    fontSize: 12,
+                                                    fontSize: 12.5,
                                                     fontWeight: FontWeight.w600,
                                                     color: barColor,
                                                     decoration:
@@ -1669,8 +2081,8 @@ class _NotesAndBookmarksViewState extends State<_NotesAndBookmarksView> {
                                                       TextOverflow.ellipsis,
                                                   accentColor: palette.accent,
                                                   style: TextStyle(
-                                                    fontSize: 14,
-                                                    height: 1.5,
+                                                    fontSize: 14.5,
+                                                    height: 1.55,
                                                     color: palette.ink,
                                                   ),
                                                 ),
@@ -2177,15 +2589,16 @@ class _CardStripAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = selected ? palette.accent : palette.ink;
     return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+      child: WeReadPressable(
+        pressedScale: 0.94,
+        haptic: true,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(vertical: 7),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 19, color: fg),
+              Icon(icon, size: 20, color: fg),
               const SizedBox(height: 4),
               Text(
                 label,
