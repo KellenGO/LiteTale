@@ -828,6 +828,9 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
             }
           },
           builder: (context, state) {
+            final progress = isWeRead && state is HtmlReaderLoaded
+                ? _scrollBookProgress(cubit, state, _scrollFraction.value)
+                : null;
             final reader = ReaderVolumeTurnScope(
               active: state is HtmlReaderLoaded && !_selecting,
               onTurn: _onController,
@@ -1109,7 +1112,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                             ),
                                       ),
                                     ),
-                                  if (isWeRead &&
+                                  if (progress != null &&
                                       state is HtmlReaderLoaded &&
                                       prefs.showReaderFooter)
                                     Positioned(
@@ -1120,11 +1123,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                       child: ValueListenableBuilder<double>(
                                         valueListenable: _scrollFraction,
                                         builder: (_, fraction, _) {
-                                          final bp = _scrollBookProgress(
-                                            cubit,
-                                            state,
-                                            fraction,
-                                          );
+                                          final bp = progress.atFraction(fraction);
                                           final chapterPct =
                                               '本章 ${(fraction * 100).round()}%';
                                           return WeReadReaderFooter(
@@ -1275,7 +1274,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                 ),
                                       ),
                                     ),
-                                  if (isWeRead &&
+                                  if (progress != null &&
                                       state is HtmlReaderLoaded &&
                                       weReadPalette != null) ...[
                                     Positioned(
@@ -1307,7 +1306,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                             (_, _) => _actions(cubit, state, weReadPalette).topBar(
                                               context,
                                               reloadChapter: cubit.reloadCurrentChapter,
-                                              progress: () => _scrollBookProgress(cubit, state, _scrollFraction.value),
+                                              progress: () => progress.atFraction(_scrollFraction.value),
                                               visible: !isFullscreen,
                                               isBookmarked: _isScrollBookmarked(state),
                                               onToggleBookmark: () => _toggleScrollBookmark(state),
@@ -1322,11 +1321,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                       child: ValueListenableBuilder<double>(
                                         valueListenable: _scrollFraction,
                                         builder: (_, fraction, _) {
-                                          final bp = _scrollBookProgress(
-                                            cubit,
-                                            state,
-                                            fraction,
-                                          );
+                                          final bp = progress.atFraction(fraction);
                                           return _actions(cubit, state, weReadPalette).bottomBar(
                                             visible: !isFullscreen,
                                             controller: _weReadChrome,

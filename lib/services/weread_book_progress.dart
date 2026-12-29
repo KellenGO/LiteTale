@@ -12,13 +12,26 @@ class WeReadBookProgress {
     required this.currentCid,
     required double chapterFraction,
   }) : chapters = _flatten(volumes),
-       chapterFraction =
-           chapterFraction.isFinite ? chapterFraction.clamp(0.0, 1.0) : 0.0 {
+       chapterFraction = _clampFraction(chapterFraction) {
     final index = chapters.indexWhere(
       (chapter) => chapter.aid == currentAid && chapter.cid == currentCid,
     );
     chapterIndex = index < 0 ? 0 : index;
   }
+
+  WeReadBookProgress._at(WeReadBookProgress current, double fraction)
+    : chapters = current.chapters,
+      currentAid = current.currentAid,
+      currentCid = current.currentCid,
+      chapterIndex = current.chapterIndex,
+      chapterFraction = _clampFraction(fraction);
+
+  static double _clampFraction(double value) =>
+      value.isFinite ? value.clamp(0.0, 1.0) : 0.0;
+
+  // Scrolling changes only the fraction, not the chapter list or index.
+  WeReadBookProgress atFraction(double fraction) =>
+      fraction == chapterFraction ? this : WeReadBookProgress._at(this, fraction);
 
   final List<Chapter> chapters;
   final String currentAid;
