@@ -1542,4 +1542,138 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeReadCatalogDrawer NotesTab supports keyword search, time/chapter sort toggle, and full filter reset',
+    (tester) async {
+      final palette = WeReadChromePalette.resolve(
+        paperColor: const Color(0xFFFFFFFF),
+        textColor: const Color(0xFF262626),
+        isDark: false,
+      );
+      final memory = <String, String>{};
+      final store = ReaderMarkStore(
+        read: (k) async => memory[k] ?? '',
+        write: (k, v) async => memory[k] = v,
+      );
+      addTearDown(store.dispose);
+
+      // Save note in chapter 1 first (older), then chapter 2 (newer) so
+      // 按时间 puts 第二章 first and 按章节 flips 第一章 first!
+      final locCh1 = ReaderMarkLocation(
+        (aid: '1', cid: 'c1'),
+        '第一章',
+        ReaderMarkAxis.text,
+        5,
+      );
+      final locCh2 = ReaderMarkLocation(
+        (aid: '1', cid: 'c2'),
+        '第二章',
+        ReaderMarkAxis.text,
+        10,
+      );
+      await tester.runAsync(() async {
+        await store.saveHighlight(
+          '1',
+          locCh1,
+          quote: '列车穿过雪原',
+          color: ReaderMarkColor.blue,
+          style: ReaderMarkStyle.underline,
+          note: '令人印象深刻的开场',
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await store.saveHighlight(
+          '1',
+          locCh2,
+          quote: '夜晚的银河闪烁',
+          color: ReaderMarkColor.yellow,
+          style: ReaderMarkStyle.highlight,
+        );
+      });
+
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  key: const ValueKey('open-notes-search-sort-test'),
+                  onPressed:
+                      () => showWeReadCatalogDrawer(
+                        context,
+                        novelInfo: _sampleNovel(),
+                        source: SourceId.wenku8,
+                        volumes: _sampleVolumes('1'),
+                        currentAid: '1',
+                        currentCid: 'c1',
+                        bookProgress: WeReadBookProgress(
+                          volumes: _sampleVolumes('1'),
+                          currentAid: '1',
+                          currentCid: 'c1',
+                          chapterFraction: 0.2,
+                        ),
+                        palette: palette,
+                        markStore: store,
+                        bookId: '1',
+                        isCurrentBookmarked: false,
+                        onToggleCurrentBookmark: () async {},
+                        initialTab: 1,
+                      ),
+                  child: const Text('notes'),
+                ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('open-notes-search-sort-test')));
+      await tester.pumpAndSettle();
+
+      // Default sort is recent (c2 newer than c1 -> 第二章 above 第一章)
+      expect(find.text('按时间'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('第二章')).dy,
+        lessThan(tester.getTopLeft(find.text('第一章')).dy),
+      );
+
+      // Toggle to 按章节 -> 第一章 flips above 第二章!
+      await tester.tap(find.byKey(const ValueKey('weread-notes-sort')));
+      await tester.pumpAndSettle();
+      expect(find.text('按章节'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('第一章')).dy,
+        lessThan(tester.getTopLeft(find.text('第二章')).dy),
+      );
+
+      // Search excerpt keyword filters to 第二章 only
+      await tester.enterText(
+        find.byKey(const ValueKey('weread-notes-search')),
+        '银河',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('第二章'), findsOneWidget);
+      expect(find.text('第一章'), findsNothing);
+
+      // Search note text filters to 第一章 only
+      await tester.enterText(
+        find.byKey(const ValueKey('weread-notes-search')),
+        '开场',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('第一章'), findsOneWidget);
+      expect(find.text('第二章'), findsNothing);
+
+      // Unmatched query shows empty state + 清除筛选 resets search & restores all
+      await tester.enterText(
+        find.byKey(const ValueKey('weread-notes-search')),
+        '不存在的词',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('无筛选结果'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('weread-notes-clear-filter')));
+      await tester.pumpAndSettle();
+      expect(find.text('第一章'), findsOneWidget);
+      expect(find.text('第二章'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

@@ -380,6 +380,7 @@ class _WeReadCatalogDrawerState extends State<_WeReadCatalogDrawer> {
                     1 => _NotesTab(
                       store: widget.markStore,
                       bookId: widget.bookId,
+                      volumes: widget.volumes,
                       palette: palette,
                       pageNumberForMark: widget.pageNumberForMark,
                       onSelect:
@@ -848,10 +849,13 @@ Widget _highlightedChapterTitle(
   );
 }
 
+enum _NotesSortMode { recent, chapter }
+
 class _NotesTab extends StatefulWidget {
   const _NotesTab({
     required this.store,
     required this.bookId,
+    required this.volumes,
     required this.palette,
     required this.onSelect,
     this.pageNumberForMark,
@@ -859,6 +863,7 @@ class _NotesTab extends StatefulWidget {
 
   final ReaderMarkStore store;
   final String bookId;
+  final List<Volume> volumes;
   final WeReadChromePalette palette;
   final ValueChanged<ReaderMark> onSelect;
   final int? Function(ReaderMark)? pageNumberForMark;
@@ -868,12 +873,85 @@ class _NotesTab extends StatefulWidget {
 }
 
 class _NotesTabState extends State<_NotesTab> {
+  final _searchController = TextEditingController();
+  String _query = '';
   ReaderMarkColor? _colorFilter;
   bool _notesOnly = false;
+  _NotesSortMode _sortMode = _NotesSortMode.recent;
+  late Map<ReaderMarkChapter, int> _chapterOrder = _buildChapterOrder(
+    widget.volumes,
+  );
+
+  static Map<ReaderMarkChapter, int> _buildChapterOrder(List<Volume> volumes) {
+    final map = <ReaderMarkChapter, int>{};
+    var index = 0;
+    for (final volume in volumes) {
+      for (final chapter in volume.chapters) {
+        map.putIfAbsent((aid: chapter.aid, cid: chapter.cid), () => index++);
+      }
+    }
+    return map;
+  }
+
+  @override
+  void didUpdateWidget(covariant _NotesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.volumes, widget.volumes)) {
+      _chapterOrder = _buildChapterOrder(widget.volumes);
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Widget _highlightedText({
+    required String text,
+    required String query,
+    required TextStyle style,
+    required Color accentColor,
+    int? maxLines,
+    TextOverflow? overflow,
+  }) {
+    if (query.isEmpty) {
+      return Text(text, maxLines: maxLines, overflow: overflow, style: style);
+    }
+    final lowerText = text.toLowerCase();
+    final lowerQuery = query.toLowerCase();
+    final spans = <TextSpan>[];
+    var cursor = 0;
+    while (cursor < text.length) {
+      final hit = lowerText.indexOf(lowerQuery, cursor);
+      if (hit < 0) {
+        spans.add(TextSpan(text: text.substring(cursor)));
+        break;
+      }
+      if (hit > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, hit)));
+      }
+      final end = (hit + lowerQuery.length).clamp(hit, text.length);
+      spans.add(
+        TextSpan(
+          text: text.substring(hit, end),
+          style: TextStyle(color: accentColor, fontWeight: FontWeight.w600),
+        ),
+      );
+      cursor = end;
+    }
+    return RichText(
+      maxLines: maxLines,
+      overflow: overflow ?? TextOverflow.clip,
+      text: TextSpan(style: style, children: spans),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = widget.palette;
+    final trimmedQuery = _query.trim();
+    final needle = trimmedQuery.toLowerCase();
     return ListenableBuilder(
       listenable: widget.store,
       builder: (context, _) {
@@ -888,14 +966,151 @@ class _NotesTabState extends State<_NotesTab> {
                 return false;
               }
               if (_notesOnly && mark.note.trim().isEmpty) return false;
+              if (needle.isNotEmpty) {
+                final excerpt =
+                    mark.encodedQuote
+                        ? ''
+                        : readerMarkExcerpt(mark.quote, encoded: false)
+                            .toLowerCase();
+                final note = mark.note.toLowerCase();
+                final title = mark.location.title.toLowerCase();
+                if (!excerpt.contains(needle) &&
+                    !note.contains(needle) &&
+                    !title.contains(needle)) {
+                  return false;
+                }
+              }
               return true;
             }).toList();
 
+        if (_sortMode == _NotesSortMode.chapter) {
+          visible.sort((a, b) {
+            final orderA = _chapterOrder[a.location.chapter] ?? 1 << 20;
+            final orderB = _chapterOrder[b.location.chapter] ?? 1 << 20;
+            final byChapter = orderA.compareTo(orderB);
+            if (byChapter != 0) return byChapter;
+            final byOffset = a.location.offset.compareTo(b.location.offset);
+            if (byOffset != 0) return byOffset;
+            return a.createdAt.compareTo(b.createdAt);
+          });
+        } else {
+          visible.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        }
+
         return Column(
           children: [
-            if (all.isNotEmpty)
+            if (all.isNotEmpty) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 12, 6),
+                padding: const EdgeInsets.fromLTRB(14, 10, 12, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: TextField(
+                          key: const ValueKey('weread-notes-search'),
+                          controller: _searchController,
+                          onChanged: (value) => setState(() => _query = value),
+                          style: TextStyle(fontSize: 12.5, color: palette.ink),
+                          decoration: InputDecoration(
+                            hintText: context.ui('搜索划线或想法'),
+                            hintStyle: TextStyle(
+                              fontSize: 12.5,
+                              color: palette.secondaryInk,
+                            ),
+                            prefixIcon: Icon(
+                              CupertinoIcons.search,
+                              size: 14,
+                              color: palette.secondaryInk,
+                            ),
+                            suffixIcon:
+                                _query.isNotEmpty
+                                    ? GestureDetector(
+                                      onTap: () {
+                                        _searchController.clear();
+                                        setState(() => _query = '');
+                                      },
+                                      child: Icon(
+                                        CupertinoIcons.xmark_circle_fill,
+                                        size: 14,
+                                        color: palette.secondaryInk,
+                                      ),
+                                    )
+                                    : null,
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 7,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      key: const ValueKey('weread-notes-sort'),
+                      onTap:
+                          () => setState(
+                            () =>
+                                _sortMode =
+                                    _sortMode == _NotesSortMode.recent
+                                        ? _NotesSortMode.chapter
+                                        : _NotesSortMode.recent,
+                          ),
+                      child: Container(
+                        height: 32,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color:
+                              _sortMode == _NotesSortMode.chapter
+                                  ? palette.activeChipBg
+                                  : palette.chipBg,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        alignment: Alignment.center,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              CupertinoIcons.arrow_up_arrow_down,
+                              size: 12,
+                              color:
+                                  _sortMode == _NotesSortMode.chapter
+                                      ? palette.accent
+                                      : palette.secondaryInk,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              context.ui(
+                                _sortMode == _NotesSortMode.chapter
+                                    ? '按章节'
+                                    : '按时间',
+                              ),
+                              textScaler: MediaQuery.textScalerOf(
+                                context,
+                              ).clamp(maxScaleFactor: 1.2),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color:
+                                    _sortMode == _NotesSortMode.chapter
+                                        ? palette.accent
+                                        : palette.secondaryInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 12, 6),
                 child: Row(
                   children: [
                     GestureDetector(
@@ -1007,6 +1222,7 @@ class _NotesTabState extends State<_NotesTab> {
                   ],
                 ),
               ),
+            ],
             Expanded(
               child:
                   visible.isEmpty
@@ -1029,6 +1245,8 @@ class _NotesTabState extends State<_NotesTab> {
                                 ),
                                 onPressed:
                                     () => setState(() {
+                                      _searchController.clear();
+                                      _query = '';
                                       _colorFilter = null;
                                       _notesOnly = false;
                                     }),
@@ -1090,10 +1308,12 @@ class _NotesTabState extends State<_NotesTab> {
                                           ),
                                         ),
                                         Expanded(
-                                          child: Text(
-                                            excerpt,
+                                          child: _highlightedText(
+                                            text: excerpt,
+                                            query: trimmedQuery,
                                             maxLines: 3,
                                             overflow: TextOverflow.ellipsis,
+                                            accentColor: palette.accent,
                                             style: TextStyle(
                                               fontSize: 13.5,
                                               height: 1.45,
@@ -1116,8 +1336,10 @@ class _NotesTabState extends State<_NotesTab> {
                                         color: palette.chromeBg,
                                         borderRadius: BorderRadius.circular(7),
                                       ),
-                                      child: Text(
-                                        mark.note.trim(),
+                                      child: _highlightedText(
+                                        text: mark.note.trim(),
+                                        query: trimmedQuery,
+                                        accentColor: palette.accent,
                                         style: TextStyle(
                                           fontSize: 12.5,
                                           height: 1.4,
