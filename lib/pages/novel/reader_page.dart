@@ -145,9 +145,16 @@ class ReaderPage extends StatefulWidget {
   State<ReaderPage> createState() => _ReaderPageState();
 }
 
+class _AutoReadState {
+  bool active = false;
+  bool paused = false;
+  bool showBar = false;
+}
+
 class _ReaderPageState extends State<ReaderPage> {
   // Lives above _ReaderView's ObjectKey so font-size / keyboard repagination
   // preserves the open WeRead sub-panel and Jump-Back anchor seamlessly.
+  final _autoRead = _AutoReadState();
   final _weReadChrome = WeReadChromeController();
 
   @override
@@ -364,6 +371,7 @@ class _ReaderPageState extends State<ReaderPage> {
                         markStore: markStore,
                         panelContext: context,
                         weReadChrome: _weReadChrome,
+                        autoRead: _autoRead,
                         onSwitchReaderType: onSwitchReaderType,
                         allowScrollMode: widget.allowScrollMode,
                       ),
@@ -387,6 +395,7 @@ class _ReaderView extends StatefulWidget {
   final ReaderMarkStore? markStore;
   final BuildContext panelContext;
   final WeReadChromeController weReadChrome;
+  final _AutoReadState autoRead;
   final ValueChanged<ReaderType>? onSwitchReaderType;
   final bool allowScrollMode;
 
@@ -397,6 +406,7 @@ class _ReaderView extends StatefulWidget {
     required this.bookId,
     required this.panelContext,
     required this.weReadChrome,
+    required this.autoRead,
     this.markStore,
     this.onSwitchReaderType,
     this.allowScrollMode = true,
@@ -429,10 +439,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   WeReadChromeController get _weReadChrome => widget.weReadChrome;
   final _brightnessSession = WeReadBrightnessSession();
   Timer? _autoReadTimer;
-  double _autoReadElapsedMs = 0;
-  bool _autoReadActive = false;
-  bool _autoReadPaused = false;
-  bool _showAutoReadBar = false;
+  final _elapsedMs = ValueNotifier<double>(0);
   bool _brightnessInitialized = false;
   bool _selecting = false;
   int _markPaintRevision = 0;
@@ -499,6 +506,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     _markPaintRevision = _chapterMarksRevision();
     unawaited(_marks.store.load(_marks.book).catchError((Object _) {}));
     WidgetsBinding.instance.addObserver(this);
+    if (widget.autoRead.active) _ensureAutoReadTimer();
     setKeepScreenUpOnReading(
       this,
       useWeReadIosReader(context)
@@ -558,7 +566,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     if (!useWeReadIosReader(context)) return;
     if (state != AppLifecycleState.resumed) {
       unawaited(_brightnessSession.restore(resetOriginal: false));
-      _autoReadElapsedMs = 0;
+      _elapsedMs.value = 0;
     } else {
       final settings = weReadSettingsOf(context, listen: false);
       unawaited(
@@ -574,6 +582,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _autoReadTimer?.cancel();
+    _elapsedMs.dispose();
     _brightnessSession.dispose();
     _hardwareTurns.dispose();
     _pageController.dispose();
@@ -592,10 +601,10 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       cubit.toggleControls();
     }
     setState(() {
-      _autoReadActive = true;
-      _autoReadPaused = false;
-      _showAutoReadBar = false;
-      _autoReadElapsedMs = 0;
+      widget.autoRead.active = true;
+      widget.autoRead.paused = false;
+      widget.autoRead.showBar = false;
+      _elapsedMs.value = 0;
     });
     _ensureAutoReadTimer();
   }
@@ -605,10 +614,10 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     _autoReadTimer = null;
     if (mounted) {
       setState(() {
-        _autoReadActive = false;
-        _autoReadPaused = false;
-        _showAutoReadBar = false;
-        _autoReadElapsedMs = 0;
+        widget.autoRead.active = false;
+        widget.autoRead.paused = false;
+        widget.autoRead.showBar = false;
+        _elapsedMs.value = 0;
       });
     }
   }
@@ -616,12 +625,12 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   void _ensureAutoReadTimer() {
     _autoReadTimer?.cancel();
     _autoReadTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      if (!mounted || !_autoReadActive || _autoReadPaused) return;
+      if (!mounted || !widget.autoRead.active || widget.autoRead.paused) return;
       final cubit = context.read<ReaderCubit>();
       if (_selecting ||
           _isTurning ||
           cubit.state.showControls ||
-          _showAutoReadBar ||
+          widget.autoRead.showBar ||
           ModalRoute.of(context)?.isCurrent == false) {
         return;
       }
@@ -629,26 +638,26 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
       final durationMs =
           weReadSettingsOf(context, listen: false).autoPageTurnSeconds * 1000;
-      final next = _autoReadElapsedMs + 100;
+      final next = _elapsedMs.value + 100;
       if (next >= durationMs) {
-        setState(() => _autoReadElapsedMs = 0);
+        _elapsedMs.value = 0;
         if (_viewIndex < _viewCount - 1) {
           _turnPage(1);
         } else {
           _handleBoundaryTurn(1);
         }
       } else {
-        setState(() => _autoReadElapsedMs = next);
+        _elapsedMs.value = next;
       }
     });
   }
 
   void _handleMenuTap() {
     if (_marks.clear()) return;
-    if (_autoReadActive) {
+    if (widget.autoRead.active) {
       setState(() {
-        _showAutoReadBar = !_showAutoReadBar;
-        _autoReadElapsedMs = 0;
+        widget.autoRead.showBar = !widget.autoRead.showBar;
+        _elapsedMs.value = 0;
       });
       return;
     }
@@ -1500,7 +1509,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                     weReadSettings.pullDownBookmark &&
                     !state.showControls &&
                     !_selecting &&
-                    !_autoReadActive,
+                    !widget.autoRead.active,
                 isBookmarked: isBookmarked,
                 showCornerRibbon: !state.showControls && !_selecting,
                 palette: weReadPalette,
@@ -1588,26 +1597,27 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                             ),
                       ),
                     ),
-                  if (isWeRead && _autoReadActive && !_showAutoReadBar)
+                  if (isWeRead && widget.autoRead.active && !widget.autoRead.showBar)
                     Positioned(
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      child: WeReadAutoReadProgressLine(
-                        progress:
-                            _autoReadElapsedMs /
-                            (weReadSettings.autoPageTurnSeconds * 1000),
-                        color: weReadPalette!.accent,
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _elapsedMs,
+                        builder: (_, elapsed, _) => WeReadAutoReadProgressLine(
+                          progress: elapsed / (weReadSettings.autoPageTurnSeconds * 1000),
+                          color: weReadPalette!.accent,
+                        ),
                       ),
                     ),
-                  if (isWeRead && _autoReadActive && _showAutoReadBar)
+                  if (isWeRead && widget.autoRead.active && widget.autoRead.showBar)
                     Positioned(
                       left: 0,
                       right: 0,
                       bottom: 0,
                       child: WeReadAutoReadBar(
                         palette: weReadPalette!,
-                        paused: _autoReadPaused,
+                        paused: widget.autoRead.paused,
                         speedLabel:
                             '每页 ${weReadSettings.autoPageTurnSeconds.round()} 秒',
                         value: weReadSettings.autoPageTurnSeconds,
@@ -1617,7 +1627,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                           _updateWeReadSettings(
                             (c) => c.copyWith(autoPageTurnSeconds: v),
                           );
-                          setState(() => _autoReadElapsedMs = 0);
+                          _elapsedMs.value = 0;
                         },
                         onDecrease: () {
                           _updateWeReadSettings(
@@ -1625,7 +1635,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                               autoPageTurnSeconds: c.autoPageTurnSeconds - 1,
                             ),
                           );
-                          setState(() => _autoReadElapsedMs = 0);
+                          _elapsedMs.value = 0;
                         },
                         onIncrease: () {
                           _updateWeReadSettings(
@@ -1633,11 +1643,11 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                               autoPageTurnSeconds: c.autoPageTurnSeconds + 1,
                             ),
                           );
-                          setState(() => _autoReadElapsedMs = 0);
+                          _elapsedMs.value = 0;
                         },
                         onTogglePause:
                             () => setState(
-                              () => _autoReadPaused = !_autoReadPaused,
+                              () => widget.autoRead.paused = !widget.autoRead.paused,
                             ),
                         onExit: _stopAutoRead,
                       ),

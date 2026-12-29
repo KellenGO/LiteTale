@@ -286,6 +286,17 @@ void main() {
         await tester.pumpAndSettle();
         expect(loaded().currentPageIndex, greaterThanOrEqualTo(2));
 
+        if (!isLocal) {
+          cubit.onPageChanged(loaded().pages.length - 1);
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(seconds: 3));
+          await tester.pumpAndSettle();
+          expect(loaded().cid, 'c2');
+          await tester.pump(const Duration(seconds: 3));
+          await tester.pumpAndSettle();
+          expect(loaded().currentPageIndex, 1);
+        }
+
         // Tap center shows AutoReadBar, tap exit
         await tester.tapAt(const Offset(195, 422));
         await tester.pumpAndSettle();
