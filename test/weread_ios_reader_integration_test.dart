@@ -364,11 +364,16 @@ void main() {
       expect(readerType.state, ReaderType.html);
       expect(find.byType(HtmlReaderPage), findsOneWidget);
 
-      // Ensure controls are open in scroll mode -> switch back to 平移 (paginated)
-      if (find.byKey(const ValueKey('weread-tab-font')).evaluate().isEmpty) {
+      // Ensure controls are open in scroll mode -> jump to c1 via Prev chapter
+      // WITHOUT scrolling, then switch back to 平移 (paginated) and confirm c1 persists!
+      if (find.byKey(const ValueKey('weread-tab-progress')).evaluate().isEmpty) {
         await tester.tapAt(const Offset(195, 422));
         await tester.pumpAndSettle();
       }
+      await tester.tap(find.byKey(const ValueKey('weread-tab-progress')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-prev-chapter')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('weread-tab-font')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('weread-turn-slide')));
@@ -377,7 +382,7 @@ void main() {
       expect(find.byType(ReaderPage), findsOneWidget);
       final cubit =
           tester.element(find.byType(ReaderCoverView)).read<ReaderCubit>();
-      expect((cubit.state as ReaderLoaded).cid, 'c2');
+      expect((cubit.state as ReaderLoaded).cid, 'c1');
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 300));

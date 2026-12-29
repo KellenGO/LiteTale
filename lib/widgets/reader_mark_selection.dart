@@ -66,7 +66,9 @@ class ReaderMarkSelection extends ValueNotifier<ReaderTextSelection?> {
   int get intent => _intent;
 
   Rect? get _view {
-    final box = viewport.currentContext?.findRenderObject();
+    final context = viewport.currentContext;
+    if (context == null || !context.mounted) return null;
+    final box = context.findRenderObject();
     return box is RenderBox && box.hasSize
         ? box.localToGlobal(Offset.zero) & box.size
         : null;
@@ -394,7 +396,9 @@ class _MarkedRegionState extends State<ReaderMarkedRegion> {
 
   final _key = GlobalKey();
   _MarkRenderBox? get box {
-    final render = _key.currentContext?.findRenderObject();
+    final context = _key.currentContext;
+    if (!mounted || context == null || !context.mounted) return null;
+    final render = context.findRenderObject();
     return render is _MarkRenderBox && render.attached && render.hasSize
         ? render
         : null;

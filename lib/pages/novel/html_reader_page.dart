@@ -169,6 +169,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
   bool _showAutoReadBar = false;
   bool _selecting = false;
   int _jumpRevision = 0;
+  int _lastVisibleOffset = 0;
   bool _progressScheduled = false;
   bool _restoringOffset = false;
   bool _leaving = false;
@@ -279,6 +280,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     final cubit = context.read<HtmlReaderCubit>();
     final location = _marks.visiblePosition(0, _topInset);
     if (location != null) {
+      _lastVisibleOffset = location.offset;
       cubit.recordVisibleOffset(
         location.chapter.aid,
         location.chapter.cid,
@@ -533,14 +535,14 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
       );
 
   bool _isScrollBookmarked(HtmlReaderLoaded loaded) {
-    final current = _currentScrollLocation(loaded);
+    final chapter = (aid: loaded.aid, cid: loaded.cid);
     return _marks.store
         .marks(_marks.book)
         .any(
           (mark) =>
               mark.isBookmark &&
-              mark.location.chapter == current.chapter &&
-              (mark.location.offset - current.offset).abs() < 240,
+              mark.location.chapter == chapter &&
+              (mark.location.offset - _lastVisibleOffset).abs() < 240,
         );
   }
 
@@ -897,11 +899,23 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
             if (state is! HtmlReaderLoaded) {
               _restoringOffset = false;
               if (_landing != null) setState(() => _landing = null);
-            } else if (state.initialOffset > 0 &&
-                state.parsedContent.isNotEmpty) {
-              unawaited(
-                _restoreOffset(state, state.initialOffset, ++_jumpRevision),
-              );
+            } else {
+              _lastVisibleOffset = state.initialOffset;
+              widget.onPositionChanged?.call((
+                aid: state.aid,
+                cid: state.cid,
+                title: state.title,
+                page: null,
+                textOffset: state.initialOffset,
+                sourceOffset: state.initialOffset,
+              ));
+              if (state.initialOffset > 0 && state.parsedContent.isNotEmpty) {
+                unawaited(
+                  _restoreOffset(state, state.initialOffset, ++_jumpRevision),
+                );
+              } else if (_scrollFraction.value != 0) {
+                _scrollFraction.value = 0;
+              }
             }
           },
           builder: (context, state) {
