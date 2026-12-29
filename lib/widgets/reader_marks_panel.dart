@@ -336,6 +336,7 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
             : colors.primary;
     final bounds = boxes.reduce((a, b) => a.expandToInclude(b));
     final media = MediaQuery.of(context);
+    final arrowBelow = bounds.top >= media.padding.top + 114;
     return Stack(
       key: const ValueKey('reader-text-selection'),
       fit: StackFit.expand,
@@ -356,13 +357,13 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
             builder:
                 (_, scale, child) => Transform.scale(
                   alignment:
-                      bounds.top > 106
+                      arrowBelow
                           ? Alignment.bottomCenter
                           : Alignment.topCenter,
                   scale: scale,
                   child: child,
                 ),
-            child: _menu(context, target, saved, arrowBelow: bounds.top >= media.padding.top + 114),
+            child: _menu(context, target, saved, arrowBelow: arrowBelow),
           ),
         ),
       ],

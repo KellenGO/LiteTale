@@ -90,6 +90,7 @@ class WeReadAutoReadBar extends StatelessWidget {
                       _RoundControl(
                         key: const ValueKey('weread-auto-dec'),
                         icon: CupertinoIcons.minus,
+                        semanticLabel: context.ui('减速'),
                         palette: palette,
                         onTap: onDecrease,
                       ),
@@ -118,6 +119,7 @@ class WeReadAutoReadBar extends StatelessWidget {
                       _RoundControl(
                         key: const ValueKey('weread-auto-inc'),
                         icon: CupertinoIcons.plus,
+                        semanticLabel: context.ui('加速'),
                         palette: palette,
                         onTap: onIncrease,
                       ),
@@ -153,26 +155,33 @@ class _RoundControl extends StatelessWidget {
   const _RoundControl({
     super.key,
     required this.icon,
+    required this.semanticLabel,
     required this.palette,
     required this.onTap,
   });
 
   final IconData icon;
+  final String semanticLabel;
   final WeReadChromePalette palette;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          color: palette.chipBg,
-          shape: BoxShape.circle,
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: palette.chipBg,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 14, color: palette.ink),
         ),
-        child: Icon(icon, size: 14, color: palette.ink),
       ),
     );
   }
@@ -194,20 +203,24 @@ class _ActionPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        decoration: BoxDecoration(
-          color: accent ? palette.activeChipBg : palette.chipBg,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: accent ? palette.accent : palette.ink,
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.25,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color: accent ? palette.activeChipBg : palette.chipBg,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: accent ? palette.accent : palette.ink,
+            ),
           ),
         ),
       ),

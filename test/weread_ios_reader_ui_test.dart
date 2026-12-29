@@ -1096,4 +1096,156 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeReadPullBookmarkHost cancels mid-drag disable, SelectionPopover fits narrow widths, AutoReadBar fits SE 1.4x, and MoreSheet confirms typography reset inline',
+    (tester) async {
+      final palette = WeReadChromePalette.resolve(
+        paperColor: const Color(0xFFFFFFFF),
+        textColor: const Color(0xFF262626),
+        isDark: false,
+      );
+
+      // 1. Pull bookmark cancels cleanly if disabled mid-drag
+      var toggles = 0;
+      final enabled = ValueNotifier<bool>(true);
+      addTearDown(enabled.dispose);
+      await tester.pumpWidget(
+        _buildHost(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: enabled,
+            builder:
+                (_, value, _) => WeReadPullBookmarkHost(
+                  enabled: value,
+                  isBookmarked: false,
+                  palette: palette,
+                  onToggleBookmark: () async => toggles++,
+                  child: const SizedBox.expand(key: ValueKey('pull-canvas')),
+                ),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(const Offset(200, 120));
+      await gesture.moveBy(const Offset(0, 100));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('weread-pull-bookmark-ribbon')),
+        findsOneWidget,
+      );
+      enabled.value = false;
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(toggles, 0);
+      expect(
+        find.byKey(const ValueKey('weread-pull-bookmark-ribbon')),
+        findsNothing,
+      );
+
+      // 2. SelectionPopover respects tight maxWidth (280pt) without overflowing
+      await tester.pumpWidget(
+        _buildHost(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 280),
+              child: WeReadSelectionPopover(
+                activeColor: ReaderMarkColor.green,
+                activeStyle: ReaderMarkStyle.underline,
+                hasExisting: false,
+                existingNote: '',
+                encoded: false,
+                busy: false,
+                onHighlight: (_, _) {},
+                onRemove: () {},
+                onCopy: () {},
+                onNote: () {},
+                onSearch: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // 3. AutoReadBar fits cleanly at 320x568 with 1.4x text scale
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 568),
+            textScaler: TextScaler.linear(1.4),
+          ),
+          child: _buildHost(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: WeReadAutoReadBar(
+                palette: palette,
+                paused: false,
+                speedLabel: '每页 8 秒',
+                value: 8,
+                min: 3,
+                max: 60,
+                onSpeedChanged: (_) {},
+                onDecrease: () {},
+                onIncrease: () {},
+                onTogglePause: () {},
+                onExit: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // 4. MoreSheet shows inline confirmation after reset typography
+      var resetCount = 0;
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  key: const ValueKey('open-more-test'),
+                  onPressed:
+                      () => showWeReadMoreSheet(
+                        context,
+                        novelInfo: _sampleNovel(),
+                        source: SourceId.wenku8,
+                        palette: palette,
+                        bookProgress: WeReadBookProgress(
+                          volumes: _sampleVolumes('1'),
+                          currentAid: '1',
+                          currentCid: 'c1',
+                          chapterFraction: 0.25,
+                        ),
+                        readSettings: () => const WeReadReaderSettings(),
+                        onUpdateSettings: (_) {},
+                        readPreferences: () => const SettingsPreferences(),
+                        onUpdatePreferences: (_) {},
+                        readPageEffect: () => ReaderPageEffect.slide,
+                        onSetPageEffect: (_) {},
+                        onStartAutoRead: () {},
+                        onExportNotes: () {},
+                        onResetTypography: () async => resetCount++,
+                        onLayoutChanged: () async {},
+                      ),
+                  child: const Text('open'),
+                ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open-more-test')));
+      await tester.pumpAndSettle();
+      final resetFinder = find.byKey(const ValueKey('weread-reset-typography'));
+      await tester.ensureVisible(resetFinder);
+      await tester.tap(resetFinder);
+      await tester.pump();
+      expect(resetCount, 1);
+      expect(find.text('已恢复默认排版'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1700));
+      expect(find.text('恢复默认排版'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

@@ -444,8 +444,8 @@ class WeReadSelectionPopover extends StatelessWidget {
       ),
     );
 
-    return SizedBox(
-      width: 344,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 344),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

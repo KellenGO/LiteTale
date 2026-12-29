@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:wild/cubits/reader_curl_cubit.dart';
@@ -122,6 +124,14 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
   late WeReadReaderSettings _settings = widget.readSettings();
   late SettingsPreferences _prefs = widget.readPreferences();
   late ReaderPageEffect _effect = widget.readPageEffect();
+  bool _resetDone = false;
+  Timer? _resetTimer;
+
+  @override
+  void dispose() {
+    _resetTimer?.cancel();
+    super.dispose();
+  }
 
   void _updateWeRead(
     WeReadReaderSettings Function(WeReadReaderSettings current) change, {
@@ -487,11 +497,15 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
                         key: const ValueKey('weread-reset-typography'),
                         onTap: () async {
                           await widget.onResetTypography();
-                          if (context.mounted) {
-                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                              SnackBar(content: Text(context.ui('已恢复默认排版'))),
-                            );
-                          }
+                          if (!mounted) return;
+                          _resetTimer?.cancel();
+                          setState(() => _resetDone = true);
+                          _resetTimer = Timer(
+                            const Duration(milliseconds: 1600),
+                            () {
+                              if (mounted) setState(() => _resetDone = false);
+                            },
+                          );
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -501,13 +515,23 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
                           child: Row(
                             children: [
                               Text(
-                                context.ui('恢复默认排版'),
+                                context.ui(
+                                  _resetDone ? '已恢复默认排版' : '恢复默认排版',
+                                ),
                                 style: TextStyle(
                                   fontSize: 14,
                                   color: palette.accent,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
+                              if (_resetDone) ...[
+                                const SizedBox(width: 6),
+                                Icon(
+                                  CupertinoIcons.checkmark_circle_fill,
+                                  size: 16,
+                                  color: palette.accent,
+                                ),
+                              ],
                             ],
                           ),
                         ),

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:wild/l10n/app_strings.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 
 /// Wraps a paginated reading canvas so dragging vertically downward pulls
@@ -52,6 +53,14 @@ class _WeReadPullBookmarkHostState extends State<WeReadPullBookmarkHost>
   double _reboundStart = 0;
   bool _armed = false;
   bool _dragging = false;
+
+  @override
+  void didUpdateWidget(covariant WeReadPullBookmarkHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.enabled && !widget.enabled && _dragging) {
+      _finishDrag(cancelled: true);
+    }
+  }
 
   @override
   void dispose() {
@@ -108,10 +117,11 @@ class _WeReadPullBookmarkHostState extends State<WeReadPullBookmarkHost>
       1.0,
     );
     final safeTop = MediaQuery.paddingOf(context).top;
-    final label =
-        widget.isBookmarked
-            ? (_armed ? '松手移除书签' : '下拉移除书签')
-            : (_armed ? '松手添加书签' : '下拉添加书签');
+    final label = context.ui(
+      widget.isBookmarked
+          ? (_armed ? '松手移除书签' : '下拉移除书签')
+          : (_armed ? '松手添加书签' : '下拉添加书签'),
+    );
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
