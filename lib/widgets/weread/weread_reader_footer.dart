@@ -15,7 +15,9 @@ class WeReadReaderFooter extends StatefulWidget {
     required this.color,
     this.layout,
     this.horizontalPadding = 22,
+    this.rightHorizontalPadding,
     this.bottomPadding,
+    this.backgroundColor,
     this.showBatteryAndTime = true,
     this.fontFamily = appFontFamily,
     this.now,
@@ -26,7 +28,9 @@ class WeReadReaderFooter extends StatefulWidget {
   final Color color;
   final ReaderViewportLayout? layout;
   final double horizontalPadding;
+  final double? rightHorizontalPadding;
   final double? bottomPadding;
+  final Color? backgroundColor;
   final bool showBatteryAndTime;
   final String fontFamily;
   final DateTime Function()? now;
@@ -108,8 +112,13 @@ class _WeReadReaderFooterState extends State<WeReadReaderFooter>
         '${_time.hour.toString().padLeft(2, '0')}:'
         '${_time.minute.toString().padLeft(2, '0')}';
     final mediaPadding = MediaQuery.paddingOf(context);
-    final left = widget.layout?.insets.left ?? widget.horizontalPadding;
-    final right = widget.layout?.insets.right ?? widget.horizontalPadding;
+    final left =
+        widget.layout?.insets.left ??
+        (mediaPadding.left + widget.horizontalPadding);
+    final right =
+        widget.layout?.insets.right ??
+        (mediaPadding.right +
+            (widget.rightHorizontalPadding ?? widget.horizontalPadding));
     final bottom =
         widget.layout?.footerBottom ??
         widget.bottomPadding ??
@@ -117,49 +126,74 @@ class _WeReadReaderFooterState extends State<WeReadReaderFooter>
     final height = widget.layout?.footerHeight ?? 18;
     final muted = widget.color.withValues(alpha: 0.48);
 
-    return IgnorePointer(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(left, 0, right, bottom),
-        child: SizedBox(
-          height: height,
-          child: DefaultTextStyle(
-            style: TextStyle(
-              color: muted,
-              fontFamily: widget.fontFamily,
-              fontFamilyFallback: const [appFontFamily],
-              fontSize: 11,
-              height: 1.2,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            child: Row(
-              textDirection: TextDirection.ltr,
-              children: [
-                if (widget.showBatteryAndTime) ...[
-                  Text(clock, key: const ValueKey('reader-clock')),
-                  if (_battery case final battery?) ...[
-                    const SizedBox(width: 6),
-                    WeReadBatteryGlyph(
-                      level: battery.level,
-                      charging: battery.charging,
-                      color: muted,
-                    ),
-                  ],
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Text(
-                    widget.pageLabel,
-                    key: const ValueKey('reader-page-number'),
-                    textAlign: TextAlign.right,
+    final content = Padding(
+      padding: EdgeInsets.fromLTRB(
+        left,
+        widget.backgroundColor == null ? 0 : 10,
+        right,
+        bottom,
+      ),
+      child: SizedBox(
+        height: height,
+        child: DefaultTextStyle(
+          style: TextStyle(
+            color: muted,
+            fontFamily: widget.fontFamily,
+            fontFamilyFallback: const [appFontFamily],
+            fontSize: 11,
+            height: 1.2,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          child: Row(
+            textDirection: TextDirection.ltr,
+            children: [
+              if (widget.showBatteryAndTime) ...[
+                Text(clock, key: const ValueKey('reader-clock')),
+                if (_battery case final battery?) ...[
+                  const SizedBox(width: 6),
+                  WeReadBatteryGlyph(
+                    level: battery.level,
+                    charging: battery.charging,
+                    color: muted,
                   ),
-                ),
+                ],
+                const SizedBox(width: 12),
               ],
-            ),
+              Expanded(
+                child: Text(
+                  widget.pageLabel,
+                  key: const ValueKey('reader-page-number'),
+                  textAlign: TextAlign.right,
+                ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+
+    final bg = widget.backgroundColor;
+    return IgnorePointer(
+      child:
+          bg == null
+              ? content
+              : DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    stops: const [0, 0.72, 1],
+                    colors: [
+                      bg,
+                      bg.withValues(alpha: 0.94),
+                      bg.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+                child: content,
+              ),
     );
   }
 }

@@ -1502,11 +1502,14 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                 color: textColor,
                                 showBatteryAndTime:
                                     weReadSettings.showBatteryAndTime,
-                                fontFamily:
-                                    context
-                                        .read<FontSettingsCubit>()
-                                        .state
-                                        .readerFamily,
+                                fontFamily: resolveWeReadReaderFontFamily(
+                                  preset: weReadSettings.readerFontPreset,
+                                  fallbackFamily:
+                                      context
+                                          .read<FontSettingsCubit>()
+                                          .state
+                                          .readerFamily,
+                                ),
                               )
                               : ReaderFooter(
                                 layout: widget.state.layout,

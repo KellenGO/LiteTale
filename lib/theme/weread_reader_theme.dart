@@ -1,8 +1,30 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:wild/theme/app_fonts.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart' show usesAppleGlass;
 
 /// Whether the active platform should render the WeRead-style iOS reader UI.
 bool useWeReadIosReader(BuildContext context) => usesAppleGlass;
+
+/// Resolves the requested reader font family when WeRead presets are active.
+/// Returns [chapterFont] first, then honors explicit `system` or `default`
+/// presets (overriding any custom imported font), and falls back to
+/// [fallbackFamily] for `custom` or non-WeRead platforms (`preset == null`).
+String resolveWeReadReaderFontFamily({
+  required String? preset,
+  required String fallbackFamily,
+  String? chapterFont,
+  bool? isApplePlatform,
+}) {
+  if (chapterFont != null) return chapterFont;
+  if (preset == 'system') {
+    final apple = isApplePlatform ?? (Platform.isIOS || Platform.isMacOS);
+    return apple ? 'PingFang SC' : 'sans-serif';
+  }
+  if (preset == 'default') return appFontFamily;
+  return fallbackFamily;
+}
 
 /// Curated WeRead (微信读书) paper and chrome palette preset.
 class WeReadPaperTheme {

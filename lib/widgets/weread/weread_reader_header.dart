@@ -10,6 +10,7 @@ class WeReadReaderHeader extends StatelessWidget {
     required this.color,
     required this.horizontalPadding,
     required this.topOffset,
+    this.rightHorizontalPadding,
     this.backgroundColor,
     this.fontFamily = appFontFamily,
   });
@@ -17,6 +18,7 @@ class WeReadReaderHeader extends StatelessWidget {
   final String title;
   final Color color;
   final double horizontalPadding;
+  final double? rightHorizontalPadding;
   final double topOffset;
   final Color? backgroundColor;
   final String fontFamily;
@@ -26,9 +28,9 @@ class WeReadReaderHeader extends StatelessWidget {
     final padding = MediaQuery.paddingOf(context);
     final header = Padding(
       padding: EdgeInsets.fromLTRB(
-        horizontalPadding,
+        padding.left + horizontalPadding,
         padding.top + topOffset,
-        horizontalPadding,
+        padding.right + (rightHorizontalPadding ?? horizontalPadding),
         6,
       ),
       child: Text(

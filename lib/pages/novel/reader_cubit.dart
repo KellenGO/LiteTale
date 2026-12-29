@@ -32,6 +32,7 @@ import 'package:wild/pages/novel/bottom_bar_height_cubit.dart';
 import 'package:wild/pages/novel/left_padding_cubit.dart';
 import 'package:wild/pages/novel/right_padding_cubit.dart';
 import 'package:wild/cubits/font_settings_cubit.dart';
+import 'package:wild/theme/weread_reader_theme.dart';
 
 class ReaderCubit extends Cubit<ReaderState> {
   EpubCssReader? _cssReader;
@@ -1067,11 +1068,11 @@ class ReaderCubit extends Cubit<ReaderState> {
     );
     final chapterFont = chapter == null ? _sourceFont : chapter.fontFamily;
     final preset = fontPreset?.call();
-    final requestedFamily =
-        chapterFont ??
-        (preset == 'system' && fontSettingsCubit.state.reader == null
-            ? (Platform.isIOS || Platform.isMacOS ? 'PingFang SC' : 'sans-serif')
-            : fontSettingsCubit.state.resolveReaderFamily(chapterFont));
+    final requestedFamily = resolveWeReadReaderFontFamily(
+      preset: preset,
+      fallbackFamily: fontSettingsCubit.state.resolveReaderFamily(chapterFont),
+      chapterFont: chapterFont,
+    );
     final fontFamily = readerFamilyForText(
       requestedFamily,
       content,

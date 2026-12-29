@@ -34,6 +34,7 @@ import 'package:wild/widgets/weread/weread_more_sheet.dart';
 import 'package:wild/widgets/weread/weread_progress_panel.dart';
 import 'package:wild/widgets/weread/weread_pull_bookmark_host.dart';
 import 'package:wild/widgets/weread/weread_reader_footer.dart';
+import 'package:wild/widgets/weread/weread_reader_header.dart';
 import 'package:wild/widgets/weread/weread_search_sheet.dart';
 import 'package:wild/widgets/weread/weread_selection_menu.dart';
 import 'package:wild/widgets/weread/weread_theme_panel.dart';
@@ -1672,6 +1673,69 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('第一章'), findsOneWidget);
       expect(find.text('第二章'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadReaderHeader and scroll-mode WeReadReaderFooter respect landscape notch safe areas and render fade gradient',
+    (tester) async {
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(844, 390),
+            padding: EdgeInsets.only(left: 47, right: 47, top: 0, bottom: 21),
+          ),
+          child: _buildHost(
+            child: Stack(
+              children: [
+                const Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: WeReadReaderHeader(
+                    title: '第一章 景观标题',
+                    color: Color(0xFF262626),
+                    backgroundColor: Color(0xFFFFFFFF),
+                    horizontalPadding: 20,
+                    rightHorizontalPadding: 24,
+                    topOffset: 4,
+                  ),
+                ),
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: WeReadReaderFooter(
+                    pageLabel: '本章 42% · 全书 12.0%',
+                    color: const Color(0xFF262626),
+                    backgroundColor: const Color(0xFFFFFFFF),
+                    horizontalPadding: 20,
+                    rightHorizontalPadding: 24,
+                    now: () => DateTime(2026, 12, 29, 13, 30),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final headerRect = tester.getRect(find.text('第一章 景观标题'));
+      final clockRect = tester.getRect(find.byKey(const ValueKey('reader-clock')));
+      final pageRect = tester.getRect(
+        find.byKey(const ValueKey('reader-page-number')),
+      );
+      expect(headerRect.left, greaterThanOrEqualTo(47 + 20));
+      expect(headerRect.right, lessThanOrEqualTo(844 - 47 - 24));
+      expect(clockRect.left, greaterThanOrEqualTo(47 + 20));
+      expect(pageRect.right, lessThanOrEqualTo(844 - 47 - 24));
       expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),

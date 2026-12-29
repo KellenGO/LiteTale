@@ -1221,17 +1221,32 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                       child: WeReadReaderHeader(
                                         title: state.title,
                                         color: textColor,
-                                        backgroundColor: backgroundColor,
+                                        backgroundColor:
+                                            backgroundImagePath == null
+                                                ? backgroundColor
+                                                : null,
                                         horizontalPadding:
                                             context
-                                                .read<LeftPaddingCubit>()
+                                                .watch<LeftPaddingCubit>()
+                                                .state,
+                                        rightHorizontalPadding:
+                                            context
+                                                .watch<RightPaddingCubit>()
                                                 .state,
                                         topOffset: 4,
                                         fontFamily:
-                                            context
-                                                .read<FontSettingsCubit>()
-                                                .state
-                                                .readerFamily,
+                                            resolveWeReadReaderFontFamily(
+                                              preset:
+                                                  weReadSettings
+                                                      .readerFontPreset,
+                                              fallbackFamily:
+                                                  context
+                                                      .watch<
+                                                        FontSettingsCubit
+                                                      >()
+                                                      .state
+                                                      .readerFamily,
+                                            ),
                                       ),
                                     ),
                                   if (isWeRead &&
@@ -1260,18 +1275,34 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                       .progressDisplay,
                                             ),
                                             color: textColor,
+                                            backgroundColor:
+                                                backgroundImagePath == null
+                                                    ? backgroundColor
+                                                    : null,
                                             horizontalPadding:
                                                 context
-                                                    .read<LeftPaddingCubit>()
+                                                    .watch<LeftPaddingCubit>()
+                                                    .state,
+                                            rightHorizontalPadding:
+                                                context
+                                                    .watch<RightPaddingCubit>()
                                                     .state,
                                             showBatteryAndTime:
                                                 weReadSettings
                                                     .showBatteryAndTime,
                                             fontFamily:
-                                                context
-                                                    .read<FontSettingsCubit>()
-                                                    .state
-                                                    .readerFamily,
+                                                resolveWeReadReaderFontFamily(
+                                                  preset:
+                                                      weReadSettings
+                                                          .readerFontPreset,
+                                                  fallbackFamily:
+                                                      context
+                                                          .watch<
+                                                            FontSettingsCubit
+                                                          >()
+                                                          .state
+                                                          .readerFamily,
+                                                ),
                                           );
                                         },
                                       ),
@@ -2024,15 +2055,11 @@ class _ReaderContent extends StatelessWidget {
             ? weReadSettingsOf(context).readerFontPreset
             : null;
     final reader = context.read<HtmlReaderCubit>().state;
-    final requestedFamily =
-        reader is HtmlReaderLoaded
-            ? (reader.sourceFont ??
-                (weReadPreset == 'system' && fontSettingsState.reader == null
-                    ? (Platform.isIOS || Platform.isMacOS
-                        ? 'PingFang SC'
-                        : 'sans-serif')
-                    : readerFamily))
-            : readerFamily;
+    final requestedFamily = resolveWeReadReaderFontFamily(
+      preset: weReadPreset,
+      fallbackFamily: readerFamily,
+      chapterFont: reader is HtmlReaderLoaded ? reader.sourceFont : null,
+    );
     final fontFamily =
         reader is HtmlReaderLoaded
             ? readerFamilyForText(
@@ -2079,36 +2106,225 @@ class _ReaderContent extends StatelessWidget {
                                           View.of(context),
                                         ).padding.bottom;
 
-                                    final footer = [
-                                      ...[
-                                        const SizedBox(height: 32),
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            AppButton.text(
-                                              onPressed: onPreviousChapter,
-                                              child: Text(
-                                                context.ui('上一章'),
-                                                style: TextStyle(
-                                                  color: textColor,
-                                                ),
+                                    final footer =
+                                        useWeReadIosReader(context) &&
+                                                reader is HtmlReaderLoaded
+                                            ? [
+                                              Builder(
+                                                builder: (context) {
+                                                  final palette =
+                                                      WeReadChromePalette.resolve(
+                                                        paperColor:
+                                                            isDarkMode
+                                                                ? theme
+                                                                    .darkBackgroundColor
+                                                                : theme
+                                                                    .lightBackgroundColor,
+                                                        textColor: textColor,
+                                                        isDark: isDarkMode,
+                                                      );
+                                                  final bp = WeReadBookProgress(
+                                                    volumes:
+                                                        context
+                                                            .read<
+                                                              HtmlReaderCubit
+                                                            >()
+                                                            .initialVolumes,
+                                                    currentAid: reader.aid,
+                                                    currentCid: reader.cid,
+                                                    chapterFraction: 1.0,
+                                                  );
+                                                  return Padding(
+                                                    key: const ValueKey(
+                                                      'weread-scroll-chapter-footer',
+                                                    ),
+                                                    padding: EdgeInsets.only(
+                                                      top: 32,
+                                                      bottom: bottomPad + 48,
+                                                    ),
+                                                    child: Column(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Row(
+                                                          children: [
+                                                            Expanded(
+                                                              child: Divider(
+                                                                color:
+                                                                    palette
+                                                                        .divider,
+                                                                thickness: 0.6,
+                                                              ),
+                                                            ),
+                                                            Padding(
+                                                              padding:
+                                                                  const EdgeInsets.symmetric(
+                                                                    horizontal:
+                                                                        12,
+                                                                  ),
+                                                              child: Text(
+                                                                context.ui(
+                                                                  bp.hasNext
+                                                                      ? '本章完'
+                                                                      : '全书已读完',
+                                                                ),
+                                                                style: TextStyle(
+                                                                  fontSize: 12,
+                                                                  color:
+                                                                      palette
+                                                                          .secondaryInk,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                            Expanded(
+                                                              child: Divider(
+                                                                color:
+                                                                    palette
+                                                                        .divider,
+                                                                thickness: 0.6,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 16,
+                                                        ),
+                                                        Row(
+                                                          children: [
+                                                            OutlinedButton(
+                                                              onPressed:
+                                                                  bp.hasPrevious
+                                                                      ? onPreviousChapter
+                                                                      : null,
+                                                              style: OutlinedButton.styleFrom(
+                                                                foregroundColor:
+                                                                    palette.ink,
+                                                                disabledForegroundColor:
+                                                                    palette
+                                                                        .secondaryInk
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.45,
+                                                                        ),
+                                                                side: BorderSide(
+                                                                  color:
+                                                                      palette
+                                                                          .divider,
+                                                                ),
+                                                                shape:
+                                                                    const StadiumBorder(),
+                                                                padding:
+                                                                    const EdgeInsets.symmetric(
+                                                                      horizontal:
+                                                                          16,
+                                                                      vertical:
+                                                                          10,
+                                                                    ),
+                                                              ),
+                                                              child: Text(
+                                                                context.ui(
+                                                                  '上一章',
+                                                                ),
+                                                                style:
+                                                                    const TextStyle(
+                                                                      fontSize:
+                                                                          13,
+                                                                    ),
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                              width: 12,
+                                                            ),
+                                                            Expanded(
+                                                              child: FilledButton(
+                                                                onPressed:
+                                                                    bp.hasNext
+                                                                        ? onNextChapter
+                                                                        : null,
+                                                                style: FilledButton.styleFrom(
+                                                                  backgroundColor:
+                                                                      palette
+                                                                          .accent,
+                                                                  foregroundColor:
+                                                                      Colors
+                                                                          .white,
+                                                                  disabledBackgroundColor:
+                                                                      palette
+                                                                          .chipBg,
+                                                                  disabledForegroundColor:
+                                                                      palette
+                                                                          .secondaryInk,
+                                                                  shape:
+                                                                      const StadiumBorder(),
+                                                                  padding:
+                                                                      const EdgeInsets.symmetric(
+                                                                        horizontal:
+                                                                            16,
+                                                                        vertical:
+                                                                            10,
+                                                                      ),
+                                                                ),
+                                                                child: Text(
+                                                                  bp.hasNext
+                                                                      ? '下一章 · ${bp.nextChapter!.title}'
+                                                                      : context.ui(
+                                                                        '已是最后一章',
+                                                                      ),
+                                                                  maxLines: 1,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis,
+                                                                  style:
+                                                                      const TextStyle(
+                                                                        fontSize:
+                                                                            13,
+                                                                        fontWeight:
+                                                                            FontWeight
+                                                                                .w500,
+                                                                      ),
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  );
+                                                },
                                               ),
-                                            ),
-                                            AppButton.text(
-                                              onPressed: onNextChapter,
-                                              child: Text(
-                                                context.ui('下一章'),
-                                                style: TextStyle(
-                                                  color: textColor,
+                                            ]
+                                            : [
+                                              ...[
+                                                const SizedBox(height: 32),
+                                                Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment
+                                                          .spaceBetween,
+                                                  children: [
+                                                    AppButton.text(
+                                                      onPressed:
+                                                          onPreviousChapter,
+                                                      child: Text(
+                                                        context.ui('上一章'),
+                                                        style: TextStyle(
+                                                          color: textColor,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    AppButton.text(
+                                                      onPressed: onNextChapter,
+                                                      child: Text(
+                                                        context.ui('下一章'),
+                                                        style: TextStyle(
+                                                          color: textColor,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 32),
-                                      ],
-                                    ];
+                                                const SizedBox(height: 32),
+                                              ],
+                                            ];
 
                                     return BlocBuilder<
                                       LeftPaddingCubit,

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/cubits/weread_reader_settings_cubit.dart';
 import 'package:wild/services/weread_book_progress.dart';
 import 'package:wild/src/rust/wenku8/models.dart';
+import 'package:wild/theme/app_fonts.dart';
 import 'package:wild/theme/reader_paper_presets.dart' show wcagContrastRatio;
 import 'package:wild/theme/weread_reader_theme.dart';
 
@@ -252,6 +253,55 @@ void main() {
 
       // Clear resets to empty
       expect(s.clearSearchQueries().recentSearchQueries, isEmpty);
+    });
+
+    test('resolveWeReadReaderFontFamily honors explicit presets over custom font', () {
+      expect(
+        resolveWeReadReaderFontFamily(
+          preset: 'default',
+          fallbackFamily: 'CustomUserFont',
+        ),
+        appFontFamily,
+      );
+      expect(
+        resolveWeReadReaderFontFamily(
+          preset: 'system',
+          fallbackFamily: 'CustomUserFont',
+          isApplePlatform: true,
+        ),
+        'PingFang SC',
+      );
+      expect(
+        resolveWeReadReaderFontFamily(
+          preset: 'system',
+          fallbackFamily: 'CustomUserFont',
+          isApplePlatform: false,
+        ),
+        'sans-serif',
+      );
+      expect(
+        resolveWeReadReaderFontFamily(
+          preset: 'custom',
+          fallbackFamily: 'CustomUserFont',
+        ),
+        'CustomUserFont',
+      );
+      expect(
+        resolveWeReadReaderFontFamily(
+          preset: null,
+          fallbackFamily: 'CustomUserFont',
+        ),
+        'CustomUserFont',
+      );
+      expect(
+        resolveWeReadReaderFontFamily(
+          preset: 'system',
+          fallbackFamily: 'CustomUserFont',
+          chapterFont: 'BookEmbeddedFont',
+          isApplePlatform: true,
+        ),
+        'BookEmbeddedFont',
+      );
     });
   });
 }
