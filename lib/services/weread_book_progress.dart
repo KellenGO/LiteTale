@@ -41,12 +41,16 @@ class WeReadBookProgress {
       hasPrevious ? chapters[chapterIndex - 1] : null;
   Chapter? get nextChapter => hasNext ? chapters[chapterIndex + 1] : null;
 
-  double get bookFraction {
-    final total = math.max(1, chapters.length);
-    return ((chapterIndex + chapterFraction) / total).clamp(0.0, 1.0);
-  }
+  double _fractionAt(double fraction) =>
+      ((chapterIndex + fraction.clamp(0.0, 1.0)) / math.max(1, totalChapters))
+          .clamp(0.0, 1.0);
 
-  String get bookPercentText => '${(bookFraction * 100).toStringAsFixed(1)}%';
+  double get bookFraction => _fractionAt(chapterFraction);
+
+  String percentAt(double fraction) =>
+      '${(_fractionAt(fraction) * 100).toStringAsFixed(1)}%';
+
+  String get bookPercentText => percentAt(chapterFraction);
 
   String formatFooterLabel({
     required String chapterPageText,

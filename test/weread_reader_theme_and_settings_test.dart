@@ -154,6 +154,9 @@ void main() {
       expect(progress.totalChapters, 4);
       expect(progress.chapterIndex, 1);
       expect(progress.bookFraction, closeTo(1.5 / 4, 0.0001));
+      expect(progress.percentAt(0), '25.0%');
+      expect(progress.percentAt(0.75), '43.8%');
+      expect(progress.percentAt(1), '50.0%');
       expect(progress.bookPercentText, '37.5%');
       expect(progress.previousChapter?.cid, 'c1');
       expect(progress.nextChapter?.cid, 'c3');

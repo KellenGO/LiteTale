@@ -309,13 +309,15 @@ class _WeReadProgressPanelState extends State<WeReadProgressPanel> {
       final pct = (idx / math.max(1, total) * 100).toStringAsFixed(1);
       return '第 ${idx + 1}/$total 章 · $pct%';
     }
+    final book = widget.bookProgress;
     if (widget.chapterFractionOverride != null) {
       final pct = (value.clamp(0.0, 1.0) * 100).round();
-      return '本章 $pct% · 全书 ${widget.bookProgress.bookPercentText}';
+      return '本章 $pct% · 全书 ${book.percentAt(value)}';
     }
     final count = math.max(1, widget.chapterCount);
     final page = value.round().clamp(0, count - 1) + 1;
-    return '第 $page/$count ${widget.chapterUnit} · 全书 ${widget.bookProgress.bookPercentText}';
+    final fraction = count == 1 ? 1.0 : (page - 1) / (count - 1);
+    return '第 $page/$count ${widget.chapterUnit} · 全书 ${book.percentAt(fraction)}';
   }
 
   @override
