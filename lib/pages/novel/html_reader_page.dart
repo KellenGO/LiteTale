@@ -12,7 +12,7 @@ import 'package:wild/pages/novel/novel_downloading_page.dart';
 import 'package:wild/pages/novel/reader_route.dart' show ReaderPositionSnapshot;
 import 'package:wild/pages/novel/reader_type_cubit.dart';
 import 'package:wild/sources/source_api.dart' as source_api;
-import 'package:wild/services/ios_device_reader_bridge.dart';
+import 'package:wild/pages/novel/reader_display_session.dart';
 import 'package:wild/services/weread_book_progress.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 import 'package:wild/widgets/weread/weread_auto_read_bar.dart';
@@ -62,7 +62,6 @@ import 'package:wild/cubits/reader_background_cubit.dart';
 import 'package:wild/widgets/cached_image.dart';
 import 'package:wild/pages/novel/fullscreen_cubit.dart';
 import 'package:wild/cubits/screen_keep_on.dart';
-import 'package:wild/cubits/screen_up_on_reading_property.dart' show currentScreenUpOnReading;
 import 'package:wild/pages/novel/auto_scroll_cubit.dart';
 import 'package:wild/pages/novel/auto_scroll_config_cubit.dart';
 import 'package:wild/utils/controller_event.dart';
@@ -73,7 +72,6 @@ import 'package:wild/services/epub/local_epub_library.dart';
 import 'package:wild/cubits/font_settings_cubit.dart';
 import 'dart:io';
 import 'package:wild/settings/reading_session_scope.dart';
-import 'package:wild/settings/reading_statistics.dart';
 import 'dart:async';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:wild/models/reader_mark.dart';
@@ -167,9 +165,8 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
   late final FrameAutoScroller _autoScroller;
   late final ReaderMarkSelection _marks;
   final _weReadChrome = WeReadChromeController();
-  final _brightnessSession = WeReadBrightnessSession();
+  late final ReaderDisplaySession _display;
   final _scrollFraction = ValueNotifier<double>(0);
-  bool _brightnessInitialized = false;
   bool _showAutoReadBar = false;
   bool _selecting = false;
   int _jumpRevision = 0;
@@ -182,12 +179,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
   @override
   void initState() {
     super.initState();
-    setKeepScreenUpOnReading(
-      this,
-      useWeReadIosReader(context)
-          ? weReadSettingsOf(context, listen: false).keepScreenOn
-          : currentScreenUpOnReading,
-    );
+    _display = ReaderDisplaySession(context);
     _scrollController = ScrollController(keepScrollOffset: false);
     final cubit = context.read<HtmlReaderCubit>();
     _marks = ReaderMarkSelection(
@@ -239,13 +231,12 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
 
   @override
   void dispose() {
-    setKeepScreenUpOnReading(this, false);
     setKeepScreenUpOnScroll(false);
     WidgetsBinding.instance.removeObserver(this);
     _autoScroller.dispose();
     _scrollController.dispose();
     _weReadChrome.dispose();
-    _brightnessSession.dispose();
+    _display.dispose();
     _scrollFraction.dispose();
     _marks.dispose();
 
@@ -509,23 +500,12 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _display.onLifecycle(state);
     if (state != AppLifecycleState.resumed) {
       _stopAutoScroll();
       _saveVisiblePosition();
       unawaited(ReadingProgressQueue.instance.flushBounded());
-      if (useWeReadIosReader(context)) {
-        unawaited(_brightnessSession.restore(resetOriginal: false));
-      }
     } else {
-      if (useWeReadIosReader(context)) {
-        final settings = weReadSettingsOf(context, listen: false);
-        unawaited(
-          _brightnessSession.apply(
-            followSystem: settings.followSystemBrightness,
-            brightness: settings.brightness,
-          ),
-        );
-      }
       if (context.read<AutoScrollCubit>().state) {
         _startAutoScroll();
       }
@@ -613,40 +593,6 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     }
   }
 
-  void _updateWeReadSettings(
-    WeReadReaderSettings Function(WeReadReaderSettings) change,
-  ) {
-    final cubit = weReadSettingsCubitOf(context);
-    if (cubit == null) return;
-    unawaited(cubit.update(change));
-    final next = cubit.state;
-    setKeepScreenUpOnReading(this, next.keepScreenOn);
-    unawaited(
-      _brightnessSession.apply(
-        followSystem: next.followSystemBrightness,
-        brightness: next.brightness,
-      ),
-    );
-  }
-
-  Future<void> _applyWeReadTheme(WeReadPaperTheme preset) async {
-    final themeCubit = context.read<ThemeCubit>();
-    await themeCubit.setThemeMode(
-      preset.dark ? ReaderThemeMode.dark : ReaderThemeMode.light,
-    );
-    await themeCubit.updatePaperColors(
-      dark: preset.dark,
-      background: preset.paper,
-      text: preset.ink,
-    );
-    _updateWeReadSettings(
-      (current) =>
-          preset.dark
-              ? current.copyWith(lastDarkPaperId: preset.id)
-              : current.copyWith(lastLightPaperId: preset.id),
-    );
-  }
-
   void _switchReaderType(ReaderType target) {
     _saveVisiblePosition();
     final handler = widget.onSwitchReaderType;
@@ -655,20 +601,6 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
       return;
     }
     context.read<ReaderTypeCubit>().updateType(target);
-  }
-
-  String? _readingTimeText(BuildContext context, String aid) {
-    final stats = context.read<ReadingStatisticsCubit?>();
-    if (stats == null) return null;
-    final seconds = stats.state.events.fold<int>(
-      0,
-      (sum, event) =>
-          event.bookId == aid &&
-                  event.kind == ReadingStatisticsEventKind.duration
-              ? sum + event.seconds
-              : sum,
-    );
-    return formatWeReadBookReadingTime(seconds);
   }
 
   Future<void> _jumpToScrollOffset(
@@ -696,18 +628,12 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     await _restoreOffset(state, offset, revision);
   }
 
-  WeReadBookReadingStats _bookStats(BuildContext context, String aid) {
-    final stats = context.read<ReadingStatisticsCubit?>();
-    if (stats == null) return const WeReadBookReadingStats.empty();
-    return computeWeReadBookStats(stats.state.events, aid);
-  }
-
   Future<void> _openReadingDetail(
     HtmlReaderCubit cubit,
     HtmlReaderLoaded loaded,
     WeReadChromePalette palette,
   ) async {
-    final stats = _bookStats(context, loaded.aid);
+    final stats = weReadBookStats(context, loaded.aid);
     final noteCount =
         _marks.store.marks(_marks.book).where((m) => !m.isBookmark).length;
     final settings = weReadSettingsOf(context, listen: false);
@@ -721,7 +647,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
       noteCount: noteCount,
       currentReadState: settings.bookReadStates[loaded.aid],
       onSelectReadState:
-          (state) => _updateWeReadSettings(
+          (state) => _display.update(
             (c) => c.withBookReadState(loaded.aid, state),
           ),
       onOpenNotes:
@@ -737,7 +663,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     WeReadChromePalette palette, {
     int initialTab = 0,
   }) async {
-    final stats = _bookStats(context, loaded.aid);
+    final stats = weReadBookStats(context, loaded.aid);
     final action = await showWeReadCatalogDrawer(
       context,
       novelInfo: cubit.novelInfo,
@@ -811,9 +737,9 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
       recentQueries:
           weReadSettingsOf(context, listen: false).recentSearchQueries,
       onRecordQuery:
-          (q) => _updateWeReadSettings((c) => c.withSearchQuery(q)),
+          (q) => _display.update((c) => c.withSearchQuery(q)),
       onClearRecentQueries:
-          () => _updateWeReadSettings((c) => c.clearSearchQueries()),
+          () => _display.update((c) => c.clearSearchQueries()),
     );
     if (match == null || !mounted || cubit.isClosed) return;
     _captureScrollJumpAnchor(loaded);
@@ -950,18 +876,6 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
         final isWeRead = useWeReadIosReader(context);
         final weReadSettings =
             isWeRead ? weReadSettingsOf(context) : const WeReadReaderSettings();
-        if (isWeRead && !_brightnessInitialized) {
-          _brightnessInitialized = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            unawaited(
-              _brightnessSession.apply(
-                followSystem: weReadSettings.followSystemBrightness,
-                brightness: weReadSettings.brightness,
-              ),
-            );
-          });
-        }
         final weReadPalette =
             isWeRead
                 ? WeReadChromePalette.resolve(
@@ -1353,7 +1267,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                   if (isWeRead)
                                     Positioned.fill(
                                       child: ListenableBuilder(
-                                        listenable: _brightnessSession,
+                                        listenable: _display.brightness,
                                         builder:
                                             (_, _) => WeReadEyeCareOverlay(
                                               eyeCareMode:
@@ -1366,7 +1280,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                               brightness:
                                                   weReadSettings.brightness,
                                               nativeBrightnessActive:
-                                                  _brightnessSession
+                                                  _display.brightness
                                                       .nativeActive,
                                             ),
                                       ),
@@ -1514,7 +1428,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                     bookProgress: bp,
                                                     palette: weReadPalette,
                                                     readingTimeText:
-                                                        _readingTimeText(
+                                                        weReadTimeText(
                                                           context,
                                                           state.aid,
                                                         ),
@@ -1611,7 +1525,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                           listen: false,
                                                         ),
                                                     onUpdateSettings:
-                                                        _updateWeReadSettings,
+                                                        _display.update,
                                                     readPreferences:
                                                         () =>
                                                             settingsPreferencesOf(
@@ -1746,7 +1660,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                               cubit,
                                                             ),
                                                     readingTimeText:
-                                                        _readingTimeText(
+                                                        weReadTimeText(
                                                           context,
                                                           state.aid,
                                                         ),
@@ -1796,7 +1710,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                   ),
                                                 ),
                                             progressPanelBuilder: (_) {
-                                              final stats = _bookStats(
+                                              final stats = weReadBookStats(
                                                 context,
                                                 state.aid,
                                               );
@@ -1897,16 +1811,16 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                   palette: weReadPalette,
                                                   settings: weReadSettings,
                                                   onSelectTheme:
-                                                      _applyWeReadTheme,
+                                                      _display.applyTheme,
                                                   onUpdateSettings:
-                                                      _updateWeReadSettings,
+                                                      _display.update,
                                                 ),
                                             fontPanelBuilder:
                                                 (_) => WeReadFontPanel(
                                                   palette: weReadPalette,
                                                   settings: weReadSettings,
                                                   onUpdateSettings:
-                                                      _updateWeReadSettings,
+                                                      _display.update,
                                                   onLayoutChanged:
                                                       () =>
                                                           _preserveScrollLayout(

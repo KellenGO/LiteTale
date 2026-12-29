@@ -26,7 +26,7 @@ final _readingOwners = <Object>{};
 bool _keepScreenUpOnScroll = false;
 bool _keepScreenUpOnComics = false;
 
-bool get _shouldKeepScreenOn =>
+bool get shouldKeepScreenOn =>
     _readingOwners.isNotEmpty ||
     (_keepScreenUpOnScroll && currentScreenUpOnScroll) ||
     _keepScreenUpOnComics;
@@ -36,7 +36,7 @@ bool get _shouldKeepScreenOn =>
 Future<void> setKeepScreenUpOnComics(bool enabled) async {
   if (_keepScreenUpOnComics == enabled) return;
   _keepScreenUpOnComics = enabled;
-  await _setKeepScreenOn(_shouldKeepScreenOn);
+  await _setKeepScreenOn(shouldKeepScreenOn);
 }
 
 // During a mode switch the new view may mount before the old one disposes.
@@ -46,7 +46,7 @@ Future<void> setKeepScreenUpOnReading(Object owner, bool enabled) async {
   } else {
     _readingOwners.remove(owner);
   }
-  await _setKeepScreenOn(_shouldKeepScreenOn);
+  await _setKeepScreenOn(shouldKeepScreenOn);
 }
 
 Future setKeepScreenUpOnScroll(bool keepScreenUpOnScroll) async {
@@ -54,5 +54,5 @@ Future setKeepScreenUpOnScroll(bool keepScreenUpOnScroll) async {
     return;
   }
   _keepScreenUpOnScroll = keepScreenUpOnScroll;
-  await _setKeepScreenOn(_shouldKeepScreenOn);
+  await _setKeepScreenOn(shouldKeepScreenOn);
 }

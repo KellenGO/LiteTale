@@ -10,7 +10,7 @@ import 'package:wild/pages/home/bookshelf_cubit.dart';
 import 'package:wild/pages/novel/novel_downloading_page.dart';
 import 'package:wild/pages/novel/reader_route.dart' show ReaderPositionSnapshot;
 import 'package:wild/sources/source_api.dart' as source_api;
-import 'package:wild/services/ios_device_reader_bridge.dart';
+import 'package:wild/pages/novel/reader_display_session.dart';
 import 'package:wild/services/weread_book_progress.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 import 'package:wild/widgets/weread/weread_auto_read_bar.dart';
@@ -51,7 +51,6 @@ import 'package:wild/widgets/reader_system_ui_scope.dart';
 import 'package:wild/widgets/reader_paper_view.dart';
 import 'package:wild/widgets/reader_footer.dart';
 import 'package:wild/cubits/screen_keep_on.dart';
-import 'package:wild/cubits/screen_up_on_reading_property.dart' show currentScreenUpOnReading;
 import 'package:wild/utils/controller_event.dart';
 import 'package:wild/widgets/reader_volume_turn_scope.dart';
 import 'dart:io';
@@ -72,7 +71,6 @@ import 'package:wild/widgets/page_curl_view.dart';
 import 'package:wild/widgets/apple_glass_chrome.dart' show usesAppleGlass;
 import 'package:wild/settings/settings_preferences.dart';
 import 'package:wild/settings/reading_session_scope.dart';
-import 'package:wild/settings/reading_statistics.dart';
 import 'dart:async';
 import 'package:wild/services/reader_mark_store.dart';
 import 'package:wild/widgets/reader_mark_selection.dart';
@@ -437,10 +435,9 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   bool _nativeTurnActive = false;
   late final ReaderMarkSelection _marks;
   WeReadChromeController get _weReadChrome => widget.weReadChrome;
-  final _brightnessSession = WeReadBrightnessSession();
+  late final ReaderDisplaySession _display;
   Timer? _autoReadTimer;
   final _elapsedMs = ValueNotifier<double>(0);
-  bool _brightnessInitialized = false;
   bool _selecting = false;
   int _markPaintRevision = 0;
   bool _wasCurlEnabled = false;
@@ -507,12 +504,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     unawaited(_marks.store.load(_marks.book).catchError((Object _) {}));
     WidgetsBinding.instance.addObserver(this);
     if (widget.autoRead.active) _ensureAutoReadTimer();
-    setKeepScreenUpOnReading(
-      this,
-      useWeReadIosReader(context)
-          ? weReadSettingsOf(context, listen: false).keepScreenOn
-          : currentScreenUpOnReading,
-    );
+    _display = ReaderDisplaySession(context);
   }
 
   void _selectionChanged() {
@@ -563,19 +555,8 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!useWeReadIosReader(context)) return;
-    if (state != AppLifecycleState.resumed) {
-      unawaited(_brightnessSession.restore(resetOriginal: false));
-      _elapsedMs.value = 0;
-    } else {
-      final settings = weReadSettingsOf(context, listen: false);
-      unawaited(
-        _brightnessSession.apply(
-          followSystem: settings.followSystemBrightness,
-          brightness: settings.brightness,
-        ),
-      );
-    }
+    _display.onLifecycle(state);
+    if (state != AppLifecycleState.resumed) _elapsedMs.value = 0;
   }
 
   @override
@@ -583,12 +564,11 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _autoReadTimer?.cancel();
     _elapsedMs.dispose();
-    _brightnessSession.dispose();
+    _display.dispose();
     _hardwareTurns.dispose();
     _pageController.dispose();
     _marks.store.removeListener(_savedMarksChanged);
     _marks.dispose();
-    setKeepScreenUpOnReading(this, false);
     setKeepScreenUpOnScroll(false);
 
     super.dispose();
@@ -882,33 +862,13 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     }
   }
 
-  String? _readingTimeText(BuildContext context, String aid) {
-    final stats = context.read<ReadingStatisticsCubit?>();
-    if (stats == null) return null;
-    final seconds = stats.state.events.fold<int>(
-      0,
-      (sum, event) =>
-          event.bookId == aid &&
-                  event.kind == ReadingStatisticsEventKind.duration
-              ? sum + event.seconds
-              : sum,
-    );
-    return formatWeReadBookReadingTime(seconds);
-  }
-
-  WeReadBookReadingStats _bookStats(BuildContext context, String aid) {
-    final stats = context.read<ReadingStatisticsCubit?>();
-    if (stats == null) return const WeReadBookReadingStats.empty();
-    return computeWeReadBookStats(stats.state.events, aid);
-  }
-
   Future<void> _openReadingDetail(
     ReaderLoaded loaded,
     ReaderCubit cubit,
     WeReadChromePalette palette,
   ) async {
     final panelContext = widget.panelContext;
-    final stats = _bookStats(panelContext, loaded.aid);
+    final stats = weReadBookStats(panelContext, loaded.aid);
     final marks = _marks.store.marks(_marks.book);
     final noteCount = marks.where((m) => !m.isBookmark).length;
     final settings = weReadSettingsOf(panelContext, listen: false);
@@ -922,7 +882,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       noteCount: noteCount,
       currentReadState: settings.bookReadStates[loaded.aid],
       onSelectReadState:
-          (state) => _updateWeReadSettings(
+          (state) => _display.update(
             (c) => c.withBookReadState(loaded.aid, state),
           ),
       onOpenNotes:
@@ -939,7 +899,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     int initialTab = 0,
   }) async {
     final panelContext = widget.panelContext;
-    final stats = _bookStats(panelContext, loaded.aid);
+    final stats = weReadBookStats(panelContext, loaded.aid);
     final action = await showWeReadCatalogDrawer(
       panelContext,
       novelInfo: cubit.novelInfo,
@@ -1001,47 +961,13 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       recentQueries:
           weReadSettingsOf(panelContext, listen: false).recentSearchQueries,
       onRecordQuery:
-          (q) => _updateWeReadSettings((c) => c.withSearchQuery(q)),
+          (q) => _display.update((c) => c.withSearchQuery(q)),
       onClearRecentQueries:
-          () => _updateWeReadSettings((c) => c.clearSearchQueries()),
+          () => _display.update((c) => c.clearSearchQueries()),
     );
     if (match == null || !panelContext.mounted || cubit.isClosed) return;
     _captureJumpAnchor(loaded, cubit);
     await cubit.openOffset(match.aid, match.cid, match.offset);
-  }
-
-  void _updateWeReadSettings(
-    WeReadReaderSettings Function(WeReadReaderSettings) change,
-  ) {
-    final cubit = weReadSettingsCubitOf(widget.panelContext);
-    if (cubit == null) return;
-    unawaited(cubit.update(change));
-    final next = cubit.state;
-    setKeepScreenUpOnReading(this, next.keepScreenOn);
-    unawaited(
-      _brightnessSession.apply(
-        followSystem: next.followSystemBrightness,
-        brightness: next.brightness,
-      ),
-    );
-  }
-
-  Future<void> _applyWeReadTheme(WeReadPaperTheme preset) async {
-    final themeCubit = widget.panelContext.read<ThemeCubit>();
-    await themeCubit.setThemeMode(
-      preset.dark ? ReaderThemeMode.dark : ReaderThemeMode.light,
-    );
-    await themeCubit.updatePaperColors(
-      dark: preset.dark,
-      background: preset.paper,
-      text: preset.ink,
-    );
-    _updateWeReadSettings(
-      (current) =>
-          preset.dark
-              ? current.copyWith(lastDarkPaperId: preset.id)
-              : current.copyWith(lastLightPaperId: preset.id),
-    );
   }
 
   void _switchReaderType(ReaderType target) {
@@ -1345,18 +1271,6 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     final isWeRead = useWeReadIosReader(context);
     final weReadSettings =
         isWeRead ? weReadSettingsOf(context) : const WeReadReaderSettings();
-    if (isWeRead && !_brightnessInitialized) {
-      _brightnessInitialized = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        unawaited(
-          _brightnessSession.apply(
-            followSystem: weReadSettings.followSystemBrightness,
-            brightness: weReadSettings.brightness,
-          ),
-        );
-      });
-    }
     final weReadPalette =
         isWeRead
             ? WeReadChromePalette.resolve(
@@ -1584,7 +1498,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                   if (isWeRead)
                     Positioned.fill(
                       child: ListenableBuilder(
-                        listenable: _brightnessSession,
+                        listenable: _display.brightness,
                         builder:
                             (_, _) => WeReadEyeCareOverlay(
                               eyeCareMode: weReadSettings.eyeCareMode,
@@ -1593,7 +1507,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                   weReadSettings.followSystemBrightness,
                               brightness: weReadSettings.brightness,
                               nativeBrightnessActive:
-                                  _brightnessSession.nativeActive,
+                                  _display.brightness.nativeActive,
                             ),
                       ),
                     ),
@@ -1624,13 +1538,13 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                         min: 3,
                         max: 30,
                         onSpeedChanged: (v) {
-                          _updateWeReadSettings(
+                          _display.update(
                             (c) => c.copyWith(autoPageTurnSeconds: v),
                           );
                           _elapsedMs.value = 0;
                         },
                         onDecrease: () {
-                          _updateWeReadSettings(
+                          _display.update(
                             (c) => c.copyWith(
                               autoPageTurnSeconds: c.autoPageTurnSeconds - 1,
                             ),
@@ -1638,7 +1552,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                           _elapsedMs.value = 0;
                         },
                         onIncrease: () {
-                          _updateWeReadSettings(
+                          _display.update(
                             (c) => c.copyWith(
                               autoPageTurnSeconds: c.autoPageTurnSeconds + 1,
                             ),
@@ -1681,7 +1595,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                     source: _bookSource,
                                     bookProgress: bookProgress,
                                     palette: weReadPalette,
-                                    readingTimeText: _readingTimeText(
+                                    readingTimeText: weReadTimeText(
                                       widget.panelContext,
                                       loadedState.aid,
                                     ),
@@ -1743,7 +1657,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                           widget.panelContext,
                                           listen: false,
                                         ),
-                                    onUpdateSettings: _updateWeReadSettings,
+                                    onUpdateSettings: _display.update,
                                     readPreferences:
                                         () => settingsPreferencesOf(
                                           widget.panelContext,
@@ -1821,7 +1735,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                     onResetTypography: _resetWeReadTypography,
                                     onLayoutChanged:
                                         () => cubit.reloadCurrentPage(),
-                                    readingTimeText: _readingTimeText(
+                                    readingTimeText: weReadTimeText(
                                       widget.panelContext,
                                       loadedState.aid,
                                     ),
@@ -1863,7 +1777,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                             ),
                         progressPanelBuilder: (_) {
                           final progress = cubit.chapterProgress;
-                          final stats = _bookStats(
+                          final stats = weReadBookStats(
                             widget.panelContext,
                             loadedState.aid,
                           );
@@ -1922,14 +1836,14 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                             (_) => WeReadThemePanel(
                               palette: weReadPalette,
                               settings: weReadSettings,
-                              onSelectTheme: _applyWeReadTheme,
-                              onUpdateSettings: _updateWeReadSettings,
+                              onSelectTheme: _display.applyTheme,
+                              onUpdateSettings: _display.update,
                             ),
                         fontPanelBuilder:
                             (_) => WeReadFontPanel(
                               palette: weReadPalette,
                               settings: weReadSettings,
-                              onUpdateSettings: _updateWeReadSettings,
+                              onUpdateSettings: _display.update,
                               onLayoutChanged: () => cubit.reloadCurrentPage(),
                               onSwitchReaderType: _switchReaderType,
                               allowScrollMode: widget.allowScrollMode,

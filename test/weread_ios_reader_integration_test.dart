@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/cubits/font_settings_cubit.dart';
 import 'package:wild/cubits/reader_background_cubit.dart';
 import 'package:wild/cubits/reader_curl_cubit.dart';
+import 'package:wild/cubits/screen_keep_on.dart' show shouldKeepScreenOn;
 import 'package:wild/cubits/volume_control_cubit.dart';
+import 'package:wild/services/ios_device_reader_bridge.dart';
 import 'package:wild/cubits/weread_reader_settings_cubit.dart';
 import 'package:wild/pages/novel/bottom_bar_height_cubit.dart';
 import 'package:wild/pages/novel/font_size_cubit.dart';
@@ -319,6 +321,16 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
+      final bridge = IosDeviceReaderBridge.instance;
+      final writes = <double>[];
+      IosDeviceReaderBridge.instance = IosDeviceReaderBridge(
+        readBrightness: () async => 0.8,
+        writeBrightness: (level) async {
+          writes.add(level);
+          return true;
+        },
+      );
+      addTearDown(() => IosDeviceReaderBridge.instance = bridge);
       const aid = 'lnv:weread-live-switch';
       final oldSource = api.bookSources[SourceId.lnovel]!;
       api.bookSources[SourceId.lnovel] = _FakeBookSource(SourceId.lnovel, {
@@ -366,6 +378,19 @@ void main() {
       expect(find.byType(ReaderPage), findsOneWidget);
       expect(find.byType(HtmlReaderPage), findsNothing);
 
+      expect(shouldKeepScreenOn, isTrue);
+      await weRead.update((c) => c.copyWith(
+        keepScreenOn: false,
+        followSystemBrightness: false,
+        brightness: 0.3,
+      ));
+      await tester.pumpAndSettle();
+      expect(shouldKeepScreenOn, isFalse);
+      expect(writes, [0.3]);
+      await weRead.update((c) => c.withSearchQuery('test'));
+      await tester.pumpAndSettle();
+      expect(writes, [0.3]);
+
       // Open WeRead Font panel -> 翻页方式 sub-view -> switch to 上下滚动
       await tester.tapAt(const Offset(195, 422));
       await tester.pumpAndSettle();
@@ -377,6 +402,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(readerType.state, ReaderType.html);
       expect(find.byType(HtmlReaderPage), findsOneWidget);
+
+      expect(shouldKeepScreenOn, isFalse);
+      await weRead.update((c) => c.copyWith(keepScreenOn: true));
+      await tester.pumpAndSettle();
+      expect(shouldKeepScreenOn, isTrue);
 
       // Ensure controls are open in scroll mode -> jump to c1 via Prev chapter
       // WITHOUT scrolling, then switch back to 左右滑动 (paginated) and confirm c1 persists!
