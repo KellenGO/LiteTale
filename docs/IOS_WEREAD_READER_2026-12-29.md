@@ -25,14 +25,14 @@
 - `weread_reader_header.dart` & 可选 `showPhoneHeader`（`reader_viewport_layout.dart`、`reader_paper_view.dart`）：分页模式随页翻动展示当前章节名；滚动模式顶部轻量渐变页眉。
 - `weread_reader_footer.dart`：左侧 `HH:mm` 时钟 + 自绘 iOS 风格 `WeReadBatteryGlyph`（充电绿闪电 / ≤20% 低电红色 / 无电量数据自动隐藏），右侧按所选格式展示本章/全书进度。
 - `weread_eye_care_overlay.dart`：护眼暖色叠加层与无原生亮度时的软件暗化降级层。
-- `weread_pull_bookmark_host.dart`：分页模式右上角下拉添加/移除书签丝带（触发阈值 `56pt` 伴随触感反馈）。
+- `weread_pull_bookmark_host.dart`：分页模式右上角下拉添加/移除书签丝带（触发阈值 `56pt` 伴随触感反馈），已加书签页面在沉浸阅读时展示右上角燕尾角标丝带，拉出或开启控件/选区时自动隐藏。
 - `weread_chrome_controller.dart`：统一管理内联子面板与「返回上一位置」跳转锚点（`ReaderPage` 中已提升至 `_ReaderView` 之上，避免调字号/弹键盘重排丢失面板与锚点）。
 - `weread_top_bar.dart`：返回、书名、响应式「加入书架」胶囊（仅未入架的在线书源显示，加入后即时隐藏）、听书、书签切换、搜本书、更多。
 - `weread_bottom_bar.dart`：5-Tab 底栏（目录 / 进度 / 主题 / 字体 / 夜间或日间）、内联子面板与「返回上一位置」悬浮条；显式 `AnimationController` 驱动首次滑入与反向收起。
-- `weread_progress_panel.dart`：「本章 / 全书」双模式进度条、上一章 / 下一章、拖动实时预览与释放提交。
-- `weread_theme_panel.dart`：打开时自动同步真实系统亮度、7 套纸张色卡（`SingleChildScrollView + Row` 适配大字号）、护眼开关及色温滑块、自定义背景图。
-- `weread_font_panel.dart`：`A-` / 字号滑块 / `A+`、字体（致宋体 / 系统黑体 / 自定义导入）、字重（细 / 标准 / 粗）、紧凑/适中/宽松/自定义间距卡片、翻页方式（仿真 / 覆盖 / 平移 / 上下滚动）。
-- `weread_catalog_drawer.dart`：左侧滑出抽屉（目录 / 笔记 / 书签三 Tab 含实时计数徽标、在线已缓存章圆点、章节搜索高亮、自适应高度摘录竖条、筛选与一键清除、单条复制与 Markdown 导出）。
+- `weread_progress_panel.dart`：「本章 / 全书」双模式进度条、上一章 / 下一章、拖动实时预览高亮胶囊与释放提交。
+- `weread_theme_panel.dart`：打开或切回系统时自动同步真实系统亮度、7 套纸张色卡（`SingleChildScrollView + Row` 适配大字号）、护眼开关及色温滑块（与自定义背景图同时开启时自动换行防挤压）、自定义背景图。
+- `weread_font_panel.dart`：`A-` / 字号滑块 / `A+`、字体（致宋体 / 系统黑体 / 自定义导入）、字重（细 / 标准 / 粗）、紧凑/适中/宽松/自定义间距卡片（自定义滑杆松手提交重排）、翻页方式（仿真 / 覆盖 / 平移 / 上下滚动；`forcePaged` 书籍自动禁用上下滚动并提示）。
+- `weread_catalog_drawer.dart`：左侧滑出抽屉（目录 / 笔记 / 书签三 Tab 含实时计数徽标、在线已缓存章圆点、章节搜索高亮、自适应高度摘录竖条、筛选与一键清除、单条复制与 Markdown 导出；书签 Tab 支持 `当前页` 角标、左滑删除及删除后实时同步当前页按钮状态）。
 - `weread_selection_menu.dart`：深色 `#222428` 悬浮划线菜单（`复制 / 划线 / 写想法 / 搜本书` + 3 种样式 + 5 色 + 想法预览）与底部本地想法编辑器；通过 `lib/widgets/reader_marks_panel.dart` 在 iOS 启用。
 - `weread_search_sheet.dart`、`weread_more_sheet.dart`（含文库8离线下载直达 `NovelDownloadingPage`）、`weread_auto_read_bar.dart`（分页自动翻页倒计时细条 + 速度一致的 `−`/`+` 调节与暂停/退出；滚动模式联动 `AutoScrollCubit`）。
 

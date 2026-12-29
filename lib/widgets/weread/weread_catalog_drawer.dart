@@ -365,6 +365,7 @@ class _WeReadCatalogDrawerState extends State<_WeReadCatalogDrawer> {
                         }
                       },
                       pageNumberForMark: widget.pageNumberForMark,
+                      isOnCurrentPage: widget.isOnCurrentPage,
                       onSelect:
                           (mark) => Navigator.of(
                             context,
@@ -1262,6 +1263,7 @@ class _BookmarksTab extends StatelessWidget {
     required this.onToggleCurrent,
     required this.onSelect,
     this.pageNumberForMark,
+    this.isOnCurrentPage,
   });
 
   final ReaderMarkStore store;
@@ -1271,6 +1273,7 @@ class _BookmarksTab extends StatelessWidget {
   final Future<void> Function() onToggleCurrent;
   final ValueChanged<ReaderMark> onSelect;
   final int? Function(ReaderMark)? pageNumberForMark;
+  final bool Function(ReaderMarkLocation)? isOnCurrentPage;
 
   String _formatDate(DateTime date) =>
       '${date.month}/${date.day} '
@@ -1284,6 +1287,10 @@ class _BookmarksTab extends StatelessWidget {
       builder: (context, _) {
         final items =
             store.marks(bookId).where((mark) => mark.isBookmark).toList();
+        final currentBookmarked =
+            isOnCurrentPage != null
+                ? items.any((m) => isOnCurrentPage!(m.location))
+                : isCurrentBookmarked;
         return Column(
           children: [
             Padding(
@@ -1297,7 +1304,7 @@ class _BookmarksTab extends StatelessWidget {
                     foregroundColor: palette.accent,
                     side: BorderSide(
                       color:
-                          isCurrentBookmarked
+                          currentBookmarked
                               ? palette.divider
                               : palette.accent.withValues(alpha: 0.45),
                     ),
@@ -1307,13 +1314,13 @@ class _BookmarksTab extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 9),
                   ),
                   icon: Icon(
-                    isCurrentBookmarked
+                    currentBookmarked
                         ? CupertinoIcons.bookmark_fill
                         : CupertinoIcons.bookmark,
                     size: 15,
                   ),
                   label: Text(
-                    context.ui(isCurrentBookmarked ? '移除当前页书签' : '添加当前页书签'),
+                    context.ui(currentBookmarked ? '移除当前页书签' : '添加当前页书签'),
                     style: const TextStyle(fontSize: 13),
                   ),
                 ),
@@ -1343,73 +1350,133 @@ class _BookmarksTab extends StatelessWidget {
                             mark.quote,
                             encoded: mark.encodedQuote,
                           );
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () => onSelect(mark),
-                            child: Container(
-                              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                          final isCurrent =
+                              isOnCurrentPage?.call(mark.location) == true;
+                          return Dismissible(
+                            key: ValueKey('weread-bookmark-${mark.id}'),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                              ),
                               decoration: BoxDecoration(
-                                color: palette.surface,
+                                color: const Color(0xFFFF3B30),
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    CupertinoIcons.bookmark_fill,
-                                    size: 16,
-                                    color: palette.accent,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          page == null
-                                              ? mark.location.title
-                                              : '${mark.location.title} · 第$page页',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w500,
-                                            color: palette.ink,
+                              child: const Icon(
+                                CupertinoIcons.trash,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                            onDismissed: (_) => store.remove(bookId, mark.id),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => onSelect(mark),
+                              child: Container(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  10,
+                                  8,
+                                  10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      CupertinoIcons.bookmark_fill,
+                                      size: 16,
+                                      color: palette.accent,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  page == null
+                                                      ? mark.location.title
+                                                      : '${mark.location.title} · 第$page页',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w500,
+                                                    color: palette.ink,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (isCurrent) ...[
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: palette.activeChipBg,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          6,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    context.ui('当前页'),
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: palette.accent,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
                                           ),
-                                        ),
-                                        if (excerpt.isNotEmpty) ...[
+                                          if (excerpt.isNotEmpty) ...[
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              excerpt,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: palette.secondaryInk,
+                                              ),
+                                            ),
+                                          ],
                                           const SizedBox(height: 3),
                                           Text(
-                                            excerpt,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
+                                            _formatDate(mark.createdAt),
                                             style: TextStyle(
-                                              fontSize: 12,
+                                              fontSize: 10.5,
                                               color: palette.secondaryInk,
                                             ),
                                           ),
                                         ],
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          _formatDate(mark.createdAt),
-                                          style: TextStyle(
-                                            fontSize: 10.5,
-                                            color: palette.secondaryInk,
-                                          ),
-                                        ),
-                                      ],
+                                      ),
                                     ),
-                                  ),
-                                  IconButton(
-                                    icon: Icon(
-                                      CupertinoIcons.trash,
-                                      size: 15,
-                                      color: palette.secondaryInk,
+                                    IconButton(
+                                      icon: Icon(
+                                        CupertinoIcons.trash,
+                                        size: 15,
+                                        color: palette.secondaryInk,
+                                      ),
+                                      onPressed:
+                                          () => store.remove(bookId, mark.id),
                                     ),
-                                    onPressed:
-                                        () => store.remove(bookId, mark.id),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           );

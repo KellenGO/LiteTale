@@ -715,6 +715,10 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
       bookId: _marks.book,
       isCurrentBookmarked: _isScrollBookmarked(loaded),
       onToggleCurrentBookmark: () => _toggleScrollBookmark(loaded),
+      isOnCurrentPage:
+          (location) =>
+              location.chapter == (aid: loaded.aid, cid: loaded.cid) &&
+              (location.offset - _lastVisibleOffset).abs() < 240,
       readingTimeText: _readingTimeText(context, loaded.aid),
     );
     if (action == null || !mounted || cubit.isClosed) return;

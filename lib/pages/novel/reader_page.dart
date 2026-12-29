@@ -120,6 +120,7 @@ class ReaderPage extends StatefulWidget {
   final ReaderMarkStore? markStore;
   final ValueChanged<ReaderPositionSnapshot>? onPositionChanged;
   final ValueChanged<ReaderType>? onSwitchReaderType;
+  final bool allowScrollMode;
 
   const ReaderPage({
     super.key,
@@ -134,6 +135,7 @@ class ReaderPage extends StatefulWidget {
     this.markStore,
     this.onPositionChanged,
     this.onSwitchReaderType,
+    this.allowScrollMode = true,
   });
 
   @override
@@ -360,6 +362,7 @@ class _ReaderPageState extends State<ReaderPage> {
                         panelContext: context,
                         weReadChrome: _weReadChrome,
                         onSwitchReaderType: onSwitchReaderType,
+                        allowScrollMode: widget.allowScrollMode,
                       ),
                     ),
                   );
@@ -382,6 +385,7 @@ class _ReaderView extends StatefulWidget {
   final BuildContext panelContext;
   final WeReadChromeController weReadChrome;
   final ValueChanged<ReaderType>? onSwitchReaderType;
+  final bool allowScrollMode;
 
   const _ReaderView({
     super.key,
@@ -392,6 +396,7 @@ class _ReaderView extends StatefulWidget {
     required this.weReadChrome,
     this.markStore,
     this.onSwitchReaderType,
+    this.allowScrollMode = true,
   });
 
   @override
@@ -1441,6 +1446,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                     !_selecting &&
                     !_autoReadActive,
                 isBookmarked: isBookmarked,
+                showCornerRibbon: !state.showControls && !_selecting,
                 palette: weReadPalette,
                 onToggleBookmark: () => _toggleBookmark(loadedState, cubit),
                 child: readerSurface,
@@ -1788,6 +1794,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                               onUpdateSettings: _updateWeReadSettings,
                               onLayoutChanged: () => cubit.reloadCurrentPage(),
                               onSwitchReaderType: _switchReaderType,
+                              allowScrollMode: widget.allowScrollMode,
                             ),
                       ),
                     ),

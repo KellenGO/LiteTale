@@ -17,6 +17,7 @@ class WeReadPullBookmarkHost extends StatefulWidget {
     required this.palette,
     required this.onToggleBookmark,
     required this.child,
+    this.showCornerRibbon = true,
   });
 
   final bool enabled;
@@ -24,6 +25,7 @@ class WeReadPullBookmarkHost extends StatefulWidget {
   final WeReadChromePalette palette;
   final Future<void> Function() onToggleBookmark;
   final Widget child;
+  final bool showCornerRibbon;
 
   static const double triggerThreshold = 56;
   static const double maxPull = 84;
@@ -133,6 +135,27 @@ class _WeReadPullBookmarkHostState extends State<WeReadPullBookmarkHost>
         fit: StackFit.expand,
         children: [
           widget.child,
+          if (widget.isBookmarked && widget.showCornerRibbon && !showRibbon)
+            Positioned(
+              top: safeTop,
+              right: 24,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: widget.isBookmarked ? 1 : 0,
+                  duration:
+                      MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                  child: CustomPaint(
+                    key: const ValueKey('weread-bookmark-corner-ribbon'),
+                    size: const Size(11, 18),
+                    painter: _CornerBookmarkPainter(
+                      color: widget.palette.accent.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (showRibbon)
             Positioned(
               top: safeTop + 6,
@@ -200,4 +223,27 @@ class _WeReadPullBookmarkHostState extends State<WeReadPullBookmarkHost>
       ),
     );
   }
+}
+
+class _CornerBookmarkPainter extends CustomPainter {
+  const _CornerBookmarkPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path =
+        Path()
+          ..moveTo(0, 0)
+          ..lineTo(size.width, 0)
+          ..lineTo(size.width, size.height)
+          ..lineTo(size.width / 2, size.height - 5)
+          ..lineTo(0, size.height)
+          ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_CornerBookmarkPainter oldDelegate) =>
+      color != oldDelegate.color;
 }

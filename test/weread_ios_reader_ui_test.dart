@@ -1248,4 +1248,183 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'Corner bookmark ribbon, progress scrub badge, forcePaged scroll guard, and reactive bookmark tab work cleanly',
+    (tester) async {
+      final palette = WeReadChromePalette.resolve(
+        paperColor: const Color(0xFFFFFFFF),
+        textColor: const Color(0xFF262626),
+        isDark: false,
+      );
+
+      // 1. Corner bookmark ribbon visibility
+      final showCorner = ValueNotifier<bool>(true);
+      addTearDown(showCorner.dispose);
+      await tester.pumpWidget(
+        _buildHost(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: showCorner,
+            builder:
+                (_, visible, _) => WeReadPullBookmarkHost(
+                  enabled: true,
+                  isBookmarked: true,
+                  showCornerRibbon: visible,
+                  palette: palette,
+                  onToggleBookmark: () async {},
+                  child: const SizedBox.expand(),
+                ),
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('weread-bookmark-corner-ribbon')),
+        findsOneWidget,
+      );
+      // Hides while actively pulling down
+      final drag = await tester.startGesture(const Offset(200, 120));
+      await drag.moveBy(const Offset(0, 30));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('weread-bookmark-corner-ribbon')),
+        findsNothing,
+      );
+      await drag.cancel();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('weread-bookmark-corner-ribbon')),
+        findsOneWidget,
+      );
+      // Hides when showCornerRibbon is false (controls open / selecting)
+      showCorner.value = false;
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('weread-bookmark-corner-ribbon')),
+        findsNothing,
+      );
+
+      // 2. Progress scrub badge appears while dragging slider and clears on release
+      await tester.pumpWidget(
+        _buildHost(
+          child: WeReadProgressPanel(
+            palette: palette,
+            bookProgress: WeReadBookProgress(
+              volumes: _sampleVolumes('1'),
+              currentAid: '1',
+              currentCid: 'c1',
+              chapterFraction: 0.1,
+            ),
+            chapterTitle: '第一章',
+            chapterIndex: 0,
+            chapterCount: 5,
+            chapterUnit: '页',
+            onSeekChapterUnit: (_) {},
+            onSelectChapter: (_) {},
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('weread-progress-scrub-badge')),
+        findsNothing,
+      );
+      final sliderRect = tester.getRect(
+        find.byKey(const ValueKey('weread-progress-slider')),
+      );
+      final scrub = await tester.startGesture(
+        Offset(sliderRect.left + 12, sliderRect.center.dy),
+      );
+      await scrub.moveBy(Offset(sliderRect.width * 0.5, 0));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('weread-progress-scrub-badge')),
+        findsOneWidget,
+      );
+      await scrub.up();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('weread-progress-scrub-badge')),
+        findsNothing,
+      );
+
+      // 3. WeReadFontPanel(allowScrollMode: false) disables scroll mode pill
+      ReaderType? switched;
+      await tester.pumpWidget(
+        _buildHost(
+          child: WeReadFontPanel(
+            palette: palette,
+            settings: const WeReadReaderSettings(),
+            onUpdateSettings: (_) {},
+            onLayoutChanged: () async {},
+            onSwitchReaderType: (t) => switched = t,
+            allowScrollMode: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-turn-scroll')));
+      await tester.pump();
+      expect(switched, isNull);
+
+      // 4. Bookmarks tab shows 当前页 badge and reactively updates toggle button after delete
+      final memory = <String, String>{};
+      final store = ReaderMarkStore(
+        read: (k) async => memory[k] ?? '',
+        write: (k, v) async => memory[k] = v,
+      );
+      addTearDown(store.dispose);
+      final currentLoc = ReaderMarkLocation(
+        (aid: '1', cid: 'c1'),
+        '第一章',
+        ReaderMarkAxis.text,
+        0,
+      );
+      await store.addBookmark('1', currentLoc, quote: '当前页摘录');
+
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  key: const ValueKey('open-drawer-bm-test'),
+                  onPressed:
+                      () => showWeReadCatalogDrawer(
+                        context,
+                        novelInfo: _sampleNovel(),
+                        source: SourceId.wenku8,
+                        volumes: _sampleVolumes('1'),
+                        currentAid: '1',
+                        currentCid: 'c1',
+                        bookProgress: WeReadBookProgress(
+                          volumes: _sampleVolumes('1'),
+                          currentAid: '1',
+                          currentCid: 'c1',
+                          chapterFraction: 0.1,
+                        ),
+                        palette: palette,
+                        markStore: store,
+                        bookId: '1',
+                        isCurrentBookmarked: true,
+                        onToggleCurrentBookmark: () async {},
+                        isOnCurrentPage: (loc) => loc == currentLoc,
+                        initialTab: 2,
+                      ),
+                  child: const Text('open'),
+                ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open-drawer-bm-test')));
+      await tester.pumpAndSettle();
+      expect(find.text('当前页'), findsOneWidget);
+      expect(find.text('移除当前页书签'), findsOneWidget);
+
+      final bmId = store.marks('1').first.id;
+      await store.remove('1', bmId);
+      await tester.pumpAndSettle();
+      expect(find.text('添加当前页书签'), findsOneWidget);
+      expect(find.text('还没有书签'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

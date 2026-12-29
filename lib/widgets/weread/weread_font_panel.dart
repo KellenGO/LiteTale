@@ -29,6 +29,7 @@ class WeReadFontPanel extends StatefulWidget {
     required this.onUpdateSettings,
     required this.onLayoutChanged,
     required this.onSwitchReaderType,
+    this.allowScrollMode = true,
   });
 
   final WeReadChromePalette palette;
@@ -39,6 +40,7 @@ class WeReadFontPanel extends StatefulWidget {
   onUpdateSettings;
   final Future<void> Function() onLayoutChanged;
   final ValueChanged<ReaderType> onSwitchReaderType;
+  final bool allowScrollMode;
 
   @override
   State<WeReadFontPanel> createState() => _WeReadFontPanelState();
@@ -449,28 +451,46 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                   ('scroll', '上下滚动', null, true),
                 ]) ...[
                   Expanded(
-                    child: _TurnModePill(
-                      key: ValueKey('weread-turn-$keyId'),
-                      label: context.ui(label),
-                      selected:
-                          isScroll
-                              ? readerType == ReaderType.html
-                              : readerType == ReaderType.normal &&
-                                  pageEffect == effect,
-                      palette: palette,
-                      onTap: () async {
-                        if (isScroll) {
-                          widget.onSwitchReaderType(ReaderType.html);
-                        } else {
-                          await context
-                              .read<ReaderCurlCubit>()
-                              .setEffect(effect!);
-                          if (readerType != ReaderType.normal) {
-                            widget.onSwitchReaderType(ReaderType.normal);
-                          }
-                        }
-                      },
-                    ),
+                    child:
+                        isScroll && !widget.allowScrollMode
+                            ? Tooltip(
+                              message: context.ui('当前书籍仅支持分页模式'),
+                              child: _TurnModePill(
+                                key: ValueKey('weread-turn-$keyId'),
+                                label: context.ui(label),
+                                selected: false,
+                                enabled: false,
+                                palette: palette,
+                                onTap: null,
+                              ),
+                            )
+                            : _TurnModePill(
+                              key: ValueKey('weread-turn-$keyId'),
+                              label: context.ui(label),
+                              selected:
+                                  isScroll
+                                      ? (widget.allowScrollMode &&
+                                          readerType == ReaderType.html)
+                                      : ((!widget.allowScrollMode ||
+                                              readerType ==
+                                                  ReaderType.normal) &&
+                                          pageEffect == effect),
+                              palette: palette,
+                              onTap: () async {
+                                if (isScroll) {
+                                  widget.onSwitchReaderType(ReaderType.html);
+                                } else {
+                                  await context
+                                      .read<ReaderCurlCubit>()
+                                      .setEffect(effect!);
+                                  if (readerType != ReaderType.normal) {
+                                    widget.onSwitchReaderType(
+                                      ReaderType.normal,
+                                    );
+                                  }
+                                }
+                              },
+                            ),
                   ),
                   if (keyId != 'scroll') const SizedBox(width: 8),
                 ],
@@ -722,44 +742,47 @@ class _TurnModePill extends StatelessWidget {
     required this.selected,
     required this.palette,
     required this.onTap,
+    this.enabled = true,
   });
 
   final String label;
   final bool selected;
   final WeReadChromePalette palette;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        height: 34,
-        decoration: BoxDecoration(
-          color: selected ? palette.activeChipBg : palette.chipBg,
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(
-            color: selected ? palette.accent : Colors.transparent,
-            width: 1,
-          ),
+    final pill = AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      height: 34,
+      decoration: BoxDecoration(
+        color: selected ? palette.activeChipBg : palette.chipBg,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(
+          color: selected ? palette.accent : Colors.transparent,
+          width: 1,
         ),
-        child: Center(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textScaler: MediaQuery.textScalerOf(
-              context,
-            ).clamp(maxScaleFactor: 1.25),
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? palette.accent : palette.ink,
-            ),
+      ),
+      child: Center(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.25),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            color: selected ? palette.accent : palette.ink,
           ),
         ),
       ),
+    );
+    return GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: enabled ? pill : Opacity(opacity: 0.38, child: pill),
     );
   }
 }

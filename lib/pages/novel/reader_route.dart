@@ -171,6 +171,7 @@ class _NovelReaderHostState extends State<NovelReaderHost> {
         initialTextOffset: _textOffset,
         initialSourceOffset: _sourceOffset,
         onPositionChanged: _recordPosition,
+        allowScrollMode: false,
       );
     }
     final mode = context.watch<ReaderTypeCubit>().state;
