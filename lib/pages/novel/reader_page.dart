@@ -1180,7 +1180,14 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       viewIndex: index,
       layout: widget.state.layout,
       chapterTitle: widget.title,
-      titleFontFamily: context.read<FontSettingsCubit>().state.readerFamily,
+      titleFontFamily:
+          useWeReadIosReader(context)
+              ? resolveWeReadReaderFontFamily(
+                preset: weReadSettingsOf(context, listen: false).readerFontPreset,
+                fallbackFamily:
+                    context.read<FontSettingsCubit>().state.readerFamily,
+              )
+              : context.read<FontSettingsCubit>().state.readerFamily,
       source: _bookSource,
       textStyle: readerBodyStyle(
         fontFamily: widget.state.fontFamily,

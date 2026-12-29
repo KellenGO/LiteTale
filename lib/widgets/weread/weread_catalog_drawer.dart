@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
@@ -803,6 +804,26 @@ class _TocTabState extends State<_TocTab> {
   }
 }
 
+Future<void> _runMarkMutation(
+  BuildContext context,
+  Future<void> Function() action,
+  String failureMessage,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final errorText = context.ui(failureMessage);
+  try {
+    await action();
+  } catch (_) {
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(errorText),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(milliseconds: 1600),
+      ),
+    );
+  }
+}
+
 Widget _highlightedChapterTitle(
   String title,
   String query,
@@ -1413,11 +1434,15 @@ class _NotesTabState extends State<_NotesTab> {
                                                 quote: excerpt,
                                                 palette: palette,
                                               );
-                                          if (updated != null) {
-                                            await widget.store.editNote(
-                                              widget.bookId,
-                                              mark.id,
-                                              updated,
+                                          if (updated != null && context.mounted) {
+                                            await _runMarkMutation(
+                                              context,
+                                              () => widget.store.editNote(
+                                                widget.bookId,
+                                                mark.id,
+                                                updated,
+                                              ),
+                                              '想法保存失败，请重试',
                                             );
                                           }
                                         },
@@ -1478,10 +1503,16 @@ class _NotesTabState extends State<_NotesTab> {
                                             );
                                             if (ok != true) return;
                                           }
-                                          await widget.store.remove(
-                                            widget.bookId,
-                                            mark.id,
-                                          );
+                                          if (context.mounted) {
+                                            await _runMarkMutation(
+                                              context,
+                                              () => widget.store.remove(
+                                                widget.bookId,
+                                                mark.id,
+                                              ),
+                                              '删除划线失败，请重试',
+                                            );
+                                          }
                                         },
                                         child: Padding(
                                           padding: const EdgeInsets.symmetric(
@@ -1729,8 +1760,16 @@ class _BookmarksTabState extends State<_BookmarksTab> {
                               ),
                             ),
                             onDismissed:
-                                (_) =>
-                                    widget.store.remove(widget.bookId, mark.id),
+                                (_) => unawaited(
+                                  _runMarkMutation(
+                                    context,
+                                    () => widget.store.remove(
+                                      widget.bookId,
+                                      mark.id,
+                                    ),
+                                    '删除书签失败，请重试',
+                                  ),
+                                ),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(10),
                               onTap: () => widget.onSelect(mark),
@@ -1833,9 +1872,15 @@ class _BookmarksTabState extends State<_BookmarksTab> {
                                         color: palette.secondaryInk,
                                       ),
                                       onPressed:
-                                          () => widget.store.remove(
-                                            widget.bookId,
-                                            mark.id,
+                                          () => unawaited(
+                                            _runMarkMutation(
+                                              context,
+                                              () => widget.store.remove(
+                                                widget.bookId,
+                                                mark.id,
+                                              ),
+                                              '删除书签失败，请重试',
+                                            ),
                                           ),
                                     ),
                                   ],

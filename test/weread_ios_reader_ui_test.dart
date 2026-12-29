@@ -1851,4 +1851,82 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeReadCatalogDrawer handles mark store write failures gracefully on delete',
+    (tester) async {
+      final palette = WeReadChromePalette.resolve(
+        paperColor: const Color(0xFFFFFFFF),
+        textColor: const Color(0xFF262626),
+        isDark: false,
+      );
+      final memory = <String, String>{};
+      var failWrites = false;
+      final store = ReaderMarkStore(
+        read: (k) async => memory[k] ?? '',
+        write: (k, v) async {
+          if (failWrites) throw StateError('disk full');
+          memory[k] = v;
+        },
+      );
+      addTearDown(store.dispose);
+
+      await store.addBookmark(
+        '1',
+        ReaderMarkLocation(
+          (aid: '1', cid: 'c1'),
+          '第一章',
+          ReaderMarkAxis.text,
+          0,
+        ),
+        quote: '无法删除的书签',
+      );
+      failWrites = true;
+
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  key: const ValueKey('open-bm-error-test'),
+                  onPressed:
+                      () => showWeReadCatalogDrawer(
+                        context,
+                        novelInfo: _sampleNovel(),
+                        source: SourceId.wenku8,
+                        volumes: _sampleVolumes('1'),
+                        currentAid: '1',
+                        currentCid: 'c1',
+                        bookProgress: WeReadBookProgress(
+                          volumes: _sampleVolumes('1'),
+                          currentAid: '1',
+                          currentCid: 'c1',
+                          chapterFraction: 0.2,
+                        ),
+                        palette: palette,
+                        markStore: store,
+                        bookId: '1',
+                        isCurrentBookmarked: true,
+                        onToggleCurrentBookmark: () async {},
+                        initialTab: 2,
+                      ),
+                  child: const Text('bm'),
+                ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open-bm-error-test')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.delete).evaluate().isNotEmpty
+          ? find.byIcon(Icons.delete).first
+          : find.byType(IconButton).last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('删除书签失败，请重试'), findsOneWidget);
+      expect(store.marks('1'), hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }
