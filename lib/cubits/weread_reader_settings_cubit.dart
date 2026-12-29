@@ -34,8 +34,6 @@ class WeReadReaderSettings {
     this.autoPageTurnSeconds = 8.0,
     this.keepScreenOn = true,
     this.pullDownBookmark = true,
-    this.lastLightPaperId = 'white',
-    this.lastDarkPaperId = 'dark',
     this.readerFontPreset = 'default',
     this.recentSearchQueries = const [],
     this.bookReadStates = const {},
@@ -52,8 +50,6 @@ class WeReadReaderSettings {
   final double autoPageTurnSeconds;
   final bool keepScreenOn;
   final bool pullDownBookmark;
-  final String lastLightPaperId;
-  final String lastDarkPaperId;
   final String readerFontPreset;
   final List<String> recentSearchQueries;
   final Map<String, String> bookReadStates;
@@ -84,7 +80,7 @@ class WeReadReaderSettings {
     while (next.length > maxBookReadStates) {
       next.remove(next.keys.first);
     }
-    return copyWith(bookReadStates: Map.unmodifiable(next));
+    return copyWith(bookReadStates: next);
   }
 
   static List<String> normalizeRecentQueries(Iterable<String> raw) {
@@ -108,12 +104,7 @@ class WeReadReaderSettings {
   WeReadReaderSettings withSearchQuery(String query) {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return this;
-    return copyWith(
-      recentSearchQueries: normalizeRecentQueries([
-        trimmed,
-        ...recentSearchQueries,
-      ]),
-    );
+    return copyWith(recentSearchQueries: [trimmed, ...recentSearchQueries]);
   }
 
   WeReadReaderSettings clearSearchQueries() =>
@@ -143,8 +134,6 @@ class WeReadReaderSettings {
     'autoPageTurnSeconds': clampAutoPageTurnSeconds(autoPageTurnSeconds),
     'keepScreenOn': keepScreenOn,
     'pullDownBookmark': pullDownBookmark,
-    'lastLightPaperId': lastLightPaperId,
-    'lastDarkPaperId': lastDarkPaperId,
     'readerFontPreset':
         _validReaderFontPresets.contains(readerFontPreset)
             ? readerFontPreset
@@ -202,7 +191,7 @@ class WeReadReaderSettings {
     final readStates = <String, String>{};
     if (statesRaw is Map) {
       statesRaw.forEach((k, v) {
-        if (k is String && v is String && _validBookReadStates.contains(v)) {
+        if (k is String && v is String) {
           readStates[k] = v;
         }
       });
@@ -233,8 +222,6 @@ class WeReadReaderSettings {
       ),
       keepScreenOn: flag('keepScreenOn', defaults.keepScreenOn),
       pullDownBookmark: flag('pullDownBookmark', defaults.pullDownBookmark),
-      lastLightPaperId: text('lastLightPaperId', defaults.lastLightPaperId),
-      lastDarkPaperId: text('lastDarkPaperId', defaults.lastDarkPaperId),
       readerFontPreset:
           _validReaderFontPresets.contains(presetRaw) ? presetRaw : 'default',
       recentSearchQueries: recentQueries,
@@ -254,8 +241,6 @@ class WeReadReaderSettings {
     double? autoPageTurnSeconds,
     bool? keepScreenOn,
     bool? pullDownBookmark,
-    String? lastLightPaperId,
-    String? lastDarkPaperId,
     String? readerFontPreset,
     List<String>? recentSearchQueries,
     Map<String, String>? bookReadStates,
@@ -279,8 +264,6 @@ class WeReadReaderSettings {
             : clampAutoPageTurnSeconds(autoPageTurnSeconds),
     keepScreenOn: keepScreenOn ?? this.keepScreenOn,
     pullDownBookmark: pullDownBookmark ?? this.pullDownBookmark,
-    lastLightPaperId: lastLightPaperId ?? this.lastLightPaperId,
-    lastDarkPaperId: lastDarkPaperId ?? this.lastDarkPaperId,
     readerFontPreset:
         readerFontPreset == null
             ? this.readerFontPreset
@@ -312,8 +295,6 @@ class WeReadReaderSettings {
         other.autoPageTurnSeconds == autoPageTurnSeconds &&
         other.keepScreenOn == keepScreenOn &&
         other.pullDownBookmark == pullDownBookmark &&
-        other.lastLightPaperId == lastLightPaperId &&
-        other.lastDarkPaperId == lastDarkPaperId &&
         other.readerFontPreset == readerFontPreset &&
         listEquals(other.recentSearchQueries, recentSearchQueries) &&
         mapEquals(other.bookReadStates, bookReadStates);
@@ -332,8 +313,6 @@ class WeReadReaderSettings {
     autoPageTurnSeconds,
     keepScreenOn,
     pullDownBookmark,
-    lastLightPaperId,
-    lastDarkPaperId,
     readerFontPreset,
     Object.hashAll(recentSearchQueries),
     Object.hashAllUnordered(

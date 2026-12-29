@@ -81,12 +81,6 @@ class ReaderDisplaySession {
       background: preset.paper,
       text: preset.ink,
     );
-    update(
-      (current) =>
-          preset.dark
-              ? current.copyWith(lastDarkPaperId: preset.id)
-              : current.copyWith(lastLightPaperId: preset.id),
-    );
   }
 
   void dispose() {

@@ -235,6 +235,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(store.marks(aid).where((m) => m.isBookmark), hasLength(1));
 
+        // Let the bookmark confirmation leave before tapping the theme panel.
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+
         // Switch dark/light via Theme panel (Screenshot 7: OLED moon card & white card)
         await tester.tap(find.byKey(const ValueKey('weread-tab-theme')));
         await tester.pumpAndSettle();
@@ -280,6 +284,21 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('weread-more')));
         await tester.pumpAndSettle();
+        final footerRow = find.ancestor(
+          of: find.text('显示页脚时间与电量'),
+          matching: find.byType(Row),
+        ).first;
+        final toggle = find.descendant(
+          of: footerRow,
+          matching: find.byType(CupertinoSwitch),
+        );
+        final before = weRead.state;
+        for (final enabled in [false, true]) {
+          tester.widget<CupertinoSwitch>(toggle).onChanged!(enabled);
+          await tester.pumpAndSettle();
+          expect(prefs.state.showReaderFooter, enabled);
+          expect(weRead.state, same(before));
+        }
         await tester.tap(find.byKey(const ValueKey('weread-more-auto-read')));
         await tester.pumpAndSettle();
         for (var i = 0; i < 34; i++) {

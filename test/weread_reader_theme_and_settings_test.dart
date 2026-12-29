@@ -70,12 +70,16 @@ void main() {
           leftTapNextPage: true,
           progressDisplay: WeReadProgressDisplay.bookPercentOnly,
           autoPageTurnSeconds: 12,
-          lastLightPaperId: 'warm',
-          lastDarkPaperId: 'oled',
           readerFontPreset: 'system',
         ),
       );
       expect(stored, isNotEmpty);
+      expect(stored, isNot(contains('PaperId')));
+      // Previous versions also stored two unused preset names.
+      stored = stored.replaceFirst(
+        '{',
+        '{"lastLightPaperId":"warm","lastDarkPaperId":"oled",',
+      );
 
       final reloaded = WeReadReaderSettingsCubit(
         read: () async => stored,
@@ -91,8 +95,6 @@ void main() {
         WeReadProgressDisplay.bookPercentOnly,
       );
       expect(reloaded.state.autoPageTurnSeconds, 12);
-      expect(reloaded.state.lastLightPaperId, 'warm');
-      expect(reloaded.state.lastDarkPaperId, 'oled');
       expect(reloaded.state.readerFontPreset, 'system');
 
       await cubit.close();

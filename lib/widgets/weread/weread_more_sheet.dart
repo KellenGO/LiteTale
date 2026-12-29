@@ -450,9 +450,12 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
                         value: _settings.showBatteryAndTime && _prefs.showReaderFooter,
                         palette: palette,
                         onChanged: (v) {
-                          _updateWeRead(
-                            (c) => c.copyWith(showBatteryAndTime: v),
-                          );
+                          // Older settings can show progress without the clock.
+                          if (v && !_settings.showBatteryAndTime) {
+                            _updateWeRead(
+                              (c) => c.copyWith(showBatteryAndTime: true),
+                            );
+                          }
                           _updatePrefs((p) => p.copyWith(showReaderFooter: v));
                         },
                       ),
