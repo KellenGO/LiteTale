@@ -39,12 +39,25 @@ class _WeReadThemePanelState extends State<WeReadThemePanel> {
   void initState() {
     super.initState();
     if (widget.settings.followSystemBrightness) {
-      IosDeviceReaderBridge.instance.getScreenBrightness().then((value) {
-        if (mounted && value != null) {
-          setState(() => _systemBrightness = value.clamp(0.05, 1.0));
-        }
-      });
+      _syncSystemBrightness();
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant WeReadThemePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.settings.followSystemBrightness &&
+        widget.settings.followSystemBrightness) {
+      _syncSystemBrightness();
+    }
+  }
+
+  void _syncSystemBrightness() {
+    IosDeviceReaderBridge.instance.getScreenBrightness().then((value) {
+      if (mounted && value != null) {
+        setState(() => _systemBrightness = value.clamp(0.05, 1.0));
+      }
+    });
   }
 
   Future<void> _pickBackground(BuildContext context, bool isDark) async {
@@ -155,6 +168,9 @@ class _WeReadThemePanelState extends State<WeReadThemePanel> {
                   ),
                   child: Text(
                     context.ui('系统'),
+                    textScaler: MediaQuery.textScalerOf(
+                      context,
+                    ).clamp(maxScaleFactor: 1.25),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
@@ -289,6 +305,9 @@ class _WeReadThemePanelState extends State<WeReadThemePanel> {
                       const SizedBox(width: 5),
                       Text(
                         context.ui('护眼模式'),
+                        textScaler: MediaQuery.textScalerOf(
+                          context,
+                        ).clamp(maxScaleFactor: 1.25),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
@@ -302,7 +321,7 @@ class _WeReadThemePanelState extends State<WeReadThemePanel> {
                   ),
                 ),
               ),
-              if (settings.eyeCareMode) ...[
+              if (settings.eyeCareMode && !hasBg) ...[
                 const SizedBox(width: 8),
                 Expanded(
                   child: SliderTheme(
@@ -337,6 +356,9 @@ class _WeReadThemePanelState extends State<WeReadThemePanel> {
                     ),
                     child: Text(
                       context.ui(hasBg ? '换背景图' : '背景图'),
+                      textScaler: MediaQuery.textScalerOf(
+                        context,
+                      ).clamp(maxScaleFactor: 1.25),
                       style: TextStyle(fontSize: 12, color: palette.ink),
                     ),
                   ),
@@ -370,6 +392,39 @@ class _WeReadThemePanelState extends State<WeReadThemePanel> {
               ],
             ],
           ),
+          if (settings.eyeCareMode && hasBg) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Text(
+                  context.ui('色温'),
+                  textScaler: MediaQuery.textScalerOf(
+                    context,
+                  ).clamp(maxScaleFactor: 1.25),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: palette.secondaryInk,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: SliderTheme(
+                    data: sliderTheme,
+                    child: Slider(
+                      key: const ValueKey('weread-eyecare-slider'),
+                      value: settings.eyeCareStrength.clamp(0.05, 0.35),
+                      min: 0.05,
+                      max: 0.35,
+                      onChanged:
+                          (v) => onUpdateSettings(
+                            (current) => current.copyWith(eyeCareStrength: v),
+                          ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

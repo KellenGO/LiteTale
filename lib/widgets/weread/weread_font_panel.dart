@@ -369,13 +369,13 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                   children: [
                     _CompactSliderRow(
                       label: context.ui('行距'),
-                      valueText: lineHeight.toStringAsFixed(1),
+                      formatValue: (v) => v.toStringAsFixed(1),
                       value: lineHeight.clamp(1.0, 2.5),
                       min: 1.0,
                       max: 2.5,
                       sliderTheme: sliderTheme,
                       palette: palette,
-                      onChanged: (v) async {
+                      onCommit: (v) async {
                         await context
                             .read<LineHeightCubit>()
                             .updateLineHeight(double.parse(v.toStringAsFixed(1)));
@@ -384,13 +384,13 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                     ),
                     _CompactSliderRow(
                       label: context.ui('段距'),
-                      valueText: '${paragraphSpacing.round()}',
+                      formatValue: (v) => '${v.round()}',
                       value: paragraphSpacing.clamp(0.0, 60.0),
                       min: 0,
                       max: 60,
                       sliderTheme: sliderTheme,
                       palette: palette,
-                      onChanged: (v) async {
+                      onCommit: (v) async {
                         await context
                             .read<ParagraphSpacingCubit>()
                             .updateSpacing(v.roundToDouble());
@@ -399,13 +399,13 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                     ),
                     _CompactSliderRow(
                       label: context.ui('左右边距'),
-                      valueText: '${leftPadding.round()}',
+                      formatValue: (v) => '${v.round()}',
                       value: leftPadding.clamp(8.0, 60.0),
                       min: 8,
                       max: 60,
                       sliderTheme: sliderTheme,
                       palette: palette,
-                      onChanged: (v) async {
+                      onCommit: (v) async {
                         final rounded = v.roundToDouble();
                         await Future.wait([
                           context.read<LeftPaddingCubit>().updatePadding(rounded),
@@ -416,13 +416,13 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
                     ),
                     _CompactSliderRow(
                       label: context.ui('上下边距'),
-                      valueText: '${topPadding.round()}',
+                      formatValue: (v) => '${v.round()}',
                       value: topPadding.clamp(0.0, 60.0),
                       min: 0,
                       max: 60,
                       sliderTheme: sliderTheme,
                       palette: palette,
-                      onChanged: (v) async {
+                      onCommit: (v) async {
                         final rounded = v.roundToDouble();
                         await Future.wait([
                           context.read<TopBarHeightCubit>().updateHeight(rounded),
@@ -640,29 +640,37 @@ class _SpacingCard extends StatelessWidget {
   }
 }
 
-class _CompactSliderRow extends StatelessWidget {
+class _CompactSliderRow extends StatefulWidget {
   const _CompactSliderRow({
     required this.label,
-    required this.valueText,
+    required this.formatValue,
     required this.value,
     required this.min,
     required this.max,
     required this.sliderTheme,
     required this.palette,
-    required this.onChanged,
+    required this.onCommit,
   });
 
   final String label;
-  final String valueText;
+  final String Function(double value) formatValue;
   final double value;
   final double min;
   final double max;
   final SliderThemeData sliderTheme;
   final WeReadChromePalette palette;
-  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onCommit;
+
+  @override
+  State<_CompactSliderRow> createState() => _CompactSliderRowState();
+}
+
+class _CompactSliderRowState extends State<_CompactSliderRow> {
+  double? _draft;
 
   @override
   Widget build(BuildContext context) {
+    final displayed = (_draft ?? widget.value).clamp(widget.min, widget.max);
     return SizedBox(
       height: 30,
       child: Row(
@@ -670,29 +678,33 @@ class _CompactSliderRow extends StatelessWidget {
           SizedBox(
             width: 56,
             child: Text(
-              label,
-              style: TextStyle(fontSize: 11.5, color: palette.secondaryInk),
+              widget.label,
+              style: TextStyle(fontSize: 11.5, color: widget.palette.secondaryInk),
             ),
           ),
           Expanded(
             child: SliderTheme(
-              data: sliderTheme,
+              data: widget.sliderTheme,
               child: Slider(
-                value: value,
-                min: min,
-                max: max,
-                onChanged: onChanged,
+                value: displayed,
+                min: widget.min,
+                max: widget.max,
+                onChanged: (v) => setState(() => _draft = v),
+                onChangeEnd: (v) {
+                  setState(() => _draft = null);
+                  widget.onCommit(v);
+                },
               ),
             ),
           ),
           SizedBox(
             width: 32,
             child: Text(
-              valueText,
+              widget.formatValue(displayed),
               textAlign: TextAlign.right,
               style: TextStyle(
                 fontSize: 11.5,
-                color: palette.ink,
+                color: widget.palette.ink,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
