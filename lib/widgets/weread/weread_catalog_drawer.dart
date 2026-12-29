@@ -513,11 +513,15 @@ class _TocTab extends StatefulWidget {
   State<_TocTab> createState() => _TocTabState();
 }
 
+typedef _TocVolumeRow =
+    ({String key, String title, int count, bool collapsed});
+
 class _TocTabState extends State<_TocTab> {
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
   String _query = '';
   bool _reversed = false;
+  final Set<String> _collapsedVolumes = <String>{};
   late List<Object> _rows;
   bool _scrolledInitial = false;
 
@@ -536,16 +540,36 @@ class _TocTabState extends State<_TocTab> {
     super.dispose();
   }
 
+  String _volumeKey(int originalIndex, Volume volume) =>
+      '$originalIndex:${volume.id}';
+
+  String? _currentVolumeKey() {
+    for (var i = 0; i < widget.volumes.length; i++) {
+      final volume = widget.volumes[i];
+      if (volume.chapters.any(
+        (c) => c.aid == widget.currentAid && c.cid == widget.currentCid,
+      )) {
+        return _volumeKey(i, volume);
+      }
+    }
+    return null;
+  }
+
   void _rebuildRows() {
     final needle = _query.trim().toLowerCase();
-    final orderedVolumes =
-        _reversed ? widget.volumes.reversed : widget.volumes;
+    final indexed = [
+      for (var i = 0; i < widget.volumes.length; i++)
+        (index: i, volume: widget.volumes[i]),
+    ];
+    final orderedVolumes = _reversed ? indexed.reversed : indexed;
     final singleDefaultVolume =
         widget.volumes.length == 1 &&
         widget.volumes.first.title.trim() == '目录';
     _rows = [
-      for (final volume in orderedVolumes) ...[
+      for (final entry in orderedVolumes) ...[
         () {
+          final volume = entry.volume;
+          final volKey = _volumeKey(entry.index, volume);
           final volumeMatch =
               needle.isNotEmpty && volume.title.toLowerCase().contains(needle);
           final chapters =
@@ -560,7 +584,20 @@ class _TocTabState extends State<_TocTab> {
           if (chapters.isEmpty) return const <Object>[];
           final showHeader =
               volume.title.trim().isNotEmpty && !singleDefaultVolume;
-          return <Object>[if (showHeader) volume.title, ...chapters];
+          final collapsed =
+              needle.isEmpty &&
+              showHeader &&
+              _collapsedVolumes.contains(volKey);
+          return <Object>[
+            if (showHeader)
+              (
+                key: volKey,
+                title: volume.title,
+                count: chapters.length,
+                collapsed: collapsed,
+              ),
+            if (!collapsed) ...chapters,
+          ];
         }(),
       ].expand((items) => items),
     ];
@@ -666,10 +703,17 @@ class _TocTabState extends State<_TocTab> {
                   color: palette.secondaryInk,
                 ),
                 onPressed: () {
-                  if (_query.isNotEmpty) {
-                    _searchController.clear();
+                  final currentKey = _currentVolumeKey();
+                  final needsExpand =
+                      currentKey != null &&
+                      _collapsedVolumes.contains(currentKey);
+                  if (_query.isNotEmpty || needsExpand) {
+                    if (_query.isNotEmpty) _searchController.clear();
                     setState(() {
                       _query = '';
+                      if (currentKey != null) {
+                        _collapsedVolumes.remove(currentKey);
+                      }
                       _rebuildRows();
                     });
                     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -716,19 +760,63 @@ class _TocTabState extends State<_TocTab> {
                     itemCount: _rows.length,
                     itemBuilder: (context, index) {
                       final row = _rows[index];
-                      if (row is String) {
-                        return Container(
-                          color: palette.surface.withValues(alpha: 0.55),
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            row,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: palette.secondaryInk,
+                      if (row is _TocVolumeRow) {
+                        final canToggle = _query.trim().isEmpty;
+                        return InkWell(
+                          key: ValueKey('weread-toc-vol-${row.key}'),
+                          onTap:
+                              canToggle
+                                  ? () => setState(() {
+                                    if (!_collapsedVolumes.add(row.key)) {
+                                      _collapsedVolumes.remove(row.key);
+                                    }
+                                    _rebuildRows();
+                                  })
+                                  : null,
+                          child: Container(
+                            color: palette.surface.withValues(alpha: 0.55),
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    row.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.secondaryInk,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${row.count} 章',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: palette.secondaryInk.withValues(
+                                      alpha: 0.85,
+                                    ),
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                if (canToggle) ...[
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    row.collapsed
+                                        ? CupertinoIcons.chevron_right
+                                        : CupertinoIcons.chevron_down,
+                                    size: 13,
+                                    color: palette.secondaryInk.withValues(
+                                      alpha: 0.78,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         );

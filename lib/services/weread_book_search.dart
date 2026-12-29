@@ -81,6 +81,28 @@ final RegExp _imageMarkerPattern = RegExp(
 String _collapseWhitespace(String input) =>
     input.replaceAll(RegExp(r'\s+'), ' ').trim();
 
+int _safeUtf16Start(String s, int index) {
+  final clamped = index.clamp(0, s.length);
+  if (clamped > 0 &&
+      clamped < s.length &&
+      (s.codeUnitAt(clamped) & 0xFC00) == 0xDC00 &&
+      (s.codeUnitAt(clamped - 1) & 0xFC00) == 0xD800) {
+    return clamped - 1;
+  }
+  return clamped;
+}
+
+int _safeUtf16End(String s, int index) {
+  final clamped = index.clamp(0, s.length);
+  if (clamped > 0 &&
+      clamped < s.length &&
+      (s.codeUnitAt(clamped - 1) & 0xFC00) == 0xD800 &&
+      (s.codeUnitAt(clamped) & 0xFC00) == 0xDC00) {
+    return clamped + 1;
+  }
+  return clamped;
+}
+
 /// Scans available (current + cached / local EPUB) chapters strictly offline
 /// and yields progressive match batches. Supports cancellation via stream
 /// subscription cancel or returning `true` from [isCancelled].
@@ -164,8 +186,11 @@ Stream<WeReadSearchProgress> searchBookOffline({
               ? mapped.offsetMap[hitEnd - 1] + 1
               : rawOffset + trimmed.length;
 
-      final snippetStart = (hit - 24).clamp(0, plain.length);
-      final snippetEnd = (hitEnd + 40).clamp(0, plain.length);
+      final snippetStart = _safeUtf16Start(plain, hit - 24).clamp(0, hit);
+      final snippetEnd = _safeUtf16End(plain, hitEnd + 40).clamp(
+        hitEnd,
+        plain.length,
+      );
       final prefix = _collapseWhitespace(
         plain.substring(snippetStart, hit),
       );

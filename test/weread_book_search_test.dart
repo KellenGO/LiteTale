@@ -78,4 +78,49 @@ void main() {
     expect(results.done, isTrue);
     expect(loads, 1);
   });
+
+  bool hasLoneSurrogate(String s) {
+    for (var i = 0; i < s.length; i++) {
+      final u = s.codeUnitAt(i);
+      if ((u & 0xFC00) == 0xD800) {
+        if (i + 1 >= s.length || (s.codeUnitAt(i + 1) & 0xFC00) != 0xDC00) {
+          return true;
+        }
+        i++;
+      } else if ((u & 0xFC00) == 0xDC00) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  test('keeps UTF-16 surrogate pairs intact at snippet boundaries and matches regex-special literals', () async {
+    // Place an emoji (2 UTF-16 code units) right across hit - 24 and hitEnd + 40.
+    final before = '${'前' * 5}😀${'甲' * 23}';
+    final after = '${'乙' * 39}🚀${'后' * 5}';
+    final text = '$before[a-z](.*)+?$after';
+    final results = await searchBookOffline(
+      volumes: volumes,
+      query: '[a-z](.*)+?',
+      currentAid: 'book1',
+      currentCid: 'c1',
+      currentChapterText: text,
+      loadChapterText: (_, _) async => null,
+    ).last;
+
+    expect(results.matches, hasLength(1));
+    final hit = results.matches.first;
+    expect(hasLoneSurrogate(hit.snippet), isFalse);
+    expect(
+      hit.snippet.substring(
+        hit.snippetMatchStart,
+        hit.snippetMatchStart + hit.snippetMatchLength,
+      ),
+      '[a-z](.*)+?',
+    );
+    expect(
+      text.substring(hit.offset, hit.offset + hit.matchLength),
+      '[a-z](.*)+?',
+    );
+  });
 }

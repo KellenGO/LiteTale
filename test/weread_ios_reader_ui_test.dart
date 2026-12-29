@@ -1977,4 +1977,98 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeReadCatalogDrawer TocTab shows volume chapter counts, collapses/expands, and auto-expands on locate',
+    (tester) async {
+      final palette = WeReadChromePalette.resolve(
+        paperColor: const Color(0xFFFFFFFF),
+        textColor: const Color(0xFF262626),
+        isDark: false,
+      );
+      final memory = <String, String>{};
+      final store = ReaderMarkStore(
+        read: (k) async => memory[k] ?? '',
+        write: (k, v) async => memory[k] = v,
+      );
+      addTearDown(store.dispose);
+
+      final multiVolumes = [
+        Volume(
+          id: 'v1',
+          title: '第一卷',
+          chapters: [
+            Chapter(aid: '1', cid: 'c1', title: '第一章 序幕', url: ''),
+            Chapter(aid: '1', cid: 'c2', title: '第二章 初雪', url: ''),
+          ],
+        ),
+        Volume(
+          id: 'v2',
+          title: '第二卷',
+          chapters: [
+            Chapter(aid: '1', cid: 'c3', title: '第三章 旅途', url: ''),
+          ],
+        ),
+      ];
+
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  key: const ValueKey('open-toc-collapse-test'),
+                  onPressed:
+                      () => showWeReadCatalogDrawer(
+                        context,
+                        novelInfo: _sampleNovel(),
+                        source: SourceId.wenku8,
+                        volumes: multiVolumes,
+                        currentAid: '1',
+                        currentCid: 'c1',
+                        bookProgress: WeReadBookProgress(
+                          volumes: multiVolumes,
+                          currentAid: '1',
+                          currentCid: 'c1',
+                          chapterFraction: 0.1,
+                        ),
+                        palette: palette,
+                        markStore: store,
+                        bookId: '1',
+                        isCurrentBookmarked: false,
+                        onToggleCurrentBookmark: () async {},
+                      ),
+                  child: const Text('toc'),
+                ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open-toc-collapse-test')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 章'), findsOneWidget);
+      expect(find.text('1 章'), findsOneWidget);
+      expect(find.text('第一章 序幕'), findsOneWidget);
+
+      // Collapse volume 1 -> chapters hide
+      await tester.tap(find.byKey(const ValueKey('weread-toc-vol-0:v1')));
+      await tester.pumpAndSettle();
+      expect(find.text('第一章 序幕'), findsNothing);
+      expect(find.text('第三章 旅途'), findsOneWidget);
+
+      // Locate auto-expands collapsed current volume 1
+      await tester.tap(find.byKey(const ValueKey('weread-drawer-locate')));
+      await tester.pumpAndSettle();
+      expect(find.text('第一章 序幕'), findsOneWidget);
+
+      // Collapse again, then tap again to expand manually
+      await tester.tap(find.byKey(const ValueKey('weread-toc-vol-0:v1')));
+      await tester.pumpAndSettle();
+      expect(find.text('第一章 序幕'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('weread-toc-vol-0:v1')));
+      await tester.pumpAndSettle();
+      expect(find.text('第一章 序幕'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }
