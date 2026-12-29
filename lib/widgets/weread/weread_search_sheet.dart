@@ -111,6 +111,7 @@ class _WeReadSearchSheetState extends State<_WeReadSearchSheet> {
   }
 
   void _startSearch(String query) {
+    _debounce?.cancel();
     final trimmed = query.trim();
     if (trimmed.isEmpty) return;
     final gen = ++_generation;

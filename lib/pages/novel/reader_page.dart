@@ -899,11 +899,13 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       readingTimeText: _readingTimeText(panelContext, loaded.aid),
     );
     if (action == null || !panelContext.mounted || cubit.isClosed) return;
-    _captureJumpAnchor(loaded, cubit);
     switch (action) {
       case WeReadJumpToChapter(:final chapter):
+        if (chapter.aid == loaded.aid && chapter.cid == loaded.cid) return;
+        _captureJumpAnchor(loaded, cubit);
         await cubit.loadChapter(aid: chapter.aid, cid: chapter.cid);
       case WeReadJumpToMark(:final mark):
+        _captureJumpAnchor(loaded, cubit);
         final opened = await cubit.openMark(mark);
         if (!opened && panelContext.mounted) {
           showReaderMarkError(panelContext, '未能定位该标记');

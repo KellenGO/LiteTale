@@ -672,6 +672,31 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     return formatWeReadBookReadingTime(seconds);
   }
 
+  Future<void> _jumpToScrollOffset(
+    HtmlReaderCubit cubit,
+    String aid,
+    String cid,
+    int offset,
+  ) async {
+    final revision = ++_jumpRevision;
+    _marks.clear();
+    var state = cubit.state;
+    if (state is! HtmlReaderLoaded || state.aid != aid || state.cid != cid) {
+      _landing = null;
+      await cubit.loadChapter(aid: aid, cid: cid);
+      state = cubit.state;
+    }
+    if (!mounted ||
+        cubit.isClosed ||
+        revision != _jumpRevision ||
+        state is! HtmlReaderLoaded ||
+        state.aid != aid ||
+        state.cid != cid) {
+      return;
+    }
+    await _restoreOffset(state, offset, revision);
+  }
+
   Future<void> _openWeReadDrawer(
     HtmlReaderCubit cubit,
     HtmlReaderLoaded loaded,
@@ -693,14 +718,16 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
       readingTimeText: _readingTimeText(context, loaded.aid),
     );
     if (action == null || !mounted || cubit.isClosed) return;
-    _captureScrollJumpAnchor(loaded);
     switch (action) {
       case WeReadJumpToChapter(:final chapter):
+        if (chapter.aid == loaded.aid && chapter.cid == loaded.cid) return;
+        _captureScrollJumpAnchor(loaded);
         _saveVisiblePosition();
         _marks.clear();
         _landing = null;
         await cubit.loadChapter(aid: chapter.aid, cid: chapter.cid);
       case WeReadJumpToMark(:final mark):
+        _captureScrollJumpAnchor(loaded);
         await _openMark(cubit, mark);
     }
   }
@@ -726,15 +753,7 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     );
     if (match == null || !mounted || cubit.isClosed) return;
     _captureScrollJumpAnchor(loaded);
-    if (match.aid != loaded.aid || match.cid != loaded.cid) {
-      await cubit.loadChapter(aid: match.aid, cid: match.cid);
-      final after = cubit.state;
-      if (mounted && after is HtmlReaderLoaded) {
-        await _restoreOffset(after, match.offset, ++_jumpRevision);
-      }
-      return;
-    }
-    await _restoreOffset(loaded, match.offset, ++_jumpRevision);
+    await _jumpToScrollOffset(cubit, match.aid, match.cid, match.offset);
   }
 
   Future<void> _resetWeReadTypography() async {
@@ -1590,31 +1609,14 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                   isDarkMode,
                                                 ),
                                             onJumpBack:
-                                                (anchor) => unawaited(() async {
-                                                  if (anchor.aid != state.aid ||
-                                                      anchor.cid != state.cid) {
-                                                    await cubit.loadChapter(
-                                                      aid: anchor.aid,
-                                                      cid: anchor.cid,
-                                                    );
-                                                    final after = cubit.state;
-                                                    if (mounted &&
-                                                        after
-                                                            is HtmlReaderLoaded) {
-                                                      await _restoreOffset(
-                                                        after,
-                                                        anchor.textOffset ?? 0,
-                                                        ++_jumpRevision,
-                                                      );
-                                                    }
-                                                  } else {
-                                                    await _restoreOffset(
-                                                      state,
-                                                      anchor.textOffset ?? 0,
-                                                      ++_jumpRevision,
-                                                    );
-                                                  }
-                                                }()),
+                                                (anchor) => unawaited(
+                                                  _jumpToScrollOffset(
+                                                    cubit,
+                                                    anchor.aid,
+                                                    anchor.cid,
+                                                    anchor.textOffset ?? 0,
+                                                  ),
+                                                ),
                                             progressPanelBuilder:
                                                 (_) => WeReadProgressPanel(
                                                   palette: weReadPalette,

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -475,6 +476,137 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tapAt(const Offset(900, 384));
       await tester.pumpAndSettle();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeRead scroll mode syncs TopBar bookmark across offline Search and Jump-Back and ignores same-chapter drawer anchor',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      const aid = 'lnv:weread-scroll-search-sync';
+      final oldSource = api.bookSources[SourceId.lnovel]!;
+      final c1Text = _longChapter('第一章');
+      final c2Text = _longChapter('第二章');
+      api.bookSources[SourceId.lnovel] = _FakeBookSource(SourceId.lnovel, {
+        'c1': c1Text,
+        'c2': c2Text,
+      });
+      api.debugSeedReaderChapterCache(
+        aid: aid,
+        cid: 'c2',
+        chapter: SourceChapter(c2Text),
+      );
+      addTearDown(() => api.bookSources[SourceId.lnovel] = oldSource);
+
+      final weRead = WeReadReaderSettingsCubit(
+        read: () async => '',
+        write: (_) async {},
+      );
+      final prefs = SettingsPreferencesCubit(write: (_) async {});
+      final theme = ThemeCubit(
+        read: ({required key}) async => '',
+        write: ({required key, required value}) async {},
+      );
+      final readerType = ReaderTypeCubit(
+        read: ({required key}) async => '',
+        write: ({required key, required value}) async {},
+      );
+      await readerType.updateType(ReaderType.html);
+      final memory = <String, String>{};
+      final store = ReaderMarkStore(
+        read: (k) async => memory[k] ?? '',
+        write: (k, v) async => memory[k] = v,
+      );
+      addTearDown(() {
+        weRead.close();
+        prefs.close();
+        theme.close();
+        readerType.close();
+        store.dispose();
+      });
+
+      final positions = <ReaderPositionSnapshot>[];
+      await tester.pumpWidget(
+        _providers(
+          weRead: weRead,
+          prefs: prefs,
+          theme: theme,
+          readerType: readerType,
+          child: HtmlReaderPage(
+            initialAid: aid,
+            initialCid: 'c1',
+            volumes: _volumes(aid),
+            novelInfo: _novel(),
+            markStore: store,
+            onPositionChanged: positions.add,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      if (find.byKey(const ValueKey('weread-bookmark-toggle')).evaluate().isEmpty) {
+        await tester.tapAt(const Offset(195, 422));
+        await tester.pumpAndSettle();
+      }
+
+      // Tapping the current chapter in the drawer should NOT create a jump-back anchor.
+      await tester.tap(find.byKey(const ValueKey('reader-catalog')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('第一章 启程').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('weread-jump-back')), findsNothing);
+
+      // Bookmark top of c1 -> icon becomes filled.
+      await tester.tap(find.byKey(const ValueKey('weread-bookmark-toggle')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('weread-bookmark-toggle')),
+          matching: find.byIcon(CupertinoIcons.bookmark_fill),
+        ),
+        findsOneWidget,
+      );
+
+      // Offline Search jumps to c2 -> bookmark icon clears and Jump-Back appears.
+      await tester.tap(find.byKey(const ValueKey('weread-search')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('weread-search-input')),
+        '第二章 第30段',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-search-hit-0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('weread-jump-back')), findsOneWidget);
+      expect(positions.last.cid, 'c2');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('weread-bookmark-toggle')),
+          matching: find.byIcon(CupertinoIcons.bookmark),
+        ),
+        findsOneWidget,
+      );
+
+      // Jump-Back returns to c1 -> position callback and bookmark icon sync again!
+      await tester.tap(find.byKey(const ValueKey('weread-jump-back')));
+      await tester.pumpAndSettle();
+      expect(positions.last.cid, 'c1');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('weread-bookmark-toggle')),
+          matching: find.byIcon(CupertinoIcons.bookmark_fill),
+        ),
+        findsOneWidget,
+      );
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 300));
