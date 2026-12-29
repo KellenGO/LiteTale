@@ -319,7 +319,7 @@ class _CoverFallback extends StatelessWidget {
   }
 }
 
-Future<void> _runMarkMutation(
+Future<bool> _runMarkMutation(
   BuildContext context,
   Future<void> Function() action,
   String failureMessage,
@@ -328,6 +328,7 @@ Future<void> _runMarkMutation(
   final errorText = context.ui(failureMessage);
   try {
     await action();
+    return true;
   } catch (_) {
     messenger?.showSnackBar(
       SnackBar(
@@ -336,6 +337,7 @@ Future<void> _runMarkMutation(
         duration: const Duration(milliseconds: 1600),
       ),
     );
+    return false;
   }
 }
 
@@ -2019,17 +2021,11 @@ class _NotesAndBookmarksViewState extends State<_NotesAndBookmarksView> {
                                   color: Colors.white,
                                 ),
                               ),
-                              onDismissed:
-                                  (_) => unawaited(
-                                    _runMarkMutation(
-                                      context,
-                                      () => widget.store.remove(
-                                        widget.bookId,
-                                        mark.id,
-                                      ),
-                                      '删除书签失败，请重试',
-                                    ),
-                                  ),
+                              confirmDismiss: (_) => _runMarkMutation(
+                                context,
+                                () => widget.store.remove(widget.bookId, mark.id),
+                                '删除书签失败，请重试',
+                              ),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(14),
                                 onTap: () => widget.onSelectMark(mark),

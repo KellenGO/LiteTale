@@ -1942,7 +1942,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('删除书签失败，请重试'), findsOneWidget);
+      final row = find.byKey(ValueKey('weread-bookmark-${store.marks('1').single.id}'));
+      await tester.drag(row, const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(row, findsOneWidget);
+      expect(tester.getCenter(row).dx, greaterThan(0));
       expect(store.marks('1'), hasLength(1));
+      failWrites = false;
+      await tester.drag(row, const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(row, findsNothing);
+      expect(store.marks('1'), isEmpty);
       expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
