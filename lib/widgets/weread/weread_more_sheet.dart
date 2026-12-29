@@ -35,7 +35,6 @@ Future<void> showWeReadMoreSheet(
   required VoidCallback onStartAutoRead,
   VoidCallback? onStartSpeech,
   VoidCallback? onDownloadOrReload,
-  String? downloadOrReloadLabel,
   required VoidCallback onExportNotes,
   required Future<void> Function() onResetTypography,
   required Future<void> Function() onLayoutChanged,
@@ -65,7 +64,6 @@ Future<void> showWeReadMoreSheet(
           onStartAutoRead: onStartAutoRead,
           onStartSpeech: onStartSpeech,
           onDownloadOrReload: onDownloadOrReload,
-          downloadOrReloadLabel: downloadOrReloadLabel,
           onExportNotes: onExportNotes,
           onResetTypography: onResetTypography,
           onLayoutChanged: onLayoutChanged,
@@ -96,7 +94,6 @@ class _WeReadMoreSheet extends StatefulWidget {
     required this.onLayoutChanged,
     this.onStartSpeech,
     this.onDownloadOrReload,
-    this.downloadOrReloadLabel,
     this.readingTimeText,
     this.noteCount = 0,
     this.bookmarkCount = 0,
@@ -123,7 +120,6 @@ class _WeReadMoreSheet extends StatefulWidget {
   final VoidCallback onStartAutoRead;
   final VoidCallback? onStartSpeech;
   final VoidCallback? onDownloadOrReload;
-  final String? downloadOrReloadLabel;
   final VoidCallback onExportNotes;
   final Future<void> Function() onResetTypography;
   final Future<void> Function() onLayoutChanged;
@@ -170,12 +166,11 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
   Widget build(BuildContext context) {
     final palette = widget.palette;
     final thirdLabel =
-        widget.downloadOrReloadLabel ??
-        (widget.source == SourceId.localEpub
+        widget.source == SourceId.localEpub
             ? '本地书籍'
             : widget.source == SourceId.wenku8
             ? '离线下载'
-            : '刷新本章');
+            : '刷新本章';
     final thirdIcon =
         widget.source == SourceId.localEpub
             ? CupertinoIcons.doc_text

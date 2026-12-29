@@ -152,6 +152,13 @@ Widget _providers({
   child: MaterialApp(home: child),
 );
 
+Future<void> _openAndCloseBookInfo(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('weread-top-title')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('weread-book-info-continue')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -230,6 +237,8 @@ void main() {
         expect(find.byType(WeReadTopBar), findsOneWidget);
         expect(find.byType(WeReadBottomBar), findsOneWidget);
 
+        await _openAndCloseBookInfo(tester);
+
         // Bookmark toggle adds bookmark
         await tester.tap(find.byKey(const ValueKey('weread-bookmark-toggle')));
         await tester.pumpAndSettle();
@@ -284,6 +293,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('weread-more')));
         await tester.pumpAndSettle();
+        expect(find.text(isLocal ? '本地书籍' : '刷新本章'), findsOneWidget);
         final footerRow = find.ancestor(
           of: find.text('显示页脚时间与电量'),
           matching: find.byType(Row),
@@ -433,6 +443,7 @@ void main() {
         await tester.tapAt(const Offset(195, 422));
         await tester.pumpAndSettle();
       }
+      await _openAndCloseBookInfo(tester);
       await tester.tap(find.byKey(const ValueKey('weread-tab-progress')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('weread-prev-chapter')));

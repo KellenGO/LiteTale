@@ -1,16 +1,13 @@
 import 'package:wild/l10n/app_strings.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/services.dart';
 import 'package:wild/widgets/reader_chapter_sheet.dart';
 import 'package:wild/widgets/reader_controls.dart';
 import 'package:wild/widgets/reader_content_reveal.dart';
 import 'package:wild/widgets/reader_settings_panel.dart';
 import 'package:wild/cubits/weread_reader_settings_cubit.dart';
-import 'package:wild/pages/home/bookshelf_cubit.dart';
-import 'package:wild/pages/novel/novel_downloading_page.dart';
 import 'package:wild/pages/novel/reader_route.dart' show ReaderPositionSnapshot;
-import 'package:wild/sources/source_api.dart' as source_api;
 import 'package:wild/pages/novel/reader_display_session.dart';
+import 'package:wild/pages/novel/weread_reader_actions.dart';
 import 'package:wild/services/weread_book_progress.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 import 'package:wild/widgets/weread/weread_auto_read_bar.dart';
@@ -19,15 +16,11 @@ import 'package:wild/widgets/weread/weread_catalog_drawer.dart';
 import 'package:wild/widgets/weread/weread_chrome_controller.dart';
 import 'package:wild/widgets/weread/weread_eye_care_overlay.dart';
 import 'package:wild/widgets/weread/weread_font_panel.dart';
-import 'package:wild/widgets/weread/weread_more_sheet.dart';
 import 'package:wild/widgets/weread/weread_progress_panel.dart';
 import 'package:wild/widgets/weread/weread_pull_bookmark_host.dart';
 import 'package:wild/widgets/weread/weread_reader_footer.dart';
-import 'package:wild/widgets/weread/weread_search_sheet.dart';
 import 'package:wild/widgets/weread/weread_theme_panel.dart';
-import 'package:wild/widgets/weread/weread_book_info_sheet.dart';
 import 'package:wild/widgets/weread/weread_reading_detail_sheet.dart';
-import 'package:wild/widgets/weread/weread_top_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:wild/services/hardware_turn_buffer.dart';
@@ -832,7 +825,7 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       if (existing != null) {
         await _marks.store.remove(_marks.book, existing.id);
         if (mounted) {
-          _showWeReadToast(context.ui('已移除书签'));
+          showWeReadToast(context, context.ui('已移除书签'));
         }
         return;
       }
@@ -855,42 +848,36 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
         pageNumber: cubit.chapterProgress.index + 1,
       );
       if (mounted) {
-        _showWeReadToast(context.ui('已添加书签'));
+        showWeReadToast(context, context.ui('已添加书签'));
       }
     } catch (_) {
       if (mounted) showReaderMarkError(context, context.ui('书签保存失败，请重试'));
     }
   }
 
+  WeReadReaderActions _actions(
+    ReaderLoaded loaded,
+    ReaderCubit cubit,
+    WeReadChromePalette palette,
+  ) => WeReadReaderActions(
+    panelContext: widget.panelContext,
+    display: _display,
+    novelInfo: cubit.novelInfo,
+    aid: loaded.aid,
+    source: _bookSource,
+    volumes: loaded.volumes,
+    chapter: (aid: loaded.aid, cid: loaded.cid),
+    palette: palette,
+    marks: _marks,
+  );
+
   Future<void> _openReadingDetail(
     ReaderLoaded loaded,
     ReaderCubit cubit,
     WeReadChromePalette palette,
-  ) async {
-    final panelContext = widget.panelContext;
-    final stats = weReadBookStats(panelContext, loaded.aid);
-    final marks = _marks.store.marks(_marks.book);
-    final noteCount = marks.where((m) => !m.isBookmark).length;
-    final settings = weReadSettingsOf(panelContext, listen: false);
-    await showWeReadReadingDetailSheet(
-      panelContext,
-      novelInfo: cubit.novelInfo,
-      source: _bookSource,
-      bookId: loaded.aid,
-      stats: stats,
-      palette: palette,
-      noteCount: noteCount,
-      currentReadState: settings.bookReadStates[loaded.aid],
-      onSelectReadState:
-          (state) => _display.update(
-            (c) => c.withBookReadState(loaded.aid, state),
-          ),
-      onOpenNotes:
-          () => unawaited(
-            _openWeReadDrawer(loaded, cubit, palette, initialTab: 1),
-          ),
-    );
-  }
+  ) => _actions(loaded, cubit, palette).readingDetail(
+    () => unawaited(_openWeReadDrawer(loaded, cubit, palette, initialTab: 1)),
+  );
 
   Future<void> _openWeReadDrawer(
     ReaderLoaded loaded,
@@ -899,25 +886,13 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     int initialTab = 0,
   }) async {
     final panelContext = widget.panelContext;
-    final stats = weReadBookStats(panelContext, loaded.aid);
-    final action = await showWeReadCatalogDrawer(
-      panelContext,
-      novelInfo: cubit.novelInfo,
-      source: _bookSource,
-      volumes: loaded.volumes,
-      currentAid: loaded.aid,
-      currentCid: loaded.cid,
-      bookProgress: _bookProgress(loaded, cubit),
-      palette: palette,
-      markStore: _marks.store,
-      bookId: _marks.book,
-      isCurrentBookmarked: _isCurrentBookmarked(loaded, cubit),
-      onToggleCurrentBookmark: () => _toggleBookmark(loaded, cubit),
+    final action = await _actions(loaded, cubit, palette).catalog(
+      initialTab: initialTab,
+      progress: _bookProgress(loaded, cubit),
+      bookmarked: _isCurrentBookmarked(loaded, cubit),
+      toggleBookmark: () => _toggleBookmark(loaded, cubit),
       pageNumberForMark: cubit.savedMarkPageNumber,
       isOnCurrentPage: (location) => cubit.markOnPage(loaded, location),
-      initialTab: initialTab,
-      readingTimeText:
-          stats.totalSeconds >= 60 ? stats.shortDuration : null,
     );
     if (action == null || !panelContext.mounted || cubit.isClosed) return;
     switch (action) {
@@ -949,21 +924,9 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
     final panelContext = widget.panelContext;
     final currentText =
         cubit.markText((aid: loaded.aid, cid: loaded.cid), ReaderMarkAxis.text);
-    final match = await showWeReadSearchSheet(
-      panelContext,
-      volumes: loaded.volumes,
-      source: _bookSource,
-      palette: palette,
-      currentAid: loaded.aid,
-      currentCid: loaded.cid,
-      currentChapterText: currentText?.encoded == true ? null : currentText?.text,
-      initialQuery: initialQuery,
-      recentQueries:
-          weReadSettingsOf(panelContext, listen: false).recentSearchQueries,
-      onRecordQuery:
-          (q) => _display.update((c) => c.withSearchQuery(q)),
-      onClearRecentQueries:
-          () => _display.update((c) => c.clearSearchQueries()),
+    final match = await _actions(loaded, cubit, palette).search(
+      initialQuery,
+      currentText?.encoded == true ? null : currentText?.text,
     );
     if (match == null || !panelContext.mounted || cubit.isClosed) return;
     _captureJumpAnchor(loaded, cubit);
@@ -980,62 +943,9 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
   }
 
   Future<void> _resetWeReadTypography() async {
-    final ctx = widget.panelContext;
-    final cubit = ctx.read<ReaderCubit>();
-    await Future.wait([
-      ctx.read<FontSizeCubit>().updateFontSize(weReadDefaultFontSize),
-      if (ctx.read<FontWeightCubit?>() case final weight?)
-        weight.updateWeight(weReadDefaultFontWeight),
-      ctx.read<LineHeightCubit>().updateLineHeight(weReadDefaultLineHeight),
-      ctx
-          .read<ParagraphSpacingCubit>()
-          .updateSpacing(weReadDefaultParagraphSpacing),
-      ctx
-          .read<LeftPaddingCubit>()
-          .updatePadding(weReadDefaultHorizontalPadding),
-      ctx
-          .read<RightPaddingCubit>()
-          .updatePadding(weReadDefaultHorizontalPadding),
-      ctx.read<TopBarHeightCubit>().updateHeight(weReadDefaultTopPadding),
-      ctx
-          .read<BottomBarHeightCubit>()
-          .updateHeight(weReadDefaultBottomPadding),
-    ]);
+    final cubit = widget.panelContext.read<ReaderCubit>();
+    await resetWeReadTypography(widget.panelContext);
     if (!cubit.isClosed) await cubit.reloadCurrentPage();
-  }
-
-  void _showWeReadToast(String message) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message, textAlign: TextAlign.center),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(milliseconds: 1400),
-        margin: EdgeInsets.fromLTRB(
-          48,
-          0,
-          48,
-          MediaQuery.paddingOf(context).bottom + WeReadBottomBar.tabBarHeight + 16,
-        ),
-        shape: const StadiumBorder(),
-      ),
-    );
-  }
-
-  Future<void> _exportAllNotes() async {
-    await _marks.store.load(_marks.book).catchError((Object _) {});
-    final items = _marks.store.marks(_marks.book);
-    if (!mounted) return;
-    if (items.isEmpty) {
-      _showWeReadToast(context.ui('这本书还没有划线或书签'));
-      return;
-    }
-    await Clipboard.setData(ClipboardData(text: formatMarksAsMarkdown(items)));
-    if (mounted) {
-      _showWeReadToast(context.uiFormat('已复制 {0} 条笔记与书签', [items.length]));
-    }
   }
 
   Future<void> _showSettings() async {
@@ -1279,13 +1189,6 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
               isDark: isDarkMode,
             )
             : null;
-    final bookshelfCubit =
-        isWeRead ? context.watch<BookshelfCubit?>() : null;
-    final canAddToShelf =
-        isWeRead &&
-        _bookSource != SourceId.localEpub &&
-        bookshelfCubit != null &&
-        !bookshelfCubit.state.isBookInBookshelf(widget.state.aid);
 
     var viewer = BlocBuilder<ReaderCubit, ReaderState>(
       builder: (BuildContext context, state) {
@@ -1577,171 +1480,17 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                       child: ListenableBuilder(
                         listenable: _marks.store,
                         builder:
-                            (_, _) => WeReadTopBar(
+                            (_, _) => _actions(loadedState, cubit, weReadPalette).topBar(
+                              context,
+                              onStartAutoRead: _startAutoRead,
+                              reloadChapter: cubit.reloadCurrentChapter,
+                              progress: () => bookProgress,
                               visible: state.showControls,
-                              title: cubit.novelInfo.title,
-                              palette: weReadPalette,
-                              isBookmarked: _isCurrentBookmarked(
-                                loadedState,
-                                cubit,
-                              ),
-                              onBack: () => Navigator.pop(context),
-                              onTapTitle: () {
-                                final marks = _marks.store.marks(_marks.book);
-                                unawaited(
-                                  showWeReadBookInfoSheet(
-                                    widget.panelContext,
-                                    novelInfo: cubit.novelInfo,
-                                    source: _bookSource,
-                                    bookProgress: bookProgress,
-                                    palette: weReadPalette,
-                                    readingTimeText: weReadTimeText(
-                                      widget.panelContext,
-                                      loadedState.aid,
-                                    ),
-                                    noteCount:
-                                        marks.where((m) => !m.isBookmark).length,
-                                    bookmarkCount:
-                                        marks.where((m) => m.isBookmark).length,
-                                    showAddToShelf: canAddToShelf,
-                                    onAddToShelf:
-                                        canAddToShelf
-                                            ? () async {
-                                              await bookshelfCubit
-                                                  .addToBookshelf(
-                                                    loadedState.aid,
-                                                  );
-                                            }
-                                            : null,
-                                  ),
-                                );
-                              },
-                              onToggleBookmark:
-                                  () => _toggleBookmark(loadedState, cubit),
-                              onSearch:
-                                  () => _openWeReadSearch(
-                                    loadedState,
-                                    cubit,
-                                    weReadPalette,
-                                  ),
-                              onMore: () {
-                                final speech = ReaderSpeechScope.actionOf(
-                                  context,
-                                );
-                                final marks = _marks.store.marks(_marks.book);
-                                final noteCount =
-                                    marks.where((m) => !m.isBookmark).length;
-                                final bookmarkCount =
-                                    marks.where((m) => m.isBookmark).length;
-                                unawaited(
-                                  showWeReadMoreSheet(
-                                    widget.panelContext,
-                                    novelInfo: cubit.novelInfo,
-                                    source: _bookSource,
-                                    palette: weReadPalette,
-                                    bookProgress: bookProgress,
-                                    noteCount: noteCount,
-                                    bookmarkCount: bookmarkCount,
-                                    showAddToShelf: canAddToShelf,
-                                    onAddToShelf:
-                                        canAddToShelf
-                                            ? () async {
-                                              await bookshelfCubit
-                                                  .addToBookshelf(
-                                                    loadedState.aid,
-                                                  );
-                                            }
-                                            : null,
-                                    readSettings:
-                                        () => weReadSettingsOf(
-                                          widget.panelContext,
-                                          listen: false,
-                                        ),
-                                    onUpdateSettings: _display.update,
-                                    readPreferences:
-                                        () => settingsPreferencesOf(
-                                          widget.panelContext,
-                                          listen: false,
-                                        ),
-                                    onUpdatePreferences: (change) {
-                                      final prefsCubit =
-                                          widget.panelContext
-                                              .read<SettingsPreferencesCubit?>();
-                                      if (prefsCubit != null) {
-                                        unawaited(prefsCubit.update(change));
-                                      }
-                                    },
-                                    readPageEffect:
-                                        () =>
-                                            widget.panelContext
-                                                .read<ReaderCurlCubit>()
-                                                .state,
-                                    onSetPageEffect:
-                                        (e) => unawaited(
-                                          widget.panelContext
-                                              .read<ReaderCurlCubit>()
-                                              .setEffect(e),
-                                        ),
-                                    onStartAutoRead: _startAutoRead,
-                                    onStartSpeech: speech.open,
-                                    onDownloadOrReload:
-                                        _bookSource == SourceId.localEpub
-                                            ? null
-                                            : _bookSource == SourceId.wenku8
-                                            ? () => unawaited(() async {
-                                              final nav = Navigator.of(
-                                                widget.panelContext,
-                                              );
-                                              source_api.ExistsDownload? exists;
-                                              try {
-                                                exists =
-                                                    await source_api
-                                                        .existsDownload(
-                                                          novelId:
-                                                              loadedState.aid,
-                                                        );
-                                              } catch (_) {
-                                                exists = null;
-                                              }
-                                              if (!mounted) return;
-                                              await nav.push<void>(
-                                                MaterialPageRoute(
-                                                  builder:
-                                                      (_) =>
-                                                          NovelDownloadingPage(
-                                                            novelId:
-                                                                loadedState.aid,
-                                                            existsDownload:
-                                                                exists,
-                                                            novelInfo:
-                                                                cubit.novelInfo,
-                                                            volumes:
-                                                                loadedState
-                                                                    .volumes,
-                                                          ),
-                                                ),
-                                              );
-                                            }())
-                                            : () => unawaited(
-                                              cubit.reloadCurrentChapter(),
-                                            ),
-                                    downloadOrReloadLabel:
-                                        _bookSource == SourceId.localEpub
-                                            ? '本地书籍'
-                                            : _bookSource == SourceId.wenku8
-                                            ? '离线下载'
-                                            : '刷新本章',
-                                    onExportNotes: _exportAllNotes,
-                                    onResetTypography: _resetWeReadTypography,
-                                    onLayoutChanged:
-                                        () => cubit.reloadCurrentPage(),
-                                    readingTimeText: weReadTimeText(
-                                      widget.panelContext,
-                                      loadedState.aid,
-                                    ),
-                                  ),
-                                );
-                              },
+                              isBookmarked: _isCurrentBookmarked(loadedState, cubit),
+                              onToggleBookmark: () => _toggleBookmark(loadedState, cubit),
+                              onSearch: () => _openWeReadSearch(loadedState, cubit, weReadPalette),
+                              resetTypography: _resetWeReadTypography,
+                              onLayoutChanged: () => cubit.reloadCurrentPage(),
                             ),
                       ),
                     ),
