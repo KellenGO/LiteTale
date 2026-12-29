@@ -4,6 +4,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/services/ios_device_reader_bridge.dart';
 
 void main() {
+  for (final exit in [false, true]) {
+    test('restore after pending native write (dispose: $exit)', () async {
+      final started = Completer<void>();
+      final gate = Completer<void>();
+      var screen = 0.7;
+      final session = WeReadBrightnessSession(bridge: IosDeviceReaderBridge(
+        readBrightness: () async => screen,
+        writeBrightness: (value) async {
+          if (!started.isCompleted) {
+            started.complete();
+            await gate.future;
+          }
+          screen = value;
+          return true;
+        },
+      ));
+      final apply = session.apply(followSystem: false, brightness: 0.2);
+      await started.future;
+      final restore = exit ? null : session.restore();
+      if (exit) session.dispose();
+      gate.complete();
+      await apply;
+      await restore;
+      expect(screen, 0.7);
+      if (!exit) session.dispose();
+    });
+  }
+
   test(
     'WeReadBrightnessSession captures, overrides, restores on system mode, and restores on dispose',
     () async {

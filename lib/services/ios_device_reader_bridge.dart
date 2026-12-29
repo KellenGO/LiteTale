@@ -67,10 +67,25 @@ class IosDeviceReaderBridge {
     }
   }
 
-  Future<double?> getScreenBrightness() => _readBrightness();
+  // A new reader view must wait for the previous view's restore.
+  Future<bool>? _pendingWrite;
 
-  Future<bool> setScreenBrightness(double value) =>
-      _writeBrightness(value.isFinite ? value.clamp(0.0, 1.0) : 0.7);
+  Future<double?> getScreenBrightness() async {
+    if (_pendingWrite != null) await _pendingWrite;
+    return _readBrightness();
+  }
+
+  Future<bool> setScreenBrightness(double value) {
+    final level = value.isFinite ? value.clamp(0.0, 1.0) : 0.7;
+    final previous = _pendingWrite;
+    final write = previous == null
+        ? _writeBrightness(level)
+        : previous.then((_) => _writeBrightness(level));
+    _pendingWrite = write;
+    return write.whenComplete(() {
+      if (identical(_pendingWrite, write)) _pendingWrite = null;
+    });
+  }
 
   Future<BatteryStatus?> getBatteryStatus() => _readBattery();
 }
@@ -84,21 +99,13 @@ class WeReadBrightnessSession extends ChangeNotifier {
 
   final IosDeviceReaderBridge _bridge;
   double? _originalBrightness;
-  bool _captured = false;
+  Future<double?>? _capture;
+  Future<bool>? _writing;
   bool _nativeActive = false;
   bool _disposed = false;
   int _generation = 0;
 
   bool get nativeActive => _nativeActive;
-
-  Future<void> _captureOriginal() async {
-    if (_captured) return;
-    _captured = true;
-    final current = await _bridge.getScreenBrightness();
-    if (!_disposed && current != null) {
-      _originalBrightness = current;
-    }
-  }
 
   Future<void> apply({
     required bool followSystem,
@@ -107,12 +114,22 @@ class WeReadBrightnessSession extends ChangeNotifier {
     if (_disposed) return;
     final generation = ++_generation;
     if (followSystem) {
-      await restore(resetOriginal: false);
+      await restore();
       return;
     }
-    await _captureOriginal();
+    final current = await (_capture ??= _bridge.getScreenBrightness());
+    if (current == null) {
+      _capture = null;
+      return;
+    }
     if (_disposed || generation != _generation) return;
-    final ok = await _bridge.setScreenBrightness(brightness.clamp(0.05, 1.0));
+    _originalBrightness = current;
+    if (_writing != null) await _writing;
+    if (_disposed || generation != _generation) return;
+    final write = _bridge.setScreenBrightness(brightness.clamp(0.05, 1.0));
+    _writing = write;
+    final ok = await write;
+    if (identical(_writing, write)) _writing = null;
     if (_disposed || generation != _generation) return;
     if (_nativeActive != ok) {
       _nativeActive = ok;
@@ -127,9 +144,10 @@ class WeReadBrightnessSession extends ChangeNotifier {
     _nativeActive = false;
     if (resetOriginal) {
       _originalBrightness = null;
-      _captured = false;
+      _capture = null;
     }
-    if (wasActive && original != null) {
+    final pending = _writing;
+    if ((wasActive || pending != null) && original != null) {
       await _bridge.setScreenBrightness(original);
     }
     if (wasActive && !_disposed) {
@@ -140,14 +158,7 @@ class WeReadBrightnessSession extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _generation++;
-    final original = _originalBrightness;
-    final wasActive = _nativeActive;
-    _nativeActive = false;
-    _originalBrightness = null;
-    if (wasActive && original != null) {
-      _bridge.setScreenBrightness(original);
-    }
+    restore();
     super.dispose();
   }
 }
