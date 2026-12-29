@@ -240,6 +240,8 @@ void main() {
       Future<void> openBookmarks() async {
         await tester.tap(find.byKey(const ValueKey('reader-catalog')));
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('weread-tab-notes')).last);
+        await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('weread-drawer-tab-bookmarks')),
         );

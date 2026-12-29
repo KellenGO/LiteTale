@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/cubits/weread_reader_settings_cubit.dart';
 import 'package:wild/services/weread_book_progress.dart';
+import 'package:wild/settings/reading_statistics.dart';
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/app_fonts.dart';
 import 'package:wild/theme/reader_paper_presets.dart' show wcagContrastRatio;
 import 'package:wild/theme/weread_reader_theme.dart';
+import 'package:wild/widgets/weread/weread_reading_detail_sheet.dart';
 
 void main() {
   group('WeReadPaperTheme & WeReadChromePalette', () {
@@ -301,6 +303,86 @@ void main() {
           isApplePlatform: true,
         ),
         'BookEmbeddedFont',
+      );
+    });
+
+    test('bookReadStates validates values, round-trips JSON, and supports equality', () {
+      const defaults = WeReadReaderSettings();
+      expect(defaults.bookReadStates, isEmpty);
+
+      final updated = defaults
+          .withBookReadState('b1', 'reading')
+          .withBookReadState('b2', 'finished')
+          .withBookReadState('b3', 'invalid-ignored');
+      expect(updated.bookReadStates, {'b1': 'reading', 'b2': 'finished'});
+
+      final decoded = WeReadReaderSettings.fromJson(updated.toJson());
+      expect(decoded, equals(updated));
+      expect(decoded.hashCode, equals(updated.hashCode));
+      expect(decoded.bookReadStates['b2'], 'finished');
+
+      final legacy = WeReadReaderSettings.fromJson({'version': 1});
+      expect(legacy.bookReadStates, isEmpty);
+    });
+
+    test('computeWeReadBookStats and estimateRemainingTimeText aggregate offline records', () {
+      final events = [
+        ReadingStatisticsEvent(
+          id: 'e1',
+          sessionId: 's1',
+          kind: ReadingStatisticsEventKind.duration,
+          bookId: 'b1',
+          title: '雪国',
+          occurredAt: DateTime(2026, 11, 20, 22, 0),
+          seconds: 1800,
+          source: 'wenku8',
+        ),
+        ReadingStatisticsEvent(
+          id: 'e2',
+          sessionId: 's2',
+          kind: ReadingStatisticsEventKind.duration,
+          bookId: 'b1',
+          title: '雪国',
+          occurredAt: DateTime(2026, 12, 10, 21, 0),
+          seconds: 3600,
+          source: 'wenku8',
+        ),
+        ReadingStatisticsEvent(
+          id: 'e3',
+          sessionId: 's3',
+          kind: ReadingStatisticsEventKind.duration,
+          bookId: 'b2',
+          title: '古都',
+          occurredAt: DateTime(2026, 12, 10, 21, 0),
+          seconds: 9999,
+          source: 'wenku8',
+        ),
+      ];
+      final stats = computeWeReadBookStats(events, 'b1');
+      expect(stats.totalSeconds, 5400);
+      expect(stats.readingDays, 2);
+      expect(stats.longestDaySeconds, 3600);
+      expect(stats.monthlySeconds.length, 2);
+      expect(stats.monthlySeconds.first.month, 12);
+      expect(stats.monthlySeconds.first.seconds, 3600);
+      expect(stats.compactDuration, '1 小时 30 分钟');
+      expect(stats.shortDuration, '1时30分');
+
+      expect(
+        estimateRemainingTimeText(bookFraction: 0.01, totalSeconds: 3600),
+        isNull,
+      );
+      expect(
+        estimateRemainingTimeText(bookFraction: 0.5, totalSeconds: 60),
+        isNull,
+      );
+      expect(
+        estimateRemainingTimeText(bookFraction: 0.5, totalSeconds: 1800),
+        '约30分钟后读完',
+      );
+      expect(
+        estimateRemainingTimeText(bookFraction: 0.25, totalSeconds: 3600),
+        '约3小时后读完',
       );
     });
   });

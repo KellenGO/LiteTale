@@ -35,6 +35,7 @@ import 'package:wild/widgets/weread/weread_progress_panel.dart';
 import 'package:wild/widgets/weread/weread_pull_bookmark_host.dart';
 import 'package:wild/widgets/weread/weread_reader_footer.dart';
 import 'package:wild/widgets/weread/weread_reader_header.dart';
+import 'package:wild/widgets/weread/weread_reading_detail_sheet.dart';
 import 'package:wild/widgets/weread/weread_search_sheet.dart';
 import 'package:wild/widgets/weread/weread_selection_menu.dart';
 import 'package:wild/widgets/weread/weread_theme_panel.dart';
@@ -137,7 +138,7 @@ void main() {
   testWidgets(
     'WeReadTopBar renders all offline actions and handles callbacks',
     (tester) async {
-      var back = 0, bookmark = 0, search = 0, more = 0, addShelf = 0;
+      var back = 0, bookmark = 0, search = 0, more = 0;
       await tester.pumpWidget(
         _buildHost(
           child: WeReadTopBar(
@@ -145,8 +146,6 @@ void main() {
             title: '雪国',
             palette: palette,
             isBookmarked: false,
-            showAddToShelf: true,
-            onAddToShelf: () => addShelf++,
             onBack: () => back++,
             onToggleBookmark: () => bookmark++,
             onSearch: () => search++,
@@ -157,20 +156,19 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('weread-back')));
-      await tester.tap(find.byKey(const ValueKey('weread-add-shelf')));
       await tester.tap(find.byKey(const ValueKey('weread-bookmark-toggle')));
       await tester.tap(find.byKey(const ValueKey('weread-search')));
       await tester.tap(find.byKey(const ValueKey('weread-more')));
-      expect((back, addShelf, bookmark, search, more), (1, 1, 1, 1, 1));
+      expect((back, bookmark, search, more), (1, 1, 1, 1));
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 
   testWidgets(
-    'WeReadBottomBar toggles sub-panels, Jump-Back pill, and Night/Day',
+    'WeReadBottomBar toggles sub-panels, Jump-Back pill, and Notes tab',
     (tester) async {
       final controller = WeReadChromeController();
-      var catalog = 0, night = 0;
+      var catalog = 0, notes = 0;
       WeReadJumpAnchor? jumpedBack;
       final volumes = _sampleVolumes('100');
       final progress = WeReadBookProgress(
@@ -188,9 +186,8 @@ void main() {
               visible: true,
               controller: controller,
               palette: palette,
-              isDark: false,
               onCatalog: () => catalog++,
-              onToggleNight: () => night++,
+              onNotes: () => notes++,
               onJumpBack: (anchor) => jumpedBack = anchor,
               progressPanelBuilder:
                   (_) => WeReadProgressPanel(
@@ -227,6 +224,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('reader-catalog')));
       expect(catalog, 1);
 
+      await tester.tap(find.byKey(const ValueKey('weread-tab-notes')));
+      expect(notes, 1);
+
       await tester.tap(find.byKey(const ValueKey('weread-tab-progress')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('weread-progress-slider')), findsOneWidget);
@@ -237,10 +237,9 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('weread-tab-font')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-open-turn-picker')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('weread-turn-scroll')), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('weread-tab-night')));
-      expect(night, 1);
 
       controller.pushJumpAnchor(
         const WeReadJumpAnchor(
@@ -361,7 +360,8 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('weread-drawer-tab-notes')));
+      // Switch to Notes sheet via pinned bottom strip tab 2
+      await tester.tap(find.byKey(const ValueKey('weread-tab-notes')).last);
       await tester.pumpAndSettle();
       expect(find.text('开篇经典'), findsOneWidget);
 
@@ -371,7 +371,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('穿过县界长长的隧道'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('weread-drawer-tab-toc')));
+      // Switch back to Catalog sheet via pinned bottom strip tab 1
+      await tester.tap(find.byKey(const ValueKey('reader-catalog')).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('第二章 雪夜'));
       await tester.pumpAndSettle();
@@ -600,8 +601,6 @@ void main() {
                     title: '一个非常非常长的书名测试溢出保护',
                     palette: palette,
                     isBookmarked: true,
-                    showAddToShelf: true,
-                    onAddToShelf: () {},
                     onBack: () {},
                     onToggleBookmark: () {},
                     onSearch: () {},
@@ -616,9 +615,8 @@ void main() {
                     visible: true,
                     controller: controller,
                     palette: palette,
-                    isDark: false,
                     onCatalog: () {},
-                    onToggleNight: () {},
+                    onNotes: () {},
                     progressPanelBuilder:
                         (_) => WeReadProgressPanel(
                           palette: palette,
@@ -665,9 +663,19 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'overflow in $tabKey');
       }
-      await tester.tap(find.byKey(const ValueKey('weread-spacing-custom')));
+      await tester.tap(find.byKey(const ValueKey('weread-open-spacing-picker')));
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull, reason: 'overflow in custom spacing');
+      expect(tester.takeException(), isNull, reason: 'overflow in spacing sub-view');
+      await tester.tap(find.byKey(const ValueKey('weread-font-sub-back')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-open-font-picker')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'overflow in font picker');
+      await tester.tap(find.byKey(const ValueKey('weread-font-sub-back')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-open-turn-picker')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'overflow in turn mode');
 
       // Also verify SelectionPopover at 320x568 with 1.4x scale
       await tester.pumpWidget(
@@ -743,9 +751,8 @@ void main() {
                       visible: visible,
                       controller: controller,
                       palette: palette,
-                      isDark: false,
                       onCatalog: () {},
-                      onToggleNight: () {},
+                      onNotes: () {},
                       progressPanelBuilder: (_) => const SizedBox.shrink(),
                       themePanelBuilder: (_) => const SizedBox.shrink(),
                       fontPanelBuilder: (_) => const SizedBox.shrink(),
@@ -911,6 +918,8 @@ void main() {
       // Drawer + live count badges across all 3 tabs
       await tester.tap(find.text('drawer'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-tab-notes')).last);
+      await tester.pumpAndSettle();
       expect(find.textContaining('已读 1 小时 12 分'), findsOneWidget);
       expect(find.text('笔记 1'), findsOneWidget);
       expect(find.text('书签 1'), findsOneWidget);
@@ -921,7 +930,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'drawer overflow');
-      await tester.tapAt(const Offset(315, 280));
+      await tester.tapAt(const Offset(160, 20));
       await tester.pumpAndSettle();
 
       // Search sheet
@@ -981,9 +990,8 @@ void main() {
                     visible: true,
                     controller: controller,
                     palette: palette,
-                    isDark: false,
                     onCatalog: () {},
-                    onToggleNight: () {},
+                    onNotes: () {},
                     progressPanelBuilder: (_) => const SizedBox.shrink(),
                     themePanelBuilder: (_) => const SizedBox.shrink(),
                     fontPanelBuilder: (_) => const SizedBox.shrink(),
@@ -1076,14 +1084,18 @@ void main() {
       // Prev & Next disabled on single-chapter book
       expect(
         tester
-            .widget<TextButton>(find.byKey(const ValueKey('weread-prev-chapter')))
-            .onPressed,
+            .widget<GestureDetector>(
+              find.byKey(const ValueKey('weread-prev-chapter')),
+            )
+            .onTap,
         isNull,
       );
       expect(
         tester
-            .widget<TextButton>(find.byKey(const ValueKey('weread-next-chapter')))
-            .onPressed,
+            .widget<GestureDetector>(
+              find.byKey(const ValueKey('weread-next-chapter')),
+            )
+            .onTap,
         isNull,
       );
 
@@ -1333,9 +1345,9 @@ void main() {
         find.byKey(const ValueKey('weread-progress-slider')),
       );
       final scrub = await tester.startGesture(
-        Offset(sliderRect.left + 12, sliderRect.center.dy),
+        Offset(sliderRect.center.dx - 40, sliderRect.center.dy),
       );
-      await scrub.moveBy(Offset(sliderRect.width * 0.5, 0));
+      await scrub.moveBy(const Offset(100, 0));
       await tester.pump();
       expect(
         find.byKey(const ValueKey('weread-progress-scrub-badge')),
@@ -1362,6 +1374,8 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-open-turn-picker')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('weread-turn-scroll')));
       await tester.pump();
@@ -1628,21 +1642,25 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('open-notes-search-sort-test')));
       await tester.pumpAndSettle();
 
-      // Default sort is recent (c2 newer than c1 -> 第二章 above 第一章)
-      expect(find.text('按时间'), findsOneWidget);
+      // Default sort is chapter (第一章 above 第二章)
+      expect(find.text('按章节排序'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('第一章')).dy,
+        lessThan(tester.getTopLeft(find.text('第二章')).dy),
+      );
+
+      // Toggle to 按时间排序 -> 第二章 flips above 第一章!
+      await tester.tap(find.byKey(const ValueKey('weread-notes-sort')));
+      await tester.pumpAndSettle();
+      expect(find.text('按时间排序'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('第二章')).dy,
         lessThan(tester.getTopLeft(find.text('第一章')).dy),
       );
 
-      // Toggle to 按章节 -> 第一章 flips above 第二章!
-      await tester.tap(find.byKey(const ValueKey('weread-notes-sort')));
+      // Open note search input via 搜索笔记 strip button
+      await tester.tap(find.text('搜索笔记'));
       await tester.pumpAndSettle();
-      expect(find.text('按章节'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('第一章')).dy,
-        lessThan(tester.getTopLeft(find.text('第二章')).dy),
-      );
 
       // Search excerpt keyword filters to 第二章 only
       await tester.enterText(
@@ -1835,17 +1853,17 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('open-bm-sort-test')));
       await tester.pumpAndSettle();
 
-      // Default sort is recent (c2 newer -> 第二章 above 第一章)
-      expect(
-        tester.getTopLeft(find.text('第二章')).dy,
-        lessThan(tester.getTopLeft(find.text('第一章')).dy),
-      );
-      await tester.tap(find.byKey(const ValueKey('weread-bookmarks-sort')));
-      await tester.pumpAndSettle();
-      expect(find.text('按章节'), findsOneWidget);
+      // Default sort is chapter (第一章 above 第二章)
       expect(
         tester.getTopLeft(find.text('第一章')).dy,
         lessThan(tester.getTopLeft(find.text('第二章')).dy),
+      );
+      await tester.tap(find.byKey(const ValueKey('weread-bookmarks-sort')));
+      await tester.pumpAndSettle();
+      expect(find.text('按时间'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('第二章')).dy,
+        lessThan(tester.getTopLeft(find.text('第一章')).dy),
       );
       expect(tester.takeException(), isNull);
     },
@@ -2067,6 +2085,72 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('weread-toc-vol-0:v1')));
       await tester.pumpAndSettle();
       expect(find.text('第一章 序幕'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadReadingDetailSheet displays status pills, offline stats, and monthly bars cleanly at SE 1.4x',
+    (tester) async {
+      const seSize = Size(320, 568);
+      await tester.binding.setSurfaceSize(seSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      String? selectedState;
+      final stats = WeReadBookReadingStats(
+        totalSeconds: 5820,
+        readingDays: 4,
+        longestDaySeconds: 2400,
+        firstReadAt: DateTime(2026, 12, 1),
+        lastReadAt: DateTime(2026, 12, 29),
+        longestDayDate: DateTime(2026, 12, 18),
+        monthlySeconds: const [
+          (year: 2026, month: 12, seconds: 4200),
+          (year: 2026, month: 11, seconds: 1620),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: seSize,
+            textScaler: TextScaler.linear(1.4),
+          ),
+          child: _buildHost(
+            child: Builder(
+              builder:
+                  (context) => TextButton(
+                    key: const ValueKey('open-reading-detail'),
+                    onPressed:
+                        () => showWeReadReadingDetailSheet(
+                          context,
+                          novelInfo: _sampleNovel(),
+                          source: SourceId.wenku8,
+                          bookId: '100',
+                          stats: stats,
+                          palette: palette,
+                          noteCount: 3,
+                          currentReadState: 'reading',
+                          onSelectReadState: (s) => selectedState = s,
+                        ),
+                    child: const Text('detail'),
+                  ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('open-reading-detail')));
+      await tester.pumpAndSettle();
+      expect(find.text('标记阅读状态'), findsOneWidget);
+      expect(find.text('雪国'), findsOneWidget);
+      expect(find.text('在读'), findsOneWidget);
+      expect(find.text('读过'), findsOneWidget);
+      expect(find.text('读完'), findsOneWidget);
+      await tester.tap(find.text('读完'));
+      await tester.pumpAndSettle();
+      expect(selectedState, 'finished');
       expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),

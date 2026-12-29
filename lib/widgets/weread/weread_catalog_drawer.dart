@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +15,8 @@ import 'package:wild/widgets/cached_image.dart';
 import 'package:wild/widgets/reader_marks_panel.dart'
     show formatMarksAsMarkdown, readerMarkExcerpt;
 import 'package:wild/widgets/weread/weread_book_info_sheet.dart';
+import 'package:wild/widgets/weread/weread_bottom_bar.dart';
+import 'package:wild/widgets/weread/weread_chrome_controller.dart';
 import 'package:wild/widgets/weread/weread_selection_menu.dart'
     show showWeReadNoteComposer;
 
@@ -33,7 +34,22 @@ class WeReadJumpToMark extends WeReadDrawerAction {
   final ReaderMark mark;
 }
 
-/// Opens WeRead's signature left-edge reading drawer with 目录 / 笔记 / 书签 tabs.
+class WeReadOpenSearch extends WeReadDrawerAction {
+  const WeReadOpenSearch();
+}
+
+class WeReadOpenReadingDetail extends WeReadDrawerAction {
+  const WeReadOpenReadingDetail();
+}
+
+class WeReadSwitchPanel extends WeReadDrawerAction {
+  const WeReadSwitchPanel(this.panel);
+  final WeReadBottomPanel panel;
+}
+
+/// Opens WeRead's **bottom-up** modal Catalog (`initialTab == 0`) or Notes &
+/// Bookmarks (`initialTab == 1` / `2`) sheet matching Screenshots 5 & 9, with
+/// the shared icon-only 5-tab bar pinned at the bottom.
 Future<WeReadDrawerAction?> showWeReadCatalogDrawer(
   BuildContext context, {
   required NovelInfo novelInfo,
@@ -60,20 +76,16 @@ Future<WeReadDrawerAction?> showWeReadCatalogDrawer(
       barrierLabel: context.ui('关闭目录'),
       barrierColor: palette.barrierColor,
       transitionDuration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 280),
       reverseTransitionDuration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 210),
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
       pageBuilder: (routeContext, _, _) {
-        final width = math.min(
-          420.0,
-          MediaQuery.sizeOf(routeContext).width * 0.86,
-        );
+        final height = MediaQuery.sizeOf(routeContext).height * 0.88;
         return Align(
-          alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: width,
-            height: double.infinity,
-            child: _WeReadCatalogDrawer(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 640, maxHeight: height),
+            child: _WeReadCatalogSheet(
               novelInfo: novelInfo,
               source: source,
               volumes: volumes,
@@ -101,7 +113,7 @@ Future<WeReadDrawerAction?> showWeReadCatalogDrawer(
         );
         return SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(-1, 0),
+            begin: const Offset(0, 1),
             end: Offset.zero,
           ).animate(curved),
           child: child,
@@ -111,8 +123,8 @@ Future<WeReadDrawerAction?> showWeReadCatalogDrawer(
   );
 }
 
-class _WeReadCatalogDrawer extends StatefulWidget {
-  const _WeReadCatalogDrawer({
+class _WeReadCatalogSheet extends StatefulWidget {
+  const _WeReadCatalogSheet({
     required this.novelInfo,
     required this.source,
     required this.volumes,
@@ -147,13 +159,14 @@ class _WeReadCatalogDrawer extends StatefulWidget {
   final String? readingTimeText;
 
   @override
-  State<_WeReadCatalogDrawer> createState() => _WeReadCatalogDrawerState();
+  State<_WeReadCatalogSheet> createState() => _WeReadCatalogSheetState();
 }
 
-class _WeReadCatalogDrawerState extends State<_WeReadCatalogDrawer> {
+class _WeReadCatalogSheetState extends State<_WeReadCatalogSheet> {
+  // 0: 目录 (Screenshot 9), 1: 笔记 (Screenshot 5), 2: 书签
   late int _tab = widget.initialTab.clamp(0, 2);
   late bool _bookmarked = widget.isCurrentBookmarked;
-  double _dragOffset = 0;
+  bool _showNoteSearch = false;
 
   @override
   void initState() {
@@ -161,259 +174,127 @@ class _WeReadCatalogDrawerState extends State<_WeReadCatalogDrawer> {
     widget.markStore.load(widget.bookId).catchError((Object _) {});
   }
 
+  Future<void> _toggleBookmark() async {
+    await widget.onToggleCurrentBookmark();
+    if (mounted) {
+      setState(() => _bookmarked = !_bookmarked);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = widget.palette;
-    return GestureDetector(
-      onHorizontalDragUpdate: (details) {
-        if (details.delta.dx < 0 || _dragOffset < 0) {
-          setState(() {
-            _dragOffset = (_dragOffset + details.delta.dx).clamp(-420.0, 0.0);
-          });
-        }
-      },
-      onHorizontalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        if (_dragOffset < -90 || velocity < -600) {
-          Navigator.of(context).pop();
-        } else if (_dragOffset != 0) {
-          setState(() => _dragOffset = 0);
-        }
-      },
-      onHorizontalDragCancel: () {
-        if (_dragOffset != 0) setState(() => _dragOffset = 0);
-      },
-      child: Transform.translate(
-        offset: Offset(_dragOffset, 0),
-        child: Material(
-          color: palette.chromeBg,
-          elevation: 8,
-          shadowColor: Colors.black.withValues(alpha: 0.25),
-          child: SafeArea(
-            right: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Book header card
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          key: const ValueKey('weread-drawer-book-card'),
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () {
-                            final marks = widget.markStore.marks(widget.bookId);
-                            showWeReadBookInfoSheet(
-                              context,
-                              novelInfo: widget.novelInfo,
-                              source: widget.source,
-                              bookProgress: widget.bookProgress,
-                              palette: palette,
-                              readingTimeText: widget.readingTimeText,
-                              noteCount:
-                                  marks.where((m) => !m.isBookmark).length,
-                              bookmarkCount:
-                                  marks.where((m) => m.isBookmark).length,
-                            );
-                          },
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(5),
-                                child: SizedBox(
-                                  width: 44,
-                                  height: 60,
-                                  child:
-                                      widget.novelInfo.imgUrl.isNotEmpty
-                                          ? Image(
-                                            image: CachedImageProvider(
-                                              widget.novelInfo.imgUrl,
-                                              source: widget.source,
-                                            ),
-                                            fit: BoxFit.cover,
-                                            errorBuilder:
-                                                (_, _, _) => _CoverFallback(
-                                                  palette: palette,
-                                                ),
-                                          )
-                                          : _CoverFallback(palette: palette),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      widget.novelInfo.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: palette.ink,
-                                        height: 1.25,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    if (widget.novelInfo.author.isNotEmpty)
-                                      Text(
-                                        widget.novelInfo.author,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: palette.secondaryInk,
-                                        ),
-                                      ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      [
-                                        '共 ${widget.bookProgress.totalChapters} 章',
-                                        widget.bookProgress.bookPercentText,
-                                        if (widget.readingTimeText != null &&
-                                            widget.readingTimeText!.isNotEmpty)
-                                          widget.readingTimeText!,
-                                      ].join(' · '),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: palette.secondaryInk,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                CupertinoIcons.chevron_right,
-                                size: 15,
-                                color: palette.secondaryInk.withValues(
-                                  alpha: 0.72,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: context.ui('关闭'),
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: Icon(
-                          CupertinoIcons.xmark,
-                          size: 18,
-                          color: palette.secondaryInk,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+    final sheetBg = _tab == 0 ? palette.chromeBg : palette.surface;
 
-                // 3-tab bar: 目录 | 笔记 | 书签 with live offline mark counts
-                DecoratedBox(
+    return Material(
+      color: sheetBg,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Top drag handle
+          Center(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(context).pop(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 32),
+                child: Container(
+                  width: 36,
+                  height: 4,
                   decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: palette.divider, width: 0.6),
-                    ),
-                  ),
-                  child: ListenableBuilder(
-                    listenable: widget.markStore,
-                    builder: (_, _) {
-                      final marks = widget.markStore.marks(widget.bookId);
-                      final noteCount =
-                          marks.where((m) => !m.isBookmark).length;
-                      final bookmarkCount =
-                          marks.where((m) => m.isBookmark).length;
-                      return Row(
-                        children: [
-                          _DrawerTab(
-                            key: const ValueKey('weread-drawer-tab-toc'),
-                            label: context.ui('目录'),
-                            selected: _tab == 0,
-                            palette: palette,
-                            onTap: () => setState(() => _tab = 0),
-                          ),
-                          _DrawerTab(
-                            key: const ValueKey('weread-drawer-tab-notes'),
-                            label:
-                                noteCount > 0
-                                    ? '${context.ui('笔记')} $noteCount'
-                                    : context.ui('笔记'),
-                            selected: _tab == 1,
-                            palette: palette,
-                            onTap: () => setState(() => _tab = 1),
-                          ),
-                          _DrawerTab(
-                            key: const ValueKey('weread-drawer-tab-bookmarks'),
-                            label:
-                                bookmarkCount > 0
-                                    ? '${context.ui('书签')} $bookmarkCount'
-                                    : context.ui('书签'),
-                            selected: _tab == 2,
-                            palette: palette,
-                            onTap: () => setState(() => _tab = 2),
-                          ),
-                        ],
-                      );
-                    },
+                    color: palette.divider,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
+              ),
+            ),
+          ),
 
-                Expanded(
-                  child: switch (_tab) {
-                    0 => _TocTab(
+          Expanded(
+            child:
+                _tab == 0
+                    ? _TocTab(
                       volumes: widget.volumes,
                       currentAid: widget.currentAid,
                       currentCid: widget.currentCid,
                       source: widget.source,
                       palette: palette,
+                      isCurrentBookmarked: _bookmarked,
+                      onToggleBookmark: _toggleBookmark,
+                      onOpenSearch:
+                          () => Navigator.of(
+                            context,
+                          ).pop(const WeReadOpenSearch()),
                       onSelect:
                           (chapter) => Navigator.of(
                             context,
                           ).pop(WeReadJumpToChapter(chapter)),
-                    ),
-                    1 => _NotesTab(
+                    )
+                    : _NotesAndBookmarksView(
+                      novelInfo: widget.novelInfo,
+                      source: widget.source,
+                      volumes: widget.volumes,
+                      bookProgress: widget.bookProgress,
+                      palette: palette,
                       store: widget.markStore,
                       bookId: widget.bookId,
-                      volumes: widget.volumes,
-                      palette: palette,
-                      pageNumberForMark: widget.pageNumberForMark,
-                      onSelect:
-                          (mark) => Navigator.of(
-                            context,
-                          ).pop(WeReadJumpToMark(mark)),
-                    ),
-                    _ => _BookmarksTab(
-                      store: widget.markStore,
-                      bookId: widget.bookId,
-                      volumes: widget.volumes,
-                      palette: palette,
+                      readingTimeText: widget.readingTimeText,
                       isCurrentBookmarked: _bookmarked,
-                      onToggleCurrent: () async {
-                        await widget.onToggleCurrentBookmark();
-                        if (mounted) {
-                          setState(() => _bookmarked = !_bookmarked);
-                        }
-                      },
+                      onToggleBookmark: _toggleBookmark,
+                      subTab: _tab == 2 ? 1 : 0,
+                      onSwitchSubTab: (sub) => setState(() => _tab = sub == 1 ? 2 : 1),
+                      showNoteSearch: _showNoteSearch,
+                      onToggleNoteSearch:
+                          () => setState(
+                            () => _showNoteSearch = !_showNoteSearch,
+                          ),
                       pageNumberForMark: widget.pageNumberForMark,
                       isOnCurrentPage: widget.isOnCurrentPage,
-                      onSelect:
+                      onOpenReadingDetail:
+                          () => Navigator.of(
+                            context,
+                          ).pop(const WeReadOpenReadingDetail()),
+                      onSelectMark:
                           (mark) => Navigator.of(
                             context,
                           ).pop(WeReadJumpToMark(mark)),
                     ),
-                  },
+          ),
+
+          // Pinned bottom 5-tab bar matching Screenshots 5 & 9
+          Material(
+            color: palette.chromeBg,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: palette.divider, width: 0.5),
                 ),
-              ],
+              ),
+              child: WeReadBottomTabStrip(
+                palette: palette,
+                activeIndex: _tab == 0 ? 0 : 1,
+                onCatalog: () => setState(() => _tab = 0),
+                onNotes: () {
+                  if (_tab == 0) setState(() => _tab = 1);
+                },
+                onProgress:
+                    () => Navigator.of(
+                      context,
+                    ).pop(const WeReadSwitchPanel(WeReadBottomPanel.progress)),
+                onTheme:
+                    () => Navigator.of(
+                      context,
+                    ).pop(const WeReadSwitchPanel(WeReadBottomPanel.theme)),
+                onFont:
+                    () => Navigator.of(
+                      context,
+                    ).pop(const WeReadSwitchPanel(WeReadBottomPanel.font)),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -438,59 +319,83 @@ class _CoverFallback extends StatelessWidget {
   }
 }
 
-class _DrawerTab extends StatelessWidget {
-  const _DrawerTab({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final WeReadChromePalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 44,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textScaler: MediaQuery.textScalerOf(
-                  context,
-                ).clamp(maxScaleFactor: 1.25),
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: selected ? palette.accent : palette.secondaryInk,
-                ),
-              ),
-              const SizedBox(height: 9),
-              Container(
-                width: 24,
-                height: 2.5,
-                decoration: BoxDecoration(
-                  color: selected ? palette.accent : Colors.transparent,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ],
-          ),
-        ),
+Future<void> _runMarkMutation(
+  BuildContext context,
+  Future<void> Function() action,
+  String failureMessage,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final errorText = context.ui(failureMessage);
+  try {
+    await action();
+  } catch (_) {
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(errorText),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(milliseconds: 1600),
       ),
     );
   }
 }
+
+Widget _highlightedChapterTitle(
+  String title,
+  String query,
+  Color baseColor,
+  Color accentColor,
+  bool selected,
+) {
+  final style = TextStyle(
+    fontSize: 15,
+    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+    color: baseColor,
+  );
+  if (query.isEmpty) {
+    return Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
+  final index = title.toLowerCase().indexOf(query.toLowerCase());
+  if (index < 0) {
+    return Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
+  final end = (index + query.length).clamp(index, title.length);
+  return RichText(
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    text: TextSpan(
+      style: style,
+      children: [
+        if (index > 0) TextSpan(text: title.substring(0, index)),
+        TextSpan(
+          text: title.substring(index, end),
+          style: TextStyle(color: accentColor, fontWeight: FontWeight.w600),
+        ),
+        if (end < title.length) TextSpan(text: title.substring(end)),
+      ],
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 目录 View (Screenshot 9)
+// ---------------------------------------------------------------------------
+
+typedef _TocVolumeRow =
+    ({String key, String title, int count, bool collapsed});
+
+typedef _TocChapterRow = ({Chapter chapter, int number, bool selected});
+
+typedef _TocCurrentRow = ({bool bookmarked});
 
 class _TocTab extends StatefulWidget {
   const _TocTab({
@@ -499,6 +404,9 @@ class _TocTab extends StatefulWidget {
     required this.currentCid,
     required this.source,
     required this.palette,
+    required this.isCurrentBookmarked,
+    required this.onToggleBookmark,
+    required this.onOpenSearch,
     required this.onSelect,
   });
 
@@ -507,30 +415,39 @@ class _TocTab extends StatefulWidget {
   final String currentCid;
   final SourceId source;
   final WeReadChromePalette palette;
+  final bool isCurrentBookmarked;
+  final Future<void> Function() onToggleBookmark;
+  final VoidCallback onOpenSearch;
   final ValueChanged<Chapter> onSelect;
 
   @override
   State<_TocTab> createState() => _TocTabState();
 }
 
-typedef _TocVolumeRow =
-    ({String key, String title, int count, bool collapsed});
-
 class _TocTabState extends State<_TocTab> {
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
   String _query = '';
   bool _reversed = false;
+  bool _showFilterInput = false;
   final Set<String> _collapsedVolumes = <String>{};
   late List<Object> _rows;
   bool _scrolledInitial = false;
-
-  static const double _rowHeight = 50;
 
   @override
   void initState() {
     super.initState();
     _rebuildRows();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TocTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isCurrentBookmarked != widget.isCurrentBookmarked ||
+        oldWidget.currentAid != widget.currentAid ||
+        oldWidget.currentCid != widget.currentCid) {
+      _rebuildRows();
+    }
   }
 
   @override
@@ -557,6 +474,13 @@ class _TocTabState extends State<_TocTab> {
 
   void _rebuildRows() {
     final needle = _query.trim().toLowerCase();
+    final numbers = <String, int>{};
+    var seq = 1;
+    for (final v in widget.volumes) {
+      for (final c in v.chapters) {
+        numbers['${c.aid}::${c.cid}'] = seq++;
+      }
+    }
     final indexed = [
       for (var i = 0; i < widget.volumes.length; i++)
         (index: i, volume: widget.volumes[i]),
@@ -588,16 +512,30 @@ class _TocTabState extends State<_TocTab> {
               needle.isEmpty &&
               showHeader &&
               _collapsedVolumes.contains(volKey);
-          return <Object>[
-            if (showHeader)
-              (
-                key: volKey,
-                title: volume.title,
-                count: chapters.length,
-                collapsed: collapsed,
-              ),
-            if (!collapsed) ...chapters,
-          ];
+          final out = <Object>[];
+          if (showHeader) {
+            out.add((
+              key: volKey,
+              title: volume.title,
+              count: chapters.length,
+              collapsed: collapsed,
+            ));
+          }
+          if (!collapsed) {
+            for (final ch in chapters) {
+              final selected =
+                  ch.aid == widget.currentAid && ch.cid == widget.currentCid;
+              out.add((
+                chapter: ch,
+                number: numbers['${ch.aid}::${ch.cid}'] ?? 0,
+                selected: selected,
+              ));
+              if (selected && needle.isEmpty) {
+                out.add((bookmarked: widget.isCurrentBookmarked));
+              }
+            }
+          }
+          return out;
         }(),
       ].expand((items) => items),
     ];
@@ -605,14 +543,9 @@ class _TocTabState extends State<_TocTab> {
 
   void _locateCurrent({required bool animate}) {
     if (!_scrollController.hasClients) return;
-    final index = _rows.indexWhere(
-      (r) =>
-          r is Chapter &&
-          r.aid == widget.currentAid &&
-          r.cid == widget.currentCid,
-    );
+    final index = _rows.indexWhere((r) => r is _TocChapterRow && r.selected);
     if (index < 0) return;
-    final target = (index * _rowHeight - 96).clamp(
+    final target = (index * 54.0 - 96).clamp(
       0.0,
       _scrollController.position.maxScrollExtent,
     );
@@ -638,59 +571,90 @@ class _TocTabState extends State<_TocTab> {
     }
     return Column(
       children: [
+        // Screenshot 9 top stadium bar: [ 🔍 搜本书 | (目录) ] + locate / reverse
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 10, 8),
+          padding: const EdgeInsets.fromLTRB(16, 2, 8, 8),
           child: Row(
             children: [
               Expanded(
                 child: Container(
-                  height: 34,
+                  height: 38,
+                  padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     color: palette.surface,
-                    borderRadius: BorderRadius.circular(17),
+                    borderRadius: BorderRadius.circular(19),
                   ),
-                  child: TextField(
-                    key: const ValueKey('weread-drawer-search'),
-                    controller: _searchController,
-                    onChanged: (value) {
-                      setState(() {
-                        _query = value;
-                        _rebuildRows();
-                      });
-                    },
-                    style: TextStyle(fontSize: 13, color: palette.ink),
-                    decoration: InputDecoration(
-                      hintText: context.ui('搜索章节'),
-                      hintStyle: TextStyle(
-                        fontSize: 13,
-                        color: palette.secondaryInk,
-                      ),
-                      prefixIcon: Icon(
-                        CupertinoIcons.search,
-                        size: 15,
-                        color: palette.secondaryInk,
-                      ),
-                      suffixIcon:
-                          _query.isNotEmpty
-                              ? GestureDetector(
-                                onTap: () {
-                                  _searchController.clear();
-                                  setState(() {
-                                    _query = '';
-                                    _rebuildRows();
-                                  });
-                                },
-                                child: Icon(
-                                  CupertinoIcons.xmark_circle_fill,
-                                  size: 15,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          key: const ValueKey('weread-toc-open-search'),
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: widget.onOpenSearch,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  CupertinoIcons.search,
+                                  size: 16,
                                   color: palette.secondaryInk,
                                 ),
-                              )
-                              : null,
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                    ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    context.ui('搜本书'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: palette.secondaryInk,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: InkWell(
+                          key: const ValueKey('weread-toc-filter-toggle'),
+                          borderRadius: BorderRadius.circular(16),
+                          onTap:
+                              () => setState(() {
+                                _showFilterInput = !_showFilterInput;
+                                if (!_showFilterInput && _query.isNotEmpty) {
+                                  _searchController.clear();
+                                  _query = '';
+                                  _rebuildRows();
+                                }
+                              }),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: palette.chromeBg,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.06),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              context.ui('目录'),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: palette.ink,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -742,6 +706,63 @@ class _TocTabState extends State<_TocTab> {
             ],
           ),
         ),
+
+        if (_showFilterInput)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Container(
+              height: 34,
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(17),
+              ),
+              child: TextField(
+                key: const ValueKey('weread-drawer-search'),
+                controller: _searchController,
+                autofocus: true,
+                onChanged: (value) {
+                  setState(() {
+                    _query = value;
+                    _rebuildRows();
+                  });
+                },
+                style: TextStyle(fontSize: 13, color: palette.ink),
+                decoration: InputDecoration(
+                  hintText: context.ui('筛选章节标题'),
+                  hintStyle: TextStyle(
+                    fontSize: 13,
+                    color: palette.secondaryInk,
+                  ),
+                  prefixIcon: Icon(
+                    CupertinoIcons.search,
+                    size: 15,
+                    color: palette.secondaryInk,
+                  ),
+                  suffixIcon:
+                      _query.isNotEmpty
+                          ? GestureDetector(
+                            onTap: () {
+                              _searchController.clear();
+                              setState(() {
+                                _query = '';
+                                _rebuildRows();
+                              });
+                            },
+                            child: Icon(
+                              CupertinoIcons.xmark_circle_fill,
+                              size: 15,
+                              color: palette.secondaryInk,
+                            ),
+                          )
+                          : null,
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                ),
+              ),
+            ),
+          ),
+
         Expanded(
           child:
               _rows.isEmpty
@@ -756,7 +777,6 @@ class _TocTabState extends State<_TocTab> {
                   )
                   : ListView.builder(
                     controller: _scrollController,
-                    itemExtent: _rowHeight,
                     itemCount: _rows.length,
                     itemBuilder: (context, index) {
                       final row = _rows[index];
@@ -774,7 +794,8 @@ class _TocTabState extends State<_TocTab> {
                                   })
                                   : null,
                           child: Container(
-                            color: palette.surface.withValues(alpha: 0.55),
+                            height: 44,
+                            color: palette.surface.withValues(alpha: 0.65),
                             padding: const EdgeInsets.symmetric(horizontal: 18),
                             alignment: Alignment.centerLeft,
                             child: Row(
@@ -821,14 +842,10 @@ class _TocTabState extends State<_TocTab> {
                           ),
                         );
                       }
-                      final chapter = row as Chapter;
-                      final selected =
-                          chapter.aid == widget.currentAid &&
-                          chapter.cid == widget.currentCid;
-                      return InkWell(
-                        onTap: () => widget.onSelect(chapter),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
+
+                      if (row is _TocCurrentRow) {
+                        return Container(
+                          padding: const EdgeInsets.fromLTRB(36, 10, 18, 12),
                           decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(
@@ -837,34 +854,83 @@ class _TocTabState extends State<_TocTab> {
                               ),
                             ),
                           ),
-                          alignment: Alignment.centerLeft,
                           child: Row(
                             children: [
-                              if (selected) ...[
-                                Container(
-                                  width: 3,
-                                  height: 15,
-                                  margin: const EdgeInsets.only(right: 8),
-                                  decoration: BoxDecoration(
-                                    color: palette.accent,
-                                    borderRadius: BorderRadius.circular(2),
+                              Icon(
+                                CupertinoIcons.book,
+                                size: 15,
+                                color: palette.accent,
+                              ),
+                              const SizedBox(width: 6),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    context.ui('当前读到'),
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.accent,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 2),
+                                  GestureDetector(
+                                    key: const ValueKey(
+                                      'weread-toc-current-bookmark',
+                                    ),
+                                    onTap: widget.onToggleBookmark,
+                                    child: Text(
+                                      context.ui(
+                                        row.bookmarked ? '已加书签 · 点击移除' : '添加书签',
+                                      ),
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: palette.secondaryInk,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+
+                      final entry = row as _TocChapterRow;
+                      final chapter = entry.chapter;
+                      final cached =
+                          widget.source != SourceId.localEpub &&
+                          isReaderChapterCached(chapter.aid, chapter.cid);
+
+                      return InkWell(
+                        onTap: () => widget.onSelect(chapter),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 54),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: palette.divider.withValues(alpha: 0.55),
+                                width: 0.5,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
                               Expanded(
                                 child: _highlightedChapterTitle(
                                   chapter.title,
                                   _query.trim(),
-                                  selected ? palette.accent : palette.ink,
+                                  palette.ink,
                                   palette.accent,
-                                  selected,
+                                  entry.selected,
                                 ),
                               ),
-                              if (widget.source != SourceId.localEpub &&
-                                  isReaderChapterCached(
-                                    chapter.aid,
-                                    chapter.cid,
-                                  )) ...[
+                              if (cached) ...[
                                 const SizedBox(width: 8),
                                 Tooltip(
                                   message: context.ui('已缓存，可离线阅读'),
@@ -873,13 +939,26 @@ class _TocTabState extends State<_TocTab> {
                                     height: 6,
                                     decoration: BoxDecoration(
                                       color: palette.accent.withValues(
-                                        alpha: selected ? 0.9 : 0.52,
+                                        alpha: entry.selected ? 0.9 : 0.45,
                                       ),
                                       shape: BoxShape.circle,
                                     ),
                                   ),
                                 ),
                               ],
+                              const SizedBox(width: 8),
+                              Text(
+                                '${entry.number}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: palette.secondaryInk.withValues(
+                                    alpha: 0.78,
+                                  ),
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -892,102 +971,64 @@ class _TocTabState extends State<_TocTab> {
   }
 }
 
-Future<void> _runMarkMutation(
-  BuildContext context,
-  Future<void> Function() action,
-  String failureMessage,
-) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final errorText = context.ui(failureMessage);
-  try {
-    await action();
-  } catch (_) {
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(errorText),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(milliseconds: 1600),
-      ),
-    );
-  }
-}
-
-Widget _highlightedChapterTitle(
-  String title,
-  String query,
-  Color baseColor,
-  Color accentColor,
-  bool selected,
-) {
-  final style = TextStyle(
-    fontSize: 14,
-    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-    color: baseColor,
-  );
-  if (query.isEmpty) {
-    return Text(
-      title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-    );
-  }
-  final index = title.toLowerCase().indexOf(query.toLowerCase());
-  if (index < 0) {
-    return Text(
-      title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-    );
-  }
-  final end = (index + query.length).clamp(index, title.length);
-  return RichText(
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    text: TextSpan(
-      style: style,
-      children: [
-        if (index > 0) TextSpan(text: title.substring(0, index)),
-        TextSpan(
-          text: title.substring(index, end),
-          style: TextStyle(color: accentColor, fontWeight: FontWeight.w600),
-        ),
-        if (end < title.length) TextSpan(text: title.substring(end)),
-      ],
-    ),
-  );
-}
+// ---------------------------------------------------------------------------
+// 笔记与书签 View (Screenshot 5 + Offline Bookmarks Tab)
+// ---------------------------------------------------------------------------
 
 enum _NotesSortMode { recent, chapter }
 
-class _NotesTab extends StatefulWidget {
-  const _NotesTab({
+class _NotesAndBookmarksView extends StatefulWidget {
+  const _NotesAndBookmarksView({
+    required this.novelInfo,
+    required this.source,
+    required this.volumes,
+    required this.bookProgress,
+    required this.palette,
     required this.store,
     required this.bookId,
-    required this.volumes,
-    required this.palette,
-    required this.onSelect,
+    required this.isCurrentBookmarked,
+    required this.onToggleBookmark,
+    required this.subTab,
+    required this.onSwitchSubTab,
+    required this.showNoteSearch,
+    required this.onToggleNoteSearch,
+    required this.onOpenReadingDetail,
+    required this.onSelectMark,
+    this.readingTimeText,
     this.pageNumberForMark,
+    this.isOnCurrentPage,
   });
 
+  final NovelInfo novelInfo;
+  final SourceId source;
+  final List<Volume> volumes;
+  final WeReadBookProgress bookProgress;
+  final WeReadChromePalette palette;
   final ReaderMarkStore store;
   final String bookId;
-  final List<Volume> volumes;
-  final WeReadChromePalette palette;
-  final ValueChanged<ReaderMark> onSelect;
+  final bool isCurrentBookmarked;
+  final Future<void> Function() onToggleBookmark;
+  final int subTab; // 0: 笔记, 1: 书签
+  final ValueChanged<int> onSwitchSubTab;
+  final bool showNoteSearch;
+  final VoidCallback onToggleNoteSearch;
+  final VoidCallback onOpenReadingDetail;
+  final ValueChanged<ReaderMark> onSelectMark;
+  final String? readingTimeText;
   final int? Function(ReaderMark)? pageNumberForMark;
+  final bool Function(ReaderMarkLocation)? isOnCurrentPage;
 
   @override
-  State<_NotesTab> createState() => _NotesTabState();
+  State<_NotesAndBookmarksView> createState() => _NotesAndBookmarksViewState();
 }
 
-class _NotesTabState extends State<_NotesTab> {
+class _NotesAndBookmarksViewState extends State<_NotesAndBookmarksView> {
   final _searchController = TextEditingController();
   String _query = '';
   ReaderMarkColor? _colorFilter;
   bool _notesOnly = false;
-  _NotesSortMode _sortMode = _NotesSortMode.recent;
+  bool _showFilters = false;
+  _NotesSortMode _sortMode = _NotesSortMode.chapter;
   late Map<ReaderMarkChapter, int> _chapterOrder = _buildChapterOrder(
     widget.volumes,
   );
@@ -1004,7 +1045,7 @@ class _NotesTabState extends State<_NotesTab> {
   }
 
   @override
-  void didUpdateWidget(covariant _NotesTab oldWidget) {
+  void didUpdateWidget(covariant _NotesAndBookmarksView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.volumes, widget.volumes)) {
       _chapterOrder = _buildChapterOrder(widget.volumes);
@@ -1016,6 +1057,11 @@ class _NotesTabState extends State<_NotesTab> {
     _searchController.dispose();
     super.dispose();
   }
+
+  String _formatDate(DateTime date) =>
+      '${date.month}/${date.day} '
+      '${date.hour.toString().padLeft(2, '0')}:'
+      '${date.minute.toString().padLeft(2, '0')}';
 
   Widget _highlightedText({
     required String text,
@@ -1062,16 +1108,16 @@ class _NotesTabState extends State<_NotesTab> {
     final palette = widget.palette;
     final trimmedQuery = _query.trim();
     final needle = trimmedQuery.toLowerCase();
+
     return ListenableBuilder(
       listenable: widget.store,
       builder: (context, _) {
-        final all =
-            widget.store
-                .marks(widget.bookId)
-                .where((mark) => !mark.isBookmark)
-                .toList();
-        final visible =
-            all.where((mark) {
+        final marks = widget.store.marks(widget.bookId);
+        final allNotes = marks.where((m) => !m.isBookmark).toList();
+        final allBookmarks = marks.where((m) => m.isBookmark).toList();
+
+        final visibleNotes =
+            allNotes.where((mark) {
               if (_colorFilter != null && mark.color != _colorFilter) {
                 return false;
               }
@@ -1080,8 +1126,10 @@ class _NotesTabState extends State<_NotesTab> {
                 final excerpt =
                     mark.encodedQuote
                         ? ''
-                        : readerMarkExcerpt(mark.quote, encoded: false)
-                            .toLowerCase();
+                        : readerMarkExcerpt(
+                          mark.quote,
+                          encoded: false,
+                        ).toLowerCase();
                 final note = mark.note.toLowerCase();
                 final title = mark.location.title.toLowerCase();
                 if (!excerpt.contains(needle) &&
@@ -1094,535 +1142,1018 @@ class _NotesTabState extends State<_NotesTab> {
             }).toList();
 
         if (_sortMode == _NotesSortMode.chapter) {
-          visible.sort((a, b) {
-            final orderA = _chapterOrder[a.location.chapter] ?? 1 << 20;
-            final orderB = _chapterOrder[b.location.chapter] ?? 1 << 20;
-            final byChapter = orderA.compareTo(orderB);
-            if (byChapter != 0) return byChapter;
-            final byOffset = a.location.offset.compareTo(b.location.offset);
-            if (byOffset != 0) return byOffset;
+          visibleNotes.sort((a, b) {
+            final oa = _chapterOrder[a.location.chapter] ?? 1 << 20;
+            final ob = _chapterOrder[b.location.chapter] ?? 1 << 20;
+            final byCh = oa.compareTo(ob);
+            if (byCh != 0) return byCh;
+            final byOff = a.location.offset.compareTo(b.location.offset);
+            if (byOff != 0) return byOff;
             return a.createdAt.compareTo(b.createdAt);
           });
         } else {
-          visible.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          visibleNotes.sort((a, b) => b.createdAt.compareTo(a.createdAt));
         }
 
+        final sortedBookmarks = List<ReaderMark>.from(allBookmarks);
+        if (_sortMode == _NotesSortMode.chapter) {
+          sortedBookmarks.sort((a, b) {
+            final oa = _chapterOrder[a.location.chapter] ?? 1 << 20;
+            final ob = _chapterOrder[b.location.chapter] ?? 1 << 20;
+            final byCh = oa.compareTo(ob);
+            if (byCh != 0) return byCh;
+            return a.location.offset.compareTo(b.location.offset);
+          });
+        } else {
+          sortedBookmarks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        }
+
+        final currentBookmarked =
+            widget.isOnCurrentPage != null
+                ? allBookmarks.any((m) => widget.isOnCurrentPage!(m.location))
+                : widget.isCurrentBookmarked;
+
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (all.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 12, 0),
-                child: Row(
+            // Elevated book summary card matching Screenshot 5
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                decoration: BoxDecoration(
+                  color: palette.chromeBg,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
                   children: [
-                    Expanded(
-                      child: Container(
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: palette.surface,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: TextField(
-                          key: const ValueKey('weread-notes-search'),
-                          controller: _searchController,
-                          onChanged: (value) => setState(() => _query = value),
-                          style: TextStyle(fontSize: 12.5, color: palette.ink),
-                          decoration: InputDecoration(
-                            hintText: context.ui('搜索划线或想法'),
-                            hintStyle: TextStyle(
-                              fontSize: 12.5,
-                              color: palette.secondaryInk,
-                            ),
-                            prefixIcon: Icon(
-                              CupertinoIcons.search,
-                              size: 14,
-                              color: palette.secondaryInk,
-                            ),
-                            suffixIcon:
-                                _query.isNotEmpty
-                                    ? GestureDetector(
-                                      onTap: () {
-                                        _searchController.clear();
-                                        setState(() => _query = '');
-                                      },
-                                      child: Icon(
-                                        CupertinoIcons.xmark_circle_fill,
-                                        size: 14,
-                                        color: palette.secondaryInk,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              GestureDetector(
+                                key: const ValueKey('weread-drawer-book-card'),
+                                onTap: () {
+                                  showWeReadBookInfoSheet(
+                                    context,
+                                    novelInfo: widget.novelInfo,
+                                    source: widget.source,
+                                    bookProgress: widget.bookProgress,
+                                    palette: palette,
+                                    readingTimeText: widget.readingTimeText,
+                                    noteCount: allNotes.length,
+                                    bookmarkCount: allBookmarks.length,
+                                  );
+                                },
+                                child: Text(
+                                  widget.novelInfo.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.ink,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '共 ${allNotes.length} 条笔记 · ${allBookmarks.length} 个书签',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: palette.secondaryInk,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              GestureDetector(
+                                key: const ValueKey('weread-notes-open-detail'),
+                                onTap: widget.onOpenReadingDetail,
+                                child: Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      TextSpan(
+                                        text:
+                                            widget.readingTimeText != null &&
+                                                    widget
+                                                        .readingTimeText!
+                                                        .isNotEmpty
+                                                ? '${widget.readingTimeText!} · '
+                                                : '',
+                                        style: TextStyle(
+                                          color: palette.secondaryInk,
+                                        ),
                                       ),
-                                    )
-                                    : null,
-                            border: InputBorder.none,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 7,
-                            ),
+                                      TextSpan(
+                                        text: context.ui('阅读明细'),
+                                        style: TextStyle(
+                                          color: palette.accent,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(5),
+                          child: SizedBox(
+                            width: 48,
+                            height: 66,
+                            child:
+                                widget.novelInfo.imgUrl.isNotEmpty
+                                    ? Image(
+                                      image: CachedImageProvider(
+                                        widget.novelInfo.imgUrl,
+                                        source: widget.source,
+                                      ),
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (_, _, _) => _CoverFallback(
+                                            palette: palette,
+                                          ),
+                                    )
+                                    : _CoverFallback(palette: palette),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(height: 12),
+                    Divider(
+                      height: 0.5,
+                      thickness: 0.5,
+                      color: palette.divider,
+                    ),
+                    const SizedBox(height: 8),
+                    // Offline 4-action strip replacingScreenshot 5's online items
+                    Row(
+                      children: [
+                        _CardStripAction(
+                          key: const ValueKey('weread-drawer-tab-notes'),
+                          icon: CupertinoIcons.doc_text,
+                          label:
+                              allNotes.isEmpty
+                                  ? context.ui('笔记')
+                                  : '${context.ui('笔记')} ${allNotes.length}',
+                          selected: widget.subTab == 0,
+                          palette: palette,
+                          onTap: () => widget.onSwitchSubTab(0),
+                        ),
+                        _CardStripAction(
+                          key: const ValueKey('weread-drawer-tab-bookmarks'),
+                          icon: CupertinoIcons.bookmark,
+                          label:
+                              allBookmarks.isEmpty
+                                  ? context.ui('书签')
+                                  : '${context.ui('书签')} ${allBookmarks.length}',
+                          selected: widget.subTab == 1,
+                          palette: palette,
+                          onTap: () => widget.onSwitchSubTab(1),
+                        ),
+                        _CardStripAction(
+                          icon: CupertinoIcons.search,
+                          label: context.ui('搜索笔记'),
+                          selected: widget.showNoteSearch,
+                          palette: palette,
+                          onTap: widget.onToggleNoteSearch,
+                        ),
+                        _CardStripAction(
+                          key: const ValueKey('weread-notes-export'),
+                          icon: CupertinoIcons.square_arrow_up,
+                          label: context.ui('导出笔记'),
+                          selected: false,
+                          palette: palette,
+                          onTap: () async {
+                            final exportList =
+                                widget.subTab == 0
+                                    ? visibleNotes
+                                    : sortedBookmarks;
+                            if (exportList.isEmpty) return;
+                            await Clipboard.setData(
+                              ClipboardData(
+                                text: formatMarksAsMarkdown(exportList),
+                              ),
+                            );
+                            if (context.mounted) {
+                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                                SnackBar(
+                                  behavior: SnackBarBehavior.floating,
+                                  duration: const Duration(milliseconds: 1400),
+                                  content: Text(
+                                    context.uiFormat('已复制 {0} 条记录', [
+                                      exportList.length,
+                                    ]),
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            if (widget.showNoteSearch)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Container(
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: palette.chromeBg,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: TextField(
+                    key: const ValueKey('weread-notes-search'),
+                    controller: _searchController,
+                    autofocus: true,
+                    onChanged: (v) => setState(() => _query = v),
+                    style: TextStyle(fontSize: 13, color: palette.ink),
+                    decoration: InputDecoration(
+                      hintText: context.ui('搜索划线、想法或章节'),
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        color: palette.secondaryInk,
+                      ),
+                      prefixIcon: Icon(
+                        CupertinoIcons.search,
+                        size: 15,
+                        color: palette.secondaryInk,
+                      ),
+                      suffixIcon:
+                          _query.isNotEmpty
+                              ? GestureDetector(
+                                onTap: () {
+                                  _searchController.clear();
+                                  setState(() => _query = '');
+                                },
+                                child: Icon(
+                                  CupertinoIcons.xmark_circle_fill,
+                                  size: 15,
+                                  color: palette.secondaryInk,
+                                ),
+                              )
+                              : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                  ),
+                ),
+              ),
+
+            if (widget.subTab == 0) ...[
+              // Header row: sort label + 筛选 button matching Screenshot 5
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 2, 16, 6),
+                child: Row(
+                  children: [
                     GestureDetector(
                       key: const ValueKey('weread-notes-sort'),
                       onTap:
                           () => setState(
                             () =>
                                 _sortMode =
-                                    _sortMode == _NotesSortMode.recent
-                                        ? _NotesSortMode.chapter
-                                        : _NotesSortMode.recent,
+                                    _sortMode == _NotesSortMode.chapter
+                                        ? _NotesSortMode.recent
+                                        : _NotesSortMode.chapter,
                           ),
-                      child: Container(
-                        height: 32,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          color:
-                              _sortMode == _NotesSortMode.chapter
-                                  ? palette.activeChipBg
-                                  : palette.chipBg,
-                          borderRadius: BorderRadius.circular(16),
+                      child: Text(
+                        context.ui(
+                          _sortMode == _NotesSortMode.chapter
+                              ? '按章节排序'
+                              : '按时间排序',
                         ),
-                        alignment: Alignment.center,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              CupertinoIcons.arrow_up_arrow_down,
-                              size: 12,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: palette.secondaryInk,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    GestureDetector(
+                      key: const ValueKey('weread-notes-filter-toggle'),
+                      onTap:
+                          () => setState(() => _showFilters = !_showFilters),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            CupertinoIcons.line_horizontal_3_decrease_circle,
+                            size: 15,
+                            color:
+                                (_colorFilter != null || _notesOnly)
+                                    ? palette.accent
+                                    : palette.secondaryInk,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            context.ui('筛选'),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color:
+                                  (_colorFilter != null || _notesOnly)
+                                      ? palette.accent
+                                      : palette.secondaryInk,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_showFilters)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () => setState(() => _notesOnly = !_notesOnly),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                _notesOnly
+                                    ? palette.activeChipBg
+                                    : palette.chromeBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            context.ui('仅看想法'),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color:
+                                  _notesOnly
+                                      ? palette.accent
+                                      : palette.secondaryInk,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      for (final color in ReaderMarkColor.values)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: GestureDetector(
+                            onTap:
+                                () => setState(
+                                  () =>
+                                      _colorFilter =
+                                          _colorFilter == color ? null : color,
+                                ),
+                            child: Container(
+                              width: 20,
+                              height: 20,
+                              decoration: BoxDecoration(
+                                color: Color(color.argb),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color:
+                                      _colorFilter == color
+                                          ? palette.ink
+                                          : Colors.transparent,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child:
+                    visibleNotes.isEmpty
+                        ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                context.ui(
+                                  allNotes.isEmpty ? '还没有划线或想法' : '无筛选结果',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: palette.secondaryInk,
+                                ),
+                              ),
+                              if (allNotes.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                TextButton(
+                                  key: const ValueKey(
+                                    'weread-notes-clear-filter',
+                                  ),
+                                  onPressed:
+                                      () => setState(() {
+                                        _searchController.clear();
+                                        _query = '';
+                                        _colorFilter = null;
+                                        _notesOnly = false;
+                                      }),
+                                  child: Text(context.ui('清除筛选')),
+                                ),
+                              ],
+                            ],
+                          ),
+                        )
+                        : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                          itemCount: visibleNotes.length,
+                          itemBuilder: (context, index) {
+                            final mark = visibleNotes[index];
+                            final showChapterHeader =
+                                index == 0 ||
+                                visibleNotes[index - 1].location.chapter !=
+                                    mark.location.chapter;
+                            final excerpt = readerMarkExcerpt(
+                              mark.quote,
+                              encoded: mark.encodedQuote,
+                            );
+                            final barColor = Color(
+                              mark.color?.argb ?? ReaderMarkColor.yellow.argb,
+                            );
+                            final page =
+                                widget.pageNumberForMark?.call(mark) ??
+                                mark.pageNumber;
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (showChapterHeader)
+                                  Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      2,
+                                      index == 0 ? 4 : 14,
+                                      2,
+                                      8,
+                                    ),
+                                    child: Text(
+                                      mark.location.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: palette.ink,
+                                      ),
+                                    ),
+                                  ),
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () => widget.onSelectMark(mark),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        color: palette.chromeBg,
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Container(
+                                                width: 22,
+                                                height: 22,
+                                                margin: const EdgeInsets.only(
+                                                  right: 10,
+                                                  top: 1,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: barColor.withValues(
+                                                    alpha: 0.16,
+                                                  ),
+                                                  shape: BoxShape.circle,
+                                                ),
+                                                alignment: Alignment.center,
+                                                child: Text(
+                                                  'A',
+                                                  textScaler:
+                                                      TextScaler.noScaling,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: barColor,
+                                                    decoration:
+                                                        TextDecoration
+                                                            .underline,
+                                                    decorationColor: barColor,
+                                                  ),
+                                                ),
+                                              ),
+                                              Expanded(
+                                                child: _highlightedText(
+                                                  text: excerpt,
+                                                  query: trimmedQuery,
+                                                  maxLines: 4,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  accentColor: palette.accent,
+                                                  style: TextStyle(
+                                                    fontSize: 14,
+                                                    height: 1.5,
+                                                    color: palette.ink,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          if (mark.note.trim().isNotEmpty) ...[
+                                            const SizedBox(height: 9),
+                                            Container(
+                                              width: double.infinity,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 8,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: palette.surface,
+                                                borderRadius:
+                                                    BorderRadius.circular(9),
+                                              ),
+                                              child: _highlightedText(
+                                                text: mark.note.trim(),
+                                                query: trimmedQuery,
+                                                accentColor: palette.accent,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  height: 1.45,
+                                                  color: palette.ink,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                          const SizedBox(height: 8),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  page == null
+                                                      ? _formatDate(
+                                                        mark.createdAt,
+                                                      )
+                                                      : '第$page页 · ${_formatDate(mark.createdAt)}',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: palette.secondaryInk,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (!mark.encodedQuote &&
+                                                  excerpt.isNotEmpty)
+                                                GestureDetector(
+                                                  onTap: () async {
+                                                    final payload =
+                                                        mark.note
+                                                                .trim()
+                                                                .isNotEmpty
+                                                            ? '$excerpt\n\n${mark.note.trim()}'
+                                                            : excerpt;
+                                                    final messenger =
+                                                        ScaffoldMessenger.maybeOf(
+                                                          context,
+                                                        );
+                                                    final notice = context.ui(
+                                                      '已复制到剪贴板',
+                                                    );
+                                                    await Clipboard.setData(
+                                                      ClipboardData(
+                                                        text: payload,
+                                                      ),
+                                                    );
+                                                    messenger?.showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(notice),
+                                                        behavior:
+                                                            SnackBarBehavior
+                                                                .floating,
+                                                        duration:
+                                                            const Duration(
+                                                              milliseconds:
+                                                                  1400,
+                                                            ),
+                                                      ),
+                                                    );
+                                                  },
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2,
+                                                        ),
+                                                    child: Icon(
+                                                      CupertinoIcons.doc_on_doc,
+                                                      size: 13.5,
+                                                      color:
+                                                          palette.secondaryInk,
+                                                    ),
+                                                  ),
+                                                ),
+                                              GestureDetector(
+                                                onTap: () async {
+                                                  final updated =
+                                                      await showWeReadNoteComposer(
+                                                        context,
+                                                        initialNote: mark.note,
+                                                        quote: excerpt,
+                                                        palette: palette,
+                                                      );
+                                                  if (updated != null &&
+                                                      context.mounted) {
+                                                    await _runMarkMutation(
+                                                      context,
+                                                      () => widget.store
+                                                          .editNote(
+                                                            widget.bookId,
+                                                            mark.id,
+                                                            updated,
+                                                          ),
+                                                      '想法保存失败，请重试',
+                                                    );
+                                                  }
+                                                },
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                  child: Icon(
+                                                    CupertinoIcons.pencil,
+                                                    size: 14,
+                                                    color: palette.secondaryInk,
+                                                  ),
+                                                ),
+                                              ),
+                                              GestureDetector(
+                                                onTap: () async {
+                                                  if (mark.note.isNotEmpty) {
+                                                    final ok = await showAdaptiveDialog<
+                                                      bool
+                                                    >(
+                                                      context: context,
+                                                      builder:
+                                                          (
+                                                            dialog,
+                                                          ) => AlertDialog.adaptive(
+                                                            title: Text(
+                                                              dialog.ui(
+                                                                '移除划线？',
+                                                              ),
+                                                            ),
+                                                            content: Text(
+                                                              dialog.ui(
+                                                                '这段划线附带的想法也会删除。',
+                                                              ),
+                                                            ),
+                                                            actions: [
+                                                              TextButton(
+                                                                onPressed:
+                                                                    () => Navigator.pop(
+                                                                      dialog,
+                                                                      false,
+                                                                    ),
+                                                                child: Text(
+                                                                  dialog.ui(
+                                                                    '取消',
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                              TextButton(
+                                                                onPressed:
+                                                                    () => Navigator.pop(
+                                                                      dialog,
+                                                                      true,
+                                                                    ),
+                                                                child: Text(
+                                                                  dialog.ui(
+                                                                    '删除',
+                                                                  ),
+                                                                  style: const TextStyle(
+                                                                    color: Color(
+                                                                      0xFFFF3B30,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                    );
+                                                    if (ok != true) return;
+                                                  }
+                                                  if (context.mounted) {
+                                                    await _runMarkMutation(
+                                                      context,
+                                                      () => widget.store.remove(
+                                                        widget.bookId,
+                                                        mark.id,
+                                                      ),
+                                                      '删除划线失败，请重试',
+                                                    );
+                                                  }
+                                                },
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                  child: Icon(
+                                                    CupertinoIcons.trash,
+                                                    size: 14,
+                                                    color: palette.secondaryInk,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+              ),
+            ] else ...[
+              // Bookmarks sub-tab
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('weread-drawer-add-bookmark'),
+                        onPressed: widget.onToggleBookmark,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: palette.chromeBg,
+                          foregroundColor: palette.accent,
+                          side: BorderSide(
+                            color:
+                                currentBookmarked
+                                    ? palette.divider
+                                    : palette.accent.withValues(alpha: 0.45),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                        ),
+                        icon: Icon(
+                          currentBookmarked
+                              ? CupertinoIcons.bookmark_fill
+                              : CupertinoIcons.bookmark,
+                          size: 15,
+                        ),
+                        label: Text(
+                          context.ui(
+                            currentBookmarked ? '移除当前页书签' : '添加当前页书签',
+                          ),
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ),
+                    if (sortedBookmarks.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        key: const ValueKey('weread-bookmarks-sort'),
+                        onTap:
+                            () => setState(
+                              () =>
+                                  _sortMode =
+                                      _sortMode == _NotesSortMode.recent
+                                          ? _NotesSortMode.chapter
+                                          : _NotesSortMode.recent,
+                            ),
+                        child: Container(
+                          height: 38,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: palette.chromeBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            context.ui(
+                              _sortMode == _NotesSortMode.chapter
+                                  ? '按章节'
+                                  : '按时间',
+                            ),
+                            style: TextStyle(
+                              fontSize: 12,
                               color:
                                   _sortMode == _NotesSortMode.chapter
                                       ? palette.accent
                                       : palette.secondaryInk,
                             ),
-                            const SizedBox(width: 4),
-                            Text(
-                              context.ui(
-                                _sortMode == _NotesSortMode.chapter
-                                    ? '按章节'
-                                    : '按时间',
-                              ),
-                              textScaler: MediaQuery.textScalerOf(
-                                context,
-                              ).clamp(maxScaleFactor: 1.2),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                color:
-                                    _sortMode == _NotesSortMode.chapter
-                                        ? palette.accent
-                                        : palette.secondaryInk,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 12, 6),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => setState(() => _notesOnly = !_notesOnly),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color:
-                              _notesOnly
-                                  ? palette.activeChipBg
-                                  : palette.chipBg,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          context.ui('仅看想法'),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                            color:
-                                _notesOnly
-                                    ? palette.accent
-                                    : palette.secondaryInk,
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final color in ReaderMarkColor.values)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 7),
-                                child: GestureDetector(
-                                  onTap:
-                                      () => setState(
-                                        () =>
-                                            _colorFilter =
-                                                _colorFilter == color
-                                                    ? null
-                                                    : color,
-                                      ),
-                                  child: Container(
-                                    width: 20,
-                                    height: 20,
-                                    decoration: BoxDecoration(
-                                      color: Color(color.argb),
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color:
-                                            _colorFilter == color
-                                                ? palette.ink
-                                                : Colors.transparent,
-                                        width: 2,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      key: const ValueKey('weread-notes-export'),
-                      onPressed:
-                          visible.isEmpty
-                              ? null
-                              : () async {
-                                await Clipboard.setData(
-                                  ClipboardData(
-                                    text: formatMarksAsMarkdown(visible),
-                                  ),
-                                );
-                                if (context.mounted) {
-                                  ScaffoldMessenger.maybeOf(
-                                    context,
-                                  )?.showSnackBar(
-                                    SnackBar(
-                                      behavior: SnackBarBehavior.floating,
-                                      duration: const Duration(
-                                        milliseconds: 1400,
-                                      ),
-                                      content: Text(
-                                        context.uiFormat('已复制 {0} 条笔记', [
-                                          visible.length,
-                                        ]),
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
-                      style: TextButton.styleFrom(
-                        foregroundColor: palette.accent,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        minimumSize: const Size(0, 30),
-                      ),
-                      icon: const Icon(CupertinoIcons.doc_on_doc, size: 14),
-                      label: Text(
-                        context.ui('导出'),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-            ],
-            Expanded(
-              child:
-                  visible.isEmpty
-                      ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              context.ui(all.isEmpty ? '还没有划线或想法' : '无筛选结果'),
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: palette.secondaryInk,
-                              ),
+              Expanded(
+                child:
+                    sortedBookmarks.isEmpty
+                        ? Center(
+                          child: Text(
+                            context.ui('还没有书签'),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: palette.secondaryInk,
                             ),
-                            if (all.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              TextButton(
-                                key: const ValueKey(
-                                  'weread-notes-clear-filter',
+                          ),
+                        )
+                        : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                          itemCount: sortedBookmarks.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final mark = sortedBookmarks[index];
+                            final page =
+                                widget.pageNumberForMark?.call(mark) ??
+                                mark.pageNumber;
+                            final excerpt = readerMarkExcerpt(
+                              mark.quote,
+                              encoded: mark.encodedQuote,
+                            );
+                            final isCurrent =
+                                widget.isOnCurrentPage?.call(mark.location) ==
+                                true;
+                            return Dismissible(
+                              key: ValueKey('weread-bookmark-${mark.id}'),
+                              direction: DismissDirection.endToStart,
+                              background: Container(
+                                alignment: Alignment.centerRight,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
                                 ),
-                                onPressed:
-                                    () => setState(() {
-                                      _searchController.clear();
-                                      _query = '';
-                                      _colorFilter = null;
-                                      _notesOnly = false;
-                                    }),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: palette.accent,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFF3B30),
+                                  borderRadius: BorderRadius.circular(14),
                                 ),
-                                child: Text(context.ui('清除筛选')),
+                                child: const Icon(
+                                  CupertinoIcons.trash,
+                                  size: 18,
+                                  color: Colors.white,
+                                ),
                               ),
-                            ],
-                          ],
-                        ),
-                      )
-                      : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                        itemCount: visible.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final mark = visible[index];
-                          final barColor = Color(
-                            mark.color?.argb ??
-                                ReaderMarkColor.yellow.argb,
-                          );
-                          final excerpt = readerMarkExcerpt(
-                            mark.quote,
-                            encoded: mark.encodedQuote,
-                          );
-                          final page =
-                              widget.pageNumberForMark?.call(mark) ??
-                              mark.pageNumber;
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () => widget.onSelect(mark),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: palette.surface,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  IntrinsicHeight(
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Container(
-                                          width: 3,
-                                          margin: const EdgeInsets.only(
-                                            right: 9,
-                                            top: 2,
-                                            bottom: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: barColor,
-                                            borderRadius: BorderRadius.circular(
-                                              2,
-                                            ),
-                                          ),
-                                        ),
-                                        Expanded(
-                                          child: _highlightedText(
-                                            text: excerpt,
-                                            query: trimmedQuery,
-                                            maxLines: 3,
-                                            overflow: TextOverflow.ellipsis,
-                                            accentColor: palette.accent,
-                                            style: TextStyle(
-                                              fontSize: 13.5,
-                                              height: 1.45,
-                                              color: palette.ink,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                              onDismissed:
+                                  (_) => unawaited(
+                                    _runMarkMutation(
+                                      context,
+                                      () => widget.store.remove(
+                                        widget.bookId,
+                                        mark.id,
+                                      ),
+                                      '删除书签失败，请重试',
                                     ),
                                   ),
-                                  if (mark.note.trim().isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 7,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: palette.chromeBg,
-                                        borderRadius: BorderRadius.circular(7),
-                                      ),
-                                      child: _highlightedText(
-                                        text: mark.note.trim(),
-                                        query: trimmedQuery,
-                                        accentColor: palette.accent,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          height: 1.4,
-                                          color: palette.ink,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 8),
-                                  Row(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => widget.onSelectMark(mark),
+                                child: Container(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    11,
+                                    8,
+                                    11,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: palette.chromeBg,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Row(
                                     children: [
-                                      Expanded(
-                                        child: Text(
-                                          page == null
-                                              ? mark.location.title
-                                              : '${mark.location.title} · 第$page页',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: palette.secondaryInk,
-                                          ),
-                                        ),
+                                      Icon(
+                                        CupertinoIcons.bookmark_fill,
+                                        size: 16,
+                                        color: palette.accent,
                                       ),
-                                      if (!mark.encodedQuote &&
-                                          excerpt.isNotEmpty)
-                                        GestureDetector(
-                                          onTap: () async {
-                                            final payload =
-                                                mark.note.trim().isNotEmpty
-                                                    ? '$excerpt\n\n${mark.note.trim()}'
-                                                    : excerpt;
-                                            final messenger =
-                                                ScaffoldMessenger.maybeOf(
-                                                  context,
-                                                );
-                                            final notice = context.ui('已复制到剪贴板');
-                                            await Clipboard.setData(
-                                              ClipboardData(text: payload),
-                                            );
-                                            messenger?.showSnackBar(
-                                              SnackBar(
-                                                content: Text(notice),
-                                                behavior:
-                                                    SnackBarBehavior.floating,
-                                                duration: const Duration(
-                                                  milliseconds: 1400,
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    page == null
+                                                        ? mark.location.title
+                                                        : '${mark.location.title} · 第$page页',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 13.5,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                      color: palette.ink,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (isCurrent) ...[
+                                                  const SizedBox(width: 6),
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color:
+                                                          palette.activeChipBg,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            6,
+                                                          ),
+                                                    ),
+                                                    child: Text(
+                                                      context.ui('当前页'),
+                                                      style: TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: palette.accent,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                            if (excerpt.isNotEmpty) ...[
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                excerpt,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: palette.secondaryInk,
                                                 ),
                                               ),
-                                            );
-                                          },
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            child: Icon(
-                                              CupertinoIcons.doc_on_doc,
-                                              size: 13.5,
-                                              color: palette.secondaryInk,
-                                            ),
-                                          ),
-                                        ),
-                                      GestureDetector(
-                                        onTap: () async {
-                                          final updated =
-                                              await showWeReadNoteComposer(
-                                                context,
-                                                initialNote: mark.note,
-                                                quote: excerpt,
-                                                palette: palette,
-                                              );
-                                          if (updated != null && context.mounted) {
-                                            await _runMarkMutation(
-                                              context,
-                                              () => widget.store.editNote(
-                                                widget.bookId,
-                                                mark.id,
-                                                updated,
+                                            ],
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              _formatDate(mark.createdAt),
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                color: palette.secondaryInk,
                                               ),
-                                              '想法保存失败，请重试',
-                                            );
-                                          }
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          child: Icon(
-                                            CupertinoIcons.pencil,
-                                            size: 14,
-                                            color: palette.secondaryInk,
-                                          ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      GestureDetector(
-                                        onTap: () async {
-                                          if (mark.note.isNotEmpty) {
-                                            final ok = await showAdaptiveDialog<bool>(
-                                              context: context,
-                                              builder:
-                                                  (dialog) => AlertDialog.adaptive(
-                                                    title: Text(
-                                                      dialog.ui('移除划线？'),
-                                                    ),
-                                                    content: Text(
-                                                      dialog.ui(
-                                                        '这段划线附带的想法也会删除。',
-                                                      ),
-                                                    ),
-                                                    actions: [
-                                                      TextButton(
-                                                        onPressed:
-                                                            () => Navigator.pop(
-                                                              dialog,
-                                                              false,
-                                                            ),
-                                                        child: Text(
-                                                          dialog.ui('取消'),
-                                                        ),
-                                                      ),
-                                                      TextButton(
-                                                        onPressed:
-                                                            () => Navigator.pop(
-                                                              dialog,
-                                                              true,
-                                                            ),
-                                                        child: Text(
-                                                          dialog.ui('删除'),
-                                                          style: const TextStyle(
-                                                            color:
-                                                                Color(0xFFFF3B30),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                            );
-                                            if (ok != true) return;
-                                          }
-                                          if (context.mounted) {
-                                            await _runMarkMutation(
-                                              context,
-                                              () => widget.store.remove(
-                                                widget.bookId,
-                                                mark.id,
-                                              ),
-                                              '删除划线失败，请重试',
-                                            );
-                                          }
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          child: Icon(
-                                            CupertinoIcons.trash,
-                                            size: 14,
-                                            color: palette.secondaryInk,
-                                          ),
+                                      IconButton(
+                                        icon: Icon(
+                                          CupertinoIcons.trash,
+                                          size: 15,
+                                          color: palette.secondaryInk,
                                         ),
+                                        onPressed:
+                                            () => unawaited(
+                                              _runMarkMutation(
+                                                context,
+                                                () => widget.store.remove(
+                                                  widget.bookId,
+                                                  mark.id,
+                                                ),
+                                                '删除书签失败，请重试',
+                                              ),
+                                            ),
                                       ),
                                     ],
                                   ),
-                                ],
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
-            ),
+                            );
+                          },
+                        ),
+              ),
+            ],
           ],
         );
       },
@@ -1630,358 +2161,53 @@ class _NotesTabState extends State<_NotesTab> {
   }
 }
 
-class _BookmarksTab extends StatefulWidget {
-  const _BookmarksTab({
-    required this.store,
-    required this.bookId,
-    required this.volumes,
+class _CardStripAction extends StatelessWidget {
+  const _CardStripAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
     required this.palette,
-    required this.isCurrentBookmarked,
-    required this.onToggleCurrent,
-    required this.onSelect,
-    this.pageNumberForMark,
-    this.isOnCurrentPage,
+    required this.onTap,
   });
 
-  final ReaderMarkStore store;
-  final String bookId;
-  final List<Volume> volumes;
+  final IconData icon;
+  final String label;
+  final bool selected;
   final WeReadChromePalette palette;
-  final bool isCurrentBookmarked;
-  final Future<void> Function() onToggleCurrent;
-  final ValueChanged<ReaderMark> onSelect;
-  final int? Function(ReaderMark)? pageNumberForMark;
-  final bool Function(ReaderMarkLocation)? isOnCurrentPage;
-
-  @override
-  State<_BookmarksTab> createState() => _BookmarksTabState();
-}
-
-class _BookmarksTabState extends State<_BookmarksTab> {
-  _NotesSortMode _sortMode = _NotesSortMode.recent;
-  late Map<ReaderMarkChapter, int> _chapterOrder =
-      _NotesTabState._buildChapterOrder(widget.volumes);
-
-  @override
-  void didUpdateWidget(covariant _BookmarksTab oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.volumes, widget.volumes)) {
-      _chapterOrder = _NotesTabState._buildChapterOrder(widget.volumes);
-    }
-  }
-
-  String _formatDate(DateTime date) =>
-      '${date.month}/${date.day} '
-      '${date.hour.toString().padLeft(2, '0')}:'
-      '${date.minute.toString().padLeft(2, '0')}';
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final palette = widget.palette;
-    return ListenableBuilder(
-      listenable: widget.store,
-      builder: (context, _) {
-        final items =
-            widget.store
-                .marks(widget.bookId)
-                .where((mark) => mark.isBookmark)
-                .toList();
-        if (_sortMode == _NotesSortMode.chapter) {
-          items.sort((a, b) {
-            final orderA = _chapterOrder[a.location.chapter] ?? 1 << 20;
-            final orderB = _chapterOrder[b.location.chapter] ?? 1 << 20;
-            final byChapter = orderA.compareTo(orderB);
-            if (byChapter != 0) return byChapter;
-            final byOffset = a.location.offset.compareTo(b.location.offset);
-            if (byOffset != 0) return byOffset;
-            return a.createdAt.compareTo(b.createdAt);
-          });
-        } else {
-          items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        }
-        final currentBookmarked =
-            widget.isOnCurrentPage != null
-                ? items.any((m) => widget.isOnCurrentPage!(m.location))
-                : widget.isCurrentBookmarked;
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 14, 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      key: const ValueKey('weread-drawer-add-bookmark'),
-                      onPressed: widget.onToggleCurrent,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: palette.accent,
-                        side: BorderSide(
-                          color:
-                              currentBookmarked
-                                  ? palette.divider
-                                  : palette.accent.withValues(alpha: 0.45),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 9),
-                      ),
-                      icon: Icon(
-                        currentBookmarked
-                            ? CupertinoIcons.bookmark_fill
-                            : CupertinoIcons.bookmark,
-                        size: 15,
-                      ),
-                      label: Text(
-                        context.ui(currentBookmarked ? '移除当前页书签' : '添加当前页书签'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ),
-                  ),
-                  if (items.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      key: const ValueKey('weread-bookmarks-sort'),
-                      onTap:
-                          () => setState(
-                            () =>
-                                _sortMode =
-                                    _sortMode == _NotesSortMode.recent
-                                        ? _NotesSortMode.chapter
-                                        : _NotesSortMode.recent,
-                          ),
-                      child: Container(
-                        height: 36,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          color:
-                              _sortMode == _NotesSortMode.chapter
-                                  ? palette.activeChipBg
-                                  : palette.chipBg,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              CupertinoIcons.arrow_up_arrow_down,
-                              size: 12,
-                              color:
-                                  _sortMode == _NotesSortMode.chapter
-                                      ? palette.accent
-                                      : palette.secondaryInk,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              context.ui(
-                                _sortMode == _NotesSortMode.chapter
-                                    ? '按章节'
-                                    : '按时间',
-                              ),
-                              textScaler: MediaQuery.textScalerOf(
-                                context,
-                              ).clamp(maxScaleFactor: 1.2),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                color:
-                                    _sortMode == _NotesSortMode.chapter
-                                        ? palette.accent
-                                        : palette.secondaryInk,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+    final fg = selected ? palette.accent : palette.ink;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 19, color: fg),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.2),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  color: selected ? palette.accent : palette.secondaryInk,
+                ),
               ),
-            ),
-            Expanded(
-              child:
-                  items.isEmpty
-                      ? Center(
-                        child: Text(
-                          context.ui('还没有书签'),
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: palette.secondaryInk,
-                          ),
-                        ),
-                      )
-                      : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
-                        itemCount: items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final mark = items[index];
-                          final page =
-                              widget.pageNumberForMark?.call(mark) ??
-                              mark.pageNumber;
-                          final excerpt = readerMarkExcerpt(
-                            mark.quote,
-                            encoded: mark.encodedQuote,
-                          );
-                          final isCurrent =
-                              widget.isOnCurrentPage?.call(mark.location) ==
-                              true;
-                          return Dismissible(
-                            key: ValueKey('weread-bookmark-${mark.id}'),
-                            direction: DismissDirection.endToStart,
-                            background: Container(
-                              alignment: Alignment.centerRight,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFF3B30),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                CupertinoIcons.trash,
-                                size: 18,
-                                color: Colors.white,
-                              ),
-                            ),
-                            onDismissed:
-                                (_) => unawaited(
-                                  _runMarkMutation(
-                                    context,
-                                    () => widget.store.remove(
-                                      widget.bookId,
-                                      mark.id,
-                                    ),
-                                    '删除书签失败，请重试',
-                                  ),
-                                ),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () => widget.onSelect(mark),
-                              child: Container(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  10,
-                                  8,
-                                  10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: palette.surface,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      CupertinoIcons.bookmark_fill,
-                                      size: 16,
-                                      color: palette.accent,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  page == null
-                                                      ? mark.location.title
-                                                      : '${mark.location.title} · 第$page页',
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w500,
-                                                    color: palette.ink,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (isCurrent) ...[
-                                                const SizedBox(width: 6),
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 6,
-                                                        vertical: 2,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: palette.activeChipBg,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          6,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    context.ui('当前页'),
-                                                    style: TextStyle(
-                                                      fontSize: 10,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      color: palette.accent,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          if (excerpt.isNotEmpty) ...[
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              excerpt,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: palette.secondaryInk,
-                                              ),
-                                            ),
-                                          ],
-                                          const SizedBox(height: 3),
-                                          Text(
-                                            _formatDate(mark.createdAt),
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              color: palette.secondaryInk,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    IconButton(
-                                      icon: Icon(
-                                        CupertinoIcons.trash,
-                                        size: 15,
-                                        color: palette.secondaryInk,
-                                      ),
-                                      onPressed:
-                                          () => unawaited(
-                                            _runMarkMutation(
-                                              context,
-                                              () => widget.store.remove(
-                                                widget.bookId,
-                                                mark.id,
-                                              ),
-                                              '删除书签失败，请重试',
-                                            ),
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-            ),
-          ],
-        );
-      },
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

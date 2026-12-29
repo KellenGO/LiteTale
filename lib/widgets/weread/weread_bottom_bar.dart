@@ -6,17 +6,200 @@ import 'package:wild/widgets/reader_speech_scope.dart';
 
 import 'weread_chrome_controller.dart';
 
+/// Shared icon-only 5-tab bar matching real WeRead iOS screenshots:
+/// 1. 目录 (`≡`)   2. 笔记与书签 (pen circle)   3. 进度与统计 (`-○-`)
+/// 4. 主题与亮度 (`☀`)   5. 字体与排版 (`A`)
+class WeReadBottomTabStrip extends StatelessWidget {
+  const WeReadBottomTabStrip({
+    super.key,
+    required this.palette,
+    required this.activeIndex,
+    required this.onCatalog,
+    required this.onNotes,
+    required this.onProgress,
+    required this.onTheme,
+    required this.onFont,
+  });
+
+  final WeReadChromePalette palette;
+
+  /// Active tab index (`0` 目录, `1` 笔记/书签, `2` 进度, `3` 主题, `4` 字体, or `-1`).
+  final int activeIndex;
+  final VoidCallback onCatalog;
+  final VoidCallback onNotes;
+  final VoidCallback onProgress;
+  final VoidCallback onTheme;
+  final VoidCallback onFont;
+
+  static const double barHeight = 52;
+
+  @override
+  Widget build(BuildContext context) {
+    final inactive = palette.ink.withValues(alpha: 0.72);
+    Color colorFor(int index) => activeIndex == index ? palette.accent : inactive;
+
+    return SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: SizedBox(
+            height: barHeight,
+            child: Row(
+              children: [
+                _IconTab(
+                  key: const ValueKey('reader-catalog'),
+                  tooltip: context.ui('目录'),
+                  onTap: onCatalog,
+                  child: Icon(
+                    CupertinoIcons.line_horizontal_3,
+                    size: 23,
+                    color: colorFor(0),
+                  ),
+                ),
+                _IconTab(
+                  key: const ValueKey('weread-tab-notes'),
+                  tooltip: context.ui('笔记与书签'),
+                  onTap: onNotes,
+                  child: Icon(
+                    activeIndex == 1
+                        ? CupertinoIcons.compass_fill
+                        : CupertinoIcons.compass,
+                    size: 23,
+                    color: colorFor(1),
+                  ),
+                ),
+                _IconTab(
+                  key: const ValueKey('weread-tab-progress'),
+                  tooltip: context.ui('进度'),
+                  onTap: onProgress,
+                  child: CustomPaint(
+                    size: const Size(24, 18),
+                    painter: _ProgressTabGlyphPainter(
+                      active: activeIndex == 2,
+                      color: colorFor(2),
+                    ),
+                  ),
+                ),
+                _IconTab(
+                  key: const ValueKey('weread-tab-theme'),
+                  tooltip: context.ui('主题'),
+                  onTap: onTheme,
+                  child: Icon(
+                    activeIndex == 3
+                        ? CupertinoIcons.sun_max_fill
+                        : CupertinoIcons.sun_max,
+                    size: 23,
+                    color: colorFor(3),
+                  ),
+                ),
+                _IconTab(
+                  key: const ValueKey('weread-tab-font'),
+                  tooltip: context.ui('字体'),
+                  onTap: onFont,
+                  child: Text(
+                    'A',
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                      fontSize: 22,
+                      height: 1,
+                      fontWeight:
+                          activeIndex == 4 ? FontWeight.w600 : FontWeight.w400,
+                      color: colorFor(4),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IconTab extends StatelessWidget {
+  const _IconTab({
+    super.key,
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String tooltip;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: WeReadBottomTabStrip.barHeight,
+            child: Center(child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Paints WeRead's iconic `-○-` middle progress tab glyph (hollow ring when
+/// inactive, filled accent dot when active).
+class _ProgressTabGlyphPainter extends CustomPainter {
+  const _ProgressTabGlyphPainter({
+    required this.active,
+    required this.color,
+  });
+
+  final bool active;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final cx = size.width / 2;
+    final radius = 5.4;
+    final stroke =
+        Paint()
+          ..color = color
+          ..strokeWidth = 1.7
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke;
+
+    // Side ticks
+    canvas.drawLine(Offset(1.5, cy), Offset(cx - radius - 2.6, cy), stroke);
+    canvas.drawLine(
+      Offset(cx + radius + 2.6, cy),
+      Offset(size.width - 1.5, cy),
+      stroke,
+    );
+
+    if (active) {
+      canvas.drawCircle(Offset(cx, cy), radius, Paint()..color = color);
+    } else {
+      canvas.drawCircle(Offset(cx, cy), radius, stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ProgressTabGlyphPainter oldDelegate) =>
+      active != oldDelegate.active || color != oldDelegate.color;
+}
+
 /// Full-width WeRead iOS bottom dock: optional Jump-Back pill, expandable
-/// inline sub-panel (Progress / Theme / Font), and the 5-tab bottom bar.
+/// inline sub-panel (Progress / Theme / Font), and the icon-only 5-tab bar.
 class WeReadBottomBar extends StatefulWidget {
   const WeReadBottomBar({
     super.key,
     required this.visible,
     required this.controller,
     required this.palette,
-    required this.isDark,
     required this.onCatalog,
-    required this.onToggleNight,
+    required this.onNotes,
     required this.progressPanelBuilder,
     required this.themePanelBuilder,
     required this.fontPanelBuilder,
@@ -26,15 +209,14 @@ class WeReadBottomBar extends StatefulWidget {
   final bool visible;
   final WeReadChromeController controller;
   final WeReadChromePalette palette;
-  final bool isDark;
   final VoidCallback onCatalog;
-  final VoidCallback onToggleNight;
+  final VoidCallback onNotes;
   final WidgetBuilder progressPanelBuilder;
   final WidgetBuilder themePanelBuilder;
   final WidgetBuilder fontPanelBuilder;
   final ValueChanged<WeReadJumpAnchor>? onJumpBack;
 
-  static const double tabBarHeight = 56;
+  static const double tabBarHeight = WeReadBottomTabStrip.barHeight;
 
   @override
   State<WeReadBottomBar> createState() => _WeReadBottomBarState();
@@ -84,6 +266,13 @@ class _WeReadBottomBarState extends State<WeReadBottomBar>
       WeReadBottomPanel.none => const SizedBox.shrink(),
     };
   }
+
+  int _activeTabIndex(WeReadBottomPanel panel) => switch (panel) {
+    WeReadBottomPanel.progress => 2,
+    WeReadBottomPanel.theme => 3,
+    WeReadBottomPanel.font => 4,
+    WeReadBottomPanel.none => -1,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -203,87 +392,24 @@ class _WeReadBottomBarState extends State<WeReadBottomBar>
                                 ),
                               ),
                     ),
-                    SafeArea(
-                      top: false,
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 720),
-                          child: SizedBox(
-                            height: WeReadBottomBar.tabBarHeight,
-                            child: Row(
-                          children: [
-                            _BottomTab(
-                              key: const ValueKey('reader-catalog'),
-                              label: context.ui('目录'),
-                              icon: CupertinoIcons.list_bullet,
-                              active: false,
-                              palette: palette,
-                              onTap: widget.onCatalog,
-                            ),
-                            _BottomTab(
-                              key: const ValueKey('weread-tab-progress'),
-                              label: context.ui('进度'),
-                              icon: CupertinoIcons.slider_horizontal_3,
-                              active: panel == WeReadBottomPanel.progress,
-                              palette: palette,
-                              onTap:
-                                  () => widget.controller.togglePanel(
-                                    WeReadBottomPanel.progress,
-                                  ),
-                            ),
-                            _BottomTab(
-                              key: const ValueKey('weread-tab-theme'),
-                              label: context.ui('主题'),
-                              icon: CupertinoIcons.sun_max,
-                              active: panel == WeReadBottomPanel.theme,
-                              palette: palette,
-                              onTap:
-                                  () => widget.controller.togglePanel(
-                                    WeReadBottomPanel.theme,
-                                  ),
-                            ),
-                            _BottomTab(
-                              key: const ValueKey('weread-tab-font'),
-                              label: context.ui('字体'),
-                              customGlyph: Text(
-                                'Aa',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  height: 1,
-                                  fontWeight:
-                                      panel == WeReadBottomPanel.font
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                  color:
-                                      panel == WeReadBottomPanel.font
-                                          ? palette.accent
-                                          : palette.ink,
-                                ),
-                              ),
-                              active: panel == WeReadBottomPanel.font,
-                              palette: palette,
-                              onTap:
-                                  () => widget.controller.togglePanel(
-                                    WeReadBottomPanel.font,
-                                  ),
-                            ),
-                            _BottomTab(
-                              key: const ValueKey('weread-tab-night'),
-                              label: context.ui(widget.isDark ? '日间' : '夜间'),
-                              icon:
-                                  widget.isDark
-                                      ? CupertinoIcons.sun_max_fill
-                                      : CupertinoIcons.moon,
-                              active: false,
-                              palette: palette,
-                              onTap: widget.onToggleNight,
-                            ),
-                          ],
-                        ),
-                      ),
+                    WeReadBottomTabStrip(
+                      palette: palette,
+                      activeIndex: _activeTabIndex(panel),
+                      onCatalog: widget.onCatalog,
+                      onNotes: widget.onNotes,
+                      onProgress:
+                          () => widget.controller.togglePanel(
+                            WeReadBottomPanel.progress,
+                          ),
+                      onTheme:
+                          () => widget.controller.togglePanel(
+                            WeReadBottomPanel.theme,
+                          ),
+                      onFont:
+                          () => widget.controller.togglePanel(
+                            WeReadBottomPanel.font,
+                          ),
                     ),
-                  ),
-                ),
                   ],
                 ),
               ),
@@ -318,63 +444,6 @@ class _WeReadBottomBarState extends State<WeReadBottomBar>
           ),
         );
       },
-    );
-  }
-}
-
-class _BottomTab extends StatelessWidget {
-  const _BottomTab({
-    super.key,
-    required this.label,
-    this.icon,
-    this.customGlyph,
-    required this.active,
-    required this.palette,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData? icon;
-  final Widget? customGlyph;
-  final bool active;
-  final WeReadChromePalette palette;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = active ? palette.accent : palette.ink;
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: WeReadBottomBar.tabBarHeight,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox(
-                height: 24,
-                child: Center(
-                  child: customGlyph ?? Icon(icon, size: 21, color: color),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textScaler: MediaQuery.textScalerOf(
-                  context,
-                ).clamp(maxScaleFactor: 1.25),
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                  color: active ? palette.accent : palette.secondaryInk,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

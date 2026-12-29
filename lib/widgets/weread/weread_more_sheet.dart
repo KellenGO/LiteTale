@@ -341,8 +341,8 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
                   children: [
                     _QuickGridAction(
                       key: const ValueKey('weread-more-auto-read'),
-                      icon: CupertinoIcons.play_rectangle,
-                      label: context.ui('自动阅读'),
+                      icon: CupertinoIcons.book,
+                      label: context.ui('开启自动翻页'),
                       palette: palette,
                       onTap: () {
                         Navigator.of(context).pop();
@@ -629,6 +629,7 @@ class _QuickGridAction extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: palette.surface,
                   shape: BoxShape.circle,
+                  border: Border.all(color: palette.divider, width: 0.6),
                 ),
                 child: Icon(icon, size: 20, color: fg),
               ),

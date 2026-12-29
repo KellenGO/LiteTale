@@ -4,9 +4,9 @@ import 'package:wild/l10n/app_strings.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 import 'package:wild/widgets/reader_speech_scope.dart';
 
-/// Full-width edge-to-edge WeRead iOS top bar with offline-capable actions:
-/// Back, book title, optional "加入书架" pill, Listen, Bookmark toggle,
-/// Offline Search, and More menu.
+/// Clean WeRead iOS top bar aligned with the user's screenshots and overrides:
+/// Back (`<`), tappable book title (opens Book Info sheet), Listen, Bookmark,
+/// Search, and vertical More (`⋮`). Share & bookshelf pills are omitted.
 class WeReadTopBar extends StatefulWidget {
   const WeReadTopBar({
     super.key,
@@ -18,8 +18,6 @@ class WeReadTopBar extends StatefulWidget {
     required this.onToggleBookmark,
     required this.onSearch,
     required this.onMore,
-    this.showAddToShelf = false,
-    this.onAddToShelf,
     this.onTapTitle,
   });
 
@@ -31,8 +29,6 @@ class WeReadTopBar extends StatefulWidget {
   final VoidCallback onToggleBookmark;
   final VoidCallback onSearch;
   final VoidCallback onMore;
-  final bool showAddToShelf;
-  final VoidCallback? onAddToShelf;
   final VoidCallback? onTapTitle;
 
   static const double barHeight = 48;
@@ -127,33 +123,6 @@ class _WeReadTopBarState extends State<WeReadTopBar>
                       ),
                     ),
                   ),
-                  if (widget.showAddToShelf && widget.onAddToShelf != null) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: GestureDetector(
-                        key: const ValueKey('weread-add-shelf'),
-                        onTap: widget.onAddToShelf,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.activeChipBg,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Text(
-                            context.ui('加入书架'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: palette.accent,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
                   if (speech.visible)
                     _TopBarIconButton(
                       key: const ValueKey('reader-speech'),
@@ -185,7 +154,7 @@ class _WeReadTopBarState extends State<WeReadTopBar>
                   _TopBarIconButton(
                     key: const ValueKey('weread-more'),
                     tooltip: context.ui('更多'),
-                    icon: CupertinoIcons.ellipsis,
+                    icon: CupertinoIcons.ellipsis_vertical,
                     color: palette.ink,
                     onPressed: widget.onMore,
                   ),

@@ -233,17 +233,17 @@ void main() {
         await tester.pumpAndSettle();
         expect(store.marks(aid).where((m) => m.isBookmark), hasLength(1));
 
-        // Night/Day toggle switches theme to dark and back
-        await tester.tap(find.byKey(const ValueKey('weread-tab-night')));
+        // Switch dark/light via Theme panel (Screenshot 7: OLED moon card & white card)
+        await tester.tap(find.byKey(const ValueKey('weread-tab-theme')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('weread-theme-oled')));
         await tester.pumpAndSettle();
         expect(theme.state.themeMode, ReaderThemeMode.dark);
-        await tester.tap(find.byKey(const ValueKey('weread-tab-night')));
+        await tester.tap(find.byKey(const ValueKey('weread-theme-white')));
         await tester.pumpAndSettle();
         expect(theme.state.themeMode, ReaderThemeMode.light);
 
         // Theme panel: switch warm paper + toggle eye-care overlay (no ParentData error!)
-        await tester.tap(find.byKey(const ValueKey('weread-tab-theme')));
-        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('weread-theme-warm')));
         await tester.pumpAndSettle();
         expect(theme.state.lightBackgroundColor, const Color(0xFFF4ECD8));
@@ -355,10 +355,12 @@ void main() {
       expect(find.byType(ReaderPage), findsOneWidget);
       expect(find.byType(HtmlReaderPage), findsNothing);
 
-      // Open WeRead Font panel -> switch to 上下滚动
+      // Open WeRead Font panel -> 翻页方式 sub-view -> switch to 上下滚动
       await tester.tapAt(const Offset(195, 422));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('weread-tab-font')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-open-turn-picker')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('weread-turn-scroll')));
       await tester.pumpAndSettle();
@@ -366,7 +368,7 @@ void main() {
       expect(find.byType(HtmlReaderPage), findsOneWidget);
 
       // Ensure controls are open in scroll mode -> jump to c1 via Prev chapter
-      // WITHOUT scrolling, then switch back to 平移 (paginated) and confirm c1 persists!
+      // WITHOUT scrolling, then switch back to 左右滑动 (paginated) and confirm c1 persists!
       if (find.byKey(const ValueKey('weread-tab-progress')).evaluate().isEmpty) {
         await tester.tapAt(const Offset(195, 422));
         await tester.pumpAndSettle();
@@ -376,6 +378,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('weread-prev-chapter')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('weread-tab-font')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-open-turn-picker')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('weread-turn-slide')));
       await tester.pumpAndSettle();

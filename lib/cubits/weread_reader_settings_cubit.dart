@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/src/rust/api/database.dart';
@@ -18,6 +18,7 @@ enum WeReadProgressDisplay {
 }
 
 const Set<String> _validReaderFontPresets = {'default', 'system', 'custom'};
+const Set<String> _validBookReadStates = {'reading', 'read', 'finished'};
 
 @immutable
 class WeReadReaderSettings {
@@ -37,6 +38,7 @@ class WeReadReaderSettings {
     this.lastDarkPaperId = 'dark',
     this.readerFontPreset = 'default',
     this.recentSearchQueries = const [],
+    this.bookReadStates = const {},
   });
 
   final bool followSystemBrightness;
@@ -54,9 +56,36 @@ class WeReadReaderSettings {
   final String lastDarkPaperId;
   final String readerFontPreset;
   final List<String> recentSearchQueries;
+  final Map<String, String> bookReadStates;
 
   static const int maxRecentQueries = 8;
   static const int maxQueryLength = 40;
+  static const int maxBookReadStates = 500;
+
+  static Map<String, String> normalizeBookReadStates(
+    Map<String, String> raw,
+  ) {
+    final result = <String, String>{};
+    for (final entry in raw.entries) {
+      if (entry.key.isEmpty || !_validBookReadStates.contains(entry.value)) {
+        continue;
+      }
+      result[entry.key] = entry.value;
+      if (result.length >= maxBookReadStates) break;
+    }
+    return Map.unmodifiable(result);
+  }
+
+  WeReadReaderSettings withBookReadState(String bookId, String state) {
+    if (bookId.isEmpty || !_validBookReadStates.contains(state)) return this;
+    final next = <String, String>{...bookReadStates};
+    next.remove(bookId);
+    next[bookId] = state;
+    while (next.length > maxBookReadStates) {
+      next.remove(next.keys.first);
+    }
+    return copyWith(bookReadStates: Map.unmodifiable(next));
+  }
 
   static List<String> normalizeRecentQueries(Iterable<String> raw) {
     final result = <String>[];
@@ -121,6 +150,7 @@ class WeReadReaderSettings {
             ? readerFontPreset
             : 'default',
     'recentSearchQueries': recentSearchQueries,
+    'bookReadStates': bookReadStates,
   };
 
   factory WeReadReaderSettings.fromJson(Map<String, dynamic> value) {
@@ -168,6 +198,15 @@ class WeReadReaderSettings {
         recentRaw is List
             ? normalizeRecentQueries(recentRaw.whereType<String>())
             : const <String>[];
+    final statesRaw = value['bookReadStates'];
+    final readStates = <String, String>{};
+    if (statesRaw is Map) {
+      statesRaw.forEach((k, v) {
+        if (k is String && v is String && _validBookReadStates.contains(v)) {
+          readStates[k] = v;
+        }
+      });
+    }
     return WeReadReaderSettings(
       followSystemBrightness: flag(
         'followSystemBrightness',
@@ -199,6 +238,7 @@ class WeReadReaderSettings {
       readerFontPreset:
           _validReaderFontPresets.contains(presetRaw) ? presetRaw : 'default',
       recentSearchQueries: recentQueries,
+      bookReadStates: normalizeBookReadStates(readStates),
     );
   }
 
@@ -218,6 +258,7 @@ class WeReadReaderSettings {
     String? lastDarkPaperId,
     String? readerFontPreset,
     List<String>? recentSearchQueries,
+    Map<String, String>? bookReadStates,
   }) => WeReadReaderSettings(
     followSystemBrightness:
         followSystemBrightness ?? this.followSystemBrightness,
@@ -250,6 +291,10 @@ class WeReadReaderSettings {
         recentSearchQueries == null
             ? this.recentSearchQueries
             : normalizeRecentQueries(recentSearchQueries),
+    bookReadStates:
+        bookReadStates == null
+            ? this.bookReadStates
+            : normalizeBookReadStates(bookReadStates),
   );
 
   @override
@@ -270,7 +315,8 @@ class WeReadReaderSettings {
         other.lastLightPaperId == lastLightPaperId &&
         other.lastDarkPaperId == lastDarkPaperId &&
         other.readerFontPreset == readerFontPreset &&
-        listEquals(other.recentSearchQueries, recentSearchQueries);
+        listEquals(other.recentSearchQueries, recentSearchQueries) &&
+        mapEquals(other.bookReadStates, bookReadStates);
   }
 
   @override
@@ -290,6 +336,9 @@ class WeReadReaderSettings {
     lastDarkPaperId,
     readerFontPreset,
     Object.hashAll(recentSearchQueries),
+    Object.hashAllUnordered(
+      bookReadStates.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
   );
 }
 
