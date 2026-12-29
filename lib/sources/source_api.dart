@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:wild/comics/venera/comic_source_registry.dart';
 import 'package:wild/cubits/comics/comic_repository_scope.dart';
@@ -984,6 +985,36 @@ bool isReaderChapterCached(String aid, String cid) {
   return false;
 }
 
+Directory? _wenkuDownloads;
+
+void setWenkuDownloadRoot(String? root) {
+  _wenkuDownloads = root == null ? null : Directory('$root/download');
+}
+
+// Mirror Rust downloading.rs and normalize_chapter_content without invoking
+// chapterContent, which can fall back to a network request on a cache miss.
+Future<String?> _readWenkuDownload(String aid, String cid) async {
+  final downloads = _wenkuDownloads;
+  final numeric = RegExp(r'^[0-9]+$');
+  if (downloads == null || !numeric.hasMatch(aid) || !numeric.hasMatch(cid)) {
+    return null;
+  }
+  final file = File('${downloads.path}/$aid/chapter_$cid');
+  try {
+    final content = await file.readAsString();
+    final text = const LineSplitter()
+        .convert(content)
+        .where((line) => line.trim().isNotEmpty)
+        .map((line) => line.replaceAll(RegExp(r'\s'), ' '))
+        .join('\n');
+    return text.isEmpty ? null : text;
+  } on FileSystemException {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}
+
 /// Reads a chapter's plain text strictly offline (never triggers network I/O).
 /// Returns null if the chapter is not locally stored or cached on disk.
 Future<String?> readCachedReaderChapterText(String aid, String cid) async {
@@ -1001,6 +1032,7 @@ Future<String?> readCachedReaderChapterText(String aid, String cid) async {
   if (inMemory != null && inMemory.fontFamily == null) {
     return inMemory.content;
   }
+  if (source == SourceId.wenku8) return _readWenkuDownload(aid, cid);
   final store = _diskCache;
   if (_usesDiskSourceCache(source) && store.isInitialized) {
     try {

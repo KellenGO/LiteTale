@@ -1,8 +1,38 @@
+import 'dart:io';
+
+import 'package:wild/sources/source_api.dart' as api;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/services/weread_book_search.dart';
 import 'package:wild/src/rust/wenku8/models.dart';
 
 void main() {
+  test('cold Wenku8 search uses downloaded files and normalized offsets', () async {
+    final root = await Directory.systemTemp.createTemp('weread-search-');
+    api.setWenkuDownloadRoot(root.path);
+    addTearDown(() async {
+      api.setWenkuDownloadRoot(null);
+      await root.delete(recursive: true);
+    });
+    final dir = await Directory('${root.path}/download/123').create(recursive: true);
+    await File('${dir.path}/chapter_456').writeAsString('开头\r\n  \r\n甲\t星空');
+    final result = await searchBookOffline(
+      volumes: [
+        Volume(id: '1', title: '卷', chapters: [
+          Chapter(title: '章', url: '', cid: '456', aid: '123'),
+          Chapter(title: '缺失', url: '', cid: '457', aid: '123'),
+        ]),
+      ],
+      query: '星空',
+      currentAid: '123',
+      currentCid: '455',
+      currentChapterText: null,
+      loadChapterText: api.readCachedReaderChapterText,
+    ).last;
+    expect(result.availableCount, 1);
+    expect(result.matches.single.offset, '开头\n甲 '.length);
+    expect(await api.readCachedReaderChapterText('../123', '456'), isNull);
+  });
+
   final volumes = [
     Volume(
       id: 'v1',

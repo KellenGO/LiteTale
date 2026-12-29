@@ -8,7 +8,7 @@ import 'package:wild/cubits/reader_curl_cubit.dart';
 import 'package:wild/cubits/weread_reader_settings_cubit.dart';
 import 'package:wild/cubits/font_settings_cubit.dart';
 import 'package:wild/widgets/app_loading_indicator.dart';
-import 'package:wild/sources/source_api.dart' show loadSourceSelection;
+import 'package:wild/sources/source_api.dart' show loadSourceSelection, setWenkuDownloadRoot;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -62,6 +62,7 @@ class _InitPageState extends State<InitPage> {
       print('root: $root');
     }
     await init(root: root);
+    setWenkuDownloadRoot(root);
     if (!mounted) return;
 
     // 初始化所有 Cubit
