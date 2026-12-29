@@ -318,7 +318,11 @@ class _ReaderMarkLayerState extends State<ReaderMarkLayer> {
     ReaderTextSelection target,
     bool reduceMotion,
   ) {
-    final viewport = _selection.viewport.currentContext?.findRenderObject();
+    final viewportContext = _selection.viewport.currentContext;
+    if (viewportContext == null || !viewportContext.mounted) {
+      return const SizedBox.shrink();
+    }
+    final viewport = viewportContext.findRenderObject();
     if (viewport is! RenderBox || !viewport.hasSize) {
       return const SizedBox.shrink();
     }

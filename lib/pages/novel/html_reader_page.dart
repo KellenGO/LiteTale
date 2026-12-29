@@ -457,7 +457,16 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
           );
         }
       }
+      _lastVisibleOffset = offset;
       cubit.recordVisibleOffset(state.aid, state.cid, offset);
+      widget.onPositionChanged?.call((
+        aid: state.aid,
+        cid: state.cid,
+        title: state.title,
+        page: null,
+        textOffset: offset,
+        sourceOffset: offset,
+      ));
     } finally {
       if (revision == _jumpRevision) _restoringOffset = false;
     }
