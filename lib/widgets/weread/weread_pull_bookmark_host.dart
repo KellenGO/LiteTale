@@ -139,21 +139,9 @@ class _WeReadPullBookmarkHostState extends State<WeReadPullBookmarkHost>
             Positioned(
               top: safeTop,
               right: 24,
-              child: IgnorePointer(
-                child: AnimatedOpacity(
-                  opacity: widget.isBookmarked ? 1 : 0,
-                  duration:
-                      MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 180),
-                  child: CustomPaint(
-                    key: const ValueKey('weread-bookmark-corner-ribbon'),
-                    size: const Size(11, 18),
-                    painter: _CornerBookmarkPainter(
-                      color: widget.palette.accent.withValues(alpha: 0.85),
-                    ),
-                  ),
-                ),
+              child: WeReadBookmarkCornerRibbon(
+                visible: widget.isBookmarked,
+                color: widget.palette.accent.withValues(alpha: 0.85),
               ),
             ),
           if (showRibbon)
@@ -220,6 +208,38 @@ class _WeReadPullBookmarkHostState extends State<WeReadPullBookmarkHost>
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Persistent non-interactive top-right swallowtail bookmark ribbon shown
+/// during immersive reading on bookmarked pages in both paged and scroll modes.
+class WeReadBookmarkCornerRibbon extends StatelessWidget {
+  const WeReadBookmarkCornerRibbon({
+    super.key,
+    required this.visible,
+    required this.color,
+  });
+
+  final bool visible;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!visible) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration:
+            MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+        child: CustomPaint(
+          key: const ValueKey('weread-bookmark-corner-ribbon'),
+          size: const Size(11, 18),
+          painter: _CornerBookmarkPainter(color: color),
+        ),
       ),
     );
   }

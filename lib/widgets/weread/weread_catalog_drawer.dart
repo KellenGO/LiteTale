@@ -14,6 +14,7 @@ import 'package:wild/theme/weread_reader_theme.dart';
 import 'package:wild/widgets/cached_image.dart';
 import 'package:wild/widgets/reader_marks_panel.dart'
     show formatMarksAsMarkdown, readerMarkExcerpt;
+import 'package:wild/widgets/weread/weread_book_info_sheet.dart';
 import 'package:wild/widgets/weread/weread_selection_menu.dart'
     show showWeReadNoteComposer;
 
@@ -197,74 +198,107 @@ class _WeReadCatalogDrawerState extends State<_WeReadCatalogDrawer> {
                   padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
                   child: Row(
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(5),
-                        child: SizedBox(
-                          width: 44,
-                          height: 60,
-                          child:
-                              widget.novelInfo.imgUrl.isNotEmpty
-                                  ? Image(
-                                    image: CachedImageProvider(
-                                      widget.novelInfo.imgUrl,
-                                      source: widget.source,
-                                    ),
-                                    fit: BoxFit.cover,
-                                    errorBuilder:
-                                        (_, _, _) => _CoverFallback(
-                                          palette: palette,
-                                        ),
-                                  )
-                                  : _CoverFallback(palette: palette),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.novelInfo.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w600,
-                                color: palette.ink,
-                                height: 1.25,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            if (widget.novelInfo.author.isNotEmpty)
-                              Text(
-                                widget.novelInfo.author,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: palette.secondaryInk,
+                        child: InkWell(
+                          key: const ValueKey('weread-drawer-book-card'),
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            final marks = widget.markStore.marks(widget.bookId);
+                            showWeReadBookInfoSheet(
+                              context,
+                              novelInfo: widget.novelInfo,
+                              source: widget.source,
+                              bookProgress: widget.bookProgress,
+                              palette: palette,
+                              readingTimeText: widget.readingTimeText,
+                              noteCount:
+                                  marks.where((m) => !m.isBookmark).length,
+                              bookmarkCount:
+                                  marks.where((m) => m.isBookmark).length,
+                            );
+                          },
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(5),
+                                child: SizedBox(
+                                  width: 44,
+                                  height: 60,
+                                  child:
+                                      widget.novelInfo.imgUrl.isNotEmpty
+                                          ? Image(
+                                            image: CachedImageProvider(
+                                              widget.novelInfo.imgUrl,
+                                              source: widget.source,
+                                            ),
+                                            fit: BoxFit.cover,
+                                            errorBuilder:
+                                                (_, _, _) => _CoverFallback(
+                                                  palette: palette,
+                                                ),
+                                          )
+                                          : _CoverFallback(palette: palette),
                                 ),
                               ),
-                            const SizedBox(height: 2),
-                            Text(
-                              [
-                                '共 ${widget.bookProgress.totalChapters} 章',
-                                widget.bookProgress.bookPercentText,
-                                if (widget.readingTimeText != null &&
-                                    widget.readingTimeText!.isNotEmpty)
-                                  widget.readingTimeText!,
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: palette.secondaryInk,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      widget.novelInfo.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 15.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: palette.ink,
+                                        height: 1.25,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    if (widget.novelInfo.author.isNotEmpty)
+                                      Text(
+                                        widget.novelInfo.author,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: palette.secondaryInk,
+                                        ),
+                                      ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      [
+                                        '共 ${widget.bookProgress.totalChapters} 章',
+                                        widget.bookProgress.bookPercentText,
+                                        if (widget.readingTimeText != null &&
+                                            widget.readingTimeText!.isNotEmpty)
+                                          widget.readingTimeText!,
+                                      ].join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: palette.secondaryInk,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 4),
+                              Icon(
+                                CupertinoIcons.chevron_right,
+                                size: 15,
+                                color: palette.secondaryInk.withValues(
+                                  alpha: 0.72,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       IconButton(

@@ -11,6 +11,7 @@ import 'package:wild/sources/book_source.dart';
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 import 'package:wild/widgets/cached_image.dart';
+import 'package:wild/widgets/weread/weread_book_info_sheet.dart';
 
 /// Opens WeRead's "更多" offline settings & quick-action bottom sheet.
 Future<void> showWeReadMoreSheet(
@@ -39,6 +40,10 @@ Future<void> showWeReadMoreSheet(
   required Future<void> Function() onResetTypography,
   required Future<void> Function() onLayoutChanged,
   String? readingTimeText,
+  int noteCount = 0,
+  int bookmarkCount = 0,
+  bool showAddToShelf = false,
+  Future<void> Function()? onAddToShelf,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -65,6 +70,10 @@ Future<void> showWeReadMoreSheet(
           onResetTypography: onResetTypography,
           onLayoutChanged: onLayoutChanged,
           readingTimeText: readingTimeText,
+          noteCount: noteCount,
+          bookmarkCount: bookmarkCount,
+          showAddToShelf: showAddToShelf,
+          onAddToShelf: onAddToShelf,
         ),
   );
 }
@@ -89,6 +98,10 @@ class _WeReadMoreSheet extends StatefulWidget {
     this.onDownloadOrReload,
     this.downloadOrReloadLabel,
     this.readingTimeText,
+    this.noteCount = 0,
+    this.bookmarkCount = 0,
+    this.showAddToShelf = false,
+    this.onAddToShelf,
   });
 
   final NovelInfo novelInfo;
@@ -115,6 +128,10 @@ class _WeReadMoreSheet extends StatefulWidget {
   final Future<void> Function() onResetTypography;
   final Future<void> Function() onLayoutChanged;
   final String? readingTimeText;
+  final int noteCount;
+  final int bookmarkCount;
+  final bool showAddToShelf;
+  final Future<void> Function()? onAddToShelf;
 
   @override
   State<_WeReadMoreSheet> createState() => _WeReadMoreSheetState();
@@ -198,14 +215,29 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
                 ),
 
                 // Book header card
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
+                Material(
+                  color: palette.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    key: const ValueKey('weread-more-book-card'),
+                    onTap:
+                        () => showWeReadBookInfoSheet(
+                          context,
+                          novelInfo: widget.novelInfo,
+                          source: widget.source,
+                          bookProgress: widget.bookProgress,
+                          palette: palette,
+                          readingTimeText: widget.readingTimeText,
+                          noteCount: widget.noteCount,
+                          bookmarkCount: widget.bookmarkCount,
+                          showAddToShelf: widget.showAddToShelf,
+                          onAddToShelf: widget.onAddToShelf,
+                        ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(5),
                         child: SizedBox(
@@ -290,7 +322,15 @@ class _WeReadMoreSheetState extends State<_WeReadMoreSheet> {
                           ],
                         ),
                       ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        CupertinoIcons.chevron_right,
+                        size: 16,
+                        color: palette.secondaryInk.withValues(alpha: 0.72),
+                      ),
                     ],
+                  ),
+                    ),
                   ),
                 ),
 

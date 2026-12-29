@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wild/src/rust/api/database.dart';
@@ -35,6 +36,7 @@ class WeReadReaderSettings {
     this.lastLightPaperId = 'white',
     this.lastDarkPaperId = 'dark',
     this.readerFontPreset = 'default',
+    this.recentSearchQueries = const [],
   });
 
   final bool followSystemBrightness;
@@ -51,6 +53,44 @@ class WeReadReaderSettings {
   final String lastLightPaperId;
   final String lastDarkPaperId;
   final String readerFontPreset;
+  final List<String> recentSearchQueries;
+
+  static const int maxRecentQueries = 8;
+  static const int maxQueryLength = 40;
+
+  static List<String> normalizeRecentQueries(Iterable<String> raw) {
+    final result = <String>[];
+    final seen = <String>{};
+    for (final entry in raw) {
+      var trimmed = entry.trim();
+      if (trimmed.isEmpty) continue;
+      if (trimmed.length > maxQueryLength) {
+        trimmed = trimmed.substring(0, maxQueryLength);
+      }
+      final key = trimmed.toLowerCase();
+      if (seen.add(key)) {
+        result.add(trimmed);
+        if (result.length >= maxRecentQueries) break;
+      }
+    }
+    return List.unmodifiable(result);
+  }
+
+  WeReadReaderSettings withSearchQuery(String query) {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return this;
+    return copyWith(
+      recentSearchQueries: normalizeRecentQueries([
+        trimmed,
+        ...recentSearchQueries,
+      ]),
+    );
+  }
+
+  WeReadReaderSettings clearSearchQueries() =>
+      recentSearchQueries.isEmpty
+          ? this
+          : copyWith(recentSearchQueries: const []);
 
   static double clampBrightness(double value) =>
       value.isFinite ? value.clamp(0.05, 1.0) : 0.7;
@@ -80,6 +120,7 @@ class WeReadReaderSettings {
         _validReaderFontPresets.contains(readerFontPreset)
             ? readerFontPreset
             : 'default',
+    'recentSearchQueries': recentSearchQueries,
   };
 
   factory WeReadReaderSettings.fromJson(Map<String, dynamic> value) {
@@ -122,6 +163,11 @@ class WeReadReaderSettings {
             : defaults.progressDisplay;
 
     final presetRaw = text('readerFontPreset', defaults.readerFontPreset);
+    final recentRaw = value['recentSearchQueries'];
+    final recentQueries =
+        recentRaw is List
+            ? normalizeRecentQueries(recentRaw.whereType<String>())
+            : const <String>[];
     return WeReadReaderSettings(
       followSystemBrightness: flag(
         'followSystemBrightness',
@@ -152,6 +198,7 @@ class WeReadReaderSettings {
       lastDarkPaperId: text('lastDarkPaperId', defaults.lastDarkPaperId),
       readerFontPreset:
           _validReaderFontPresets.contains(presetRaw) ? presetRaw : 'default',
+      recentSearchQueries: recentQueries,
     );
   }
 
@@ -170,6 +217,7 @@ class WeReadReaderSettings {
     String? lastLightPaperId,
     String? lastDarkPaperId,
     String? readerFontPreset,
+    List<String>? recentSearchQueries,
   }) => WeReadReaderSettings(
     followSystemBrightness:
         followSystemBrightness ?? this.followSystemBrightness,
@@ -198,6 +246,50 @@ class WeReadReaderSettings {
             : (_validReaderFontPresets.contains(readerFontPreset)
                 ? readerFontPreset
                 : 'default'),
+    recentSearchQueries:
+        recentSearchQueries == null
+            ? this.recentSearchQueries
+            : normalizeRecentQueries(recentSearchQueries),
+  );
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is WeReadReaderSettings &&
+        other.followSystemBrightness == followSystemBrightness &&
+        other.brightness == brightness &&
+        other.eyeCareMode == eyeCareMode &&
+        other.eyeCareStrength == eyeCareStrength &&
+        other.leftTapNextPage == leftTapNextPage &&
+        other.showHeader == showHeader &&
+        other.showBatteryAndTime == showBatteryAndTime &&
+        other.progressDisplay == progressDisplay &&
+        other.autoPageTurnSeconds == autoPageTurnSeconds &&
+        other.keepScreenOn == keepScreenOn &&
+        other.pullDownBookmark == pullDownBookmark &&
+        other.lastLightPaperId == lastLightPaperId &&
+        other.lastDarkPaperId == lastDarkPaperId &&
+        other.readerFontPreset == readerFontPreset &&
+        listEquals(other.recentSearchQueries, recentSearchQueries);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    followSystemBrightness,
+    brightness,
+    eyeCareMode,
+    eyeCareStrength,
+    leftTapNextPage,
+    showHeader,
+    showBatteryAndTime,
+    progressDisplay,
+    autoPageTurnSeconds,
+    keepScreenOn,
+    pullDownBookmark,
+    lastLightPaperId,
+    lastDarkPaperId,
+    readerFontPreset,
+    Object.hashAll(recentSearchQueries),
   );
 }
 

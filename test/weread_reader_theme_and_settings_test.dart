@@ -205,5 +205,53 @@ void main() {
       expect(formatWeReadBookReadingTime(3600), '已读 1 小时');
       expect(formatWeReadBookReadingTime(4320), '已读 1 小时 12 分');
     });
+
+    test('recentSearchQueries normalizes, deduplicates, caps to 8, and round-trips JSON backward-compatibly', () {
+      const defaults = WeReadReaderSettings();
+      expect(defaults.recentSearchQueries, isEmpty);
+
+      // Missing recentSearchQueries in legacy JSON defaults to empty list
+      final legacy = WeReadReaderSettings.fromJson({
+        'version': 1,
+        'brightness': 0.8,
+      });
+      expect(legacy.recentSearchQueries, isEmpty);
+
+      // Deduplicates case-insensitively in MRU order and caps at 8
+      var s = defaults;
+      for (final q in [
+        '  ',
+        'alpha',
+        'beta',
+        'gamma',
+        'delta',
+        'epsilon',
+        'zeta',
+        'eta',
+        'theta',
+        'iota',
+        'ALPHA',
+      ]) {
+        s = s.withSearchQuery(q);
+      }
+      expect(s.recentSearchQueries.length, 8);
+      expect(s.recentSearchQueries.first, 'ALPHA');
+      expect(s.recentSearchQueries, isNot(contains('alpha')));
+      expect(s.recentSearchQueries, isNot(contains('beta')));
+
+      // Long query is capped to 40 chars
+      final overlong = 'x' * 60;
+      s = s.withSearchQuery(overlong);
+      expect(s.recentSearchQueries.first.length, 40);
+
+      // JSON round-trip and equality
+      final decoded = WeReadReaderSettings.fromJson(s.toJson());
+      expect(decoded, equals(s));
+      expect(decoded.hashCode, equals(s.hashCode));
+      expect(decoded.recentSearchQueries, equals(s.recentSearchQueries));
+
+      // Clear resets to empty
+      expect(s.clearSearchQueries().recentSearchQueries, isEmpty);
+    });
   });
 }

@@ -22,6 +22,9 @@ Future<WeReadSearchMatch?> showWeReadSearchSheet(
   String? currentChapterText,
   String initialQuery = '',
   OfflineChapterTextLoader? loadChapterText,
+  List<String> recentQueries = const [],
+  ValueChanged<String>? onRecordQuery,
+  VoidCallback? onClearRecentQueries,
 }) {
   return showModalBottomSheet<WeReadSearchMatch>(
     context: context,
@@ -38,6 +41,9 @@ Future<WeReadSearchMatch?> showWeReadSearchSheet(
           currentChapterText: currentChapterText,
           initialQuery: initialQuery,
           loadChapterText: loadChapterText ?? readCachedReaderChapterText,
+          recentQueries: recentQueries,
+          onRecordQuery: onRecordQuery,
+          onClearRecentQueries: onClearRecentQueries,
         ),
   );
 }
@@ -52,6 +58,9 @@ class _WeReadSearchSheet extends StatefulWidget {
     this.currentCid,
     this.currentChapterText,
     this.initialQuery = '',
+    this.recentQueries = const [],
+    this.onRecordQuery,
+    this.onClearRecentQueries,
   });
 
   final List<Volume> volumes;
@@ -62,6 +71,9 @@ class _WeReadSearchSheet extends StatefulWidget {
   final String? currentCid;
   final String? currentChapterText;
   final String initialQuery;
+  final List<String> recentQueries;
+  final ValueChanged<String>? onRecordQuery;
+  final VoidCallback? onClearRecentQueries;
 
   @override
   State<_WeReadSearchSheet> createState() => _WeReadSearchSheetState();
@@ -74,6 +86,21 @@ class _WeReadSearchSheetState extends State<_WeReadSearchSheet> {
   int _generation = 0;
   WeReadSearchProgress? _progress;
   String _activeQuery = '';
+  late List<String> _recent = List<String>.from(widget.recentQueries);
+
+  void _recordQuery(String query) {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+    widget.onRecordQuery?.call(trimmed);
+    final key = trimmed.toLowerCase();
+    _recent = [
+      trimmed,
+      ..._recent.where((item) => item.trim().toLowerCase() != key),
+    ];
+    if (_recent.length > 8) {
+      _recent = _recent.sublist(0, 8);
+    }
+  }
 
   @override
   void initState() {
@@ -110,10 +137,11 @@ class _WeReadSearchSheetState extends State<_WeReadSearchSheet> {
     });
   }
 
-  void _startSearch(String query) {
+  void _startSearch(String query, {bool record = false}) {
     _debounce?.cancel();
     final trimmed = query.trim();
     if (trimmed.isEmpty) return;
+    if (record) _recordQuery(trimmed);
     final gen = ++_generation;
     _subscription?.cancel();
     setState(() {
@@ -229,7 +257,7 @@ class _WeReadSearchSheetState extends State<_WeReadSearchSheet> {
                           autofocus: widget.initialQuery.isEmpty,
                           textInputAction: TextInputAction.search,
                           onChanged: _onQueryChanged,
-                          onSubmitted: _startSearch,
+                          onSubmitted: (q) => _startSearch(q, record: true),
                           style: TextStyle(fontSize: 14, color: palette.ink),
                           decoration: InputDecoration(
                             hintText: context.ui('搜索本书正文'),
@@ -304,28 +332,115 @@ class _WeReadSearchSheetState extends State<_WeReadSearchSheet> {
               Expanded(
                 child:
                     _activeQuery.isEmpty
-                        ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                CupertinoIcons.search,
-                                size: 36,
-                                color: palette.secondaryInk.withValues(
-                                  alpha: 0.45,
-                                ),
+                        ? (_recent.isNotEmpty
+                            ? SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(
+                                18,
+                                14,
+                                18,
+                                20,
                               ),
-                              const SizedBox(height: 10),
-                              Text(
-                                context.ui('输入关键词搜索本书'),
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  color: palette.secondaryInk,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        context.ui('最近搜索'),
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: palette.secondaryInk,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      TextButton(
+                                        key: const ValueKey(
+                                          'weread-search-clear-recent',
+                                        ),
+                                        onPressed: () {
+                                          widget.onClearRecentQueries?.call();
+                                          setState(() => _recent = []);
+                                        },
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: palette.secondaryInk,
+                                          minimumSize: const Size(0, 28),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          context.ui('清空'),
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < _recent.length;
+                                        i++
+                                      )
+                                        ActionChip(
+                                          key: ValueKey(
+                                            'weread-search-recent-$i',
+                                          ),
+                                          label: Text(
+                                            _recent[i],
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              color: palette.ink,
+                                            ),
+                                          ),
+                                          backgroundColor: palette.surface,
+                                          side: BorderSide.none,
+                                          shape: const StadiumBorder(),
+                                          onPressed: () {
+                                            final q = _recent[i];
+                                            _controller.value = TextEditingValue(
+                                              text: q,
+                                              selection:
+                                                  TextSelection.collapsed(
+                                                    offset: q.length,
+                                                  ),
+                                            );
+                                            _startSearch(q, record: true);
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                        )
+                            )
+                            : Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    CupertinoIcons.search,
+                                    size: 36,
+                                    color: palette.secondaryInk.withValues(
+                                      alpha: 0.45,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    context.ui('输入关键词搜索本书'),
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: palette.secondaryInk,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ))
                         : progress != null &&
                             progress.done &&
                             progress.matches.isEmpty
@@ -340,17 +455,45 @@ class _WeReadSearchSheetState extends State<_WeReadSearchSheet> {
                         )
                         : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                          itemCount: progress?.matches.length ?? 0,
+                          itemCount:
+                              (progress?.matches.length ?? 0) +
+                              (progress != null &&
+                                      progress.done &&
+                                      progress.matches.length >= 200
+                                  ? 1
+                                  : 0),
                           separatorBuilder: (_, _) => Divider(
                             height: 0.5,
                             thickness: 0.5,
                             color: palette.divider,
                           ),
                           itemBuilder: (context, index) {
-                            final match = progress!.matches[index];
+                            final hits = progress?.matches ?? const [];
+                            if (index >= hits.length) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                                child: Text(
+                                  context.ui('仅显示前 200 条匹配结果'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: palette.secondaryInk,
+                                  ),
+                                ),
+                              );
+                            }
+                            final match = hits[index];
+                            final isCurrentChapter =
+                                match.aid == widget.currentAid &&
+                                match.cid == widget.currentCid;
                             return InkWell(
                               key: ValueKey('weread-search-hit-$index'),
-                              onTap: () => Navigator.of(context).pop(match),
+                              onTap: () {
+                                _recordQuery(_activeQuery);
+                                Navigator.of(context).pop(match);
+                              },
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 12,
@@ -358,15 +501,43 @@ class _WeReadSearchSheetState extends State<_WeReadSearchSheet> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      match.chapterTitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
-                                        color: palette.secondaryInk,
-                                      ),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            match.chapterTitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500,
+                                              color: palette.secondaryInk,
+                                            ),
+                                          ),
+                                        ),
+                                        if (isCurrentChapter) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 1.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: palette.activeChipBg,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              context.ui('当前章'),
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w600,
+                                                color: palette.accent,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                     const SizedBox(height: 4),
                                     RichText(

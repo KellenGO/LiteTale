@@ -24,6 +24,7 @@ import 'package:wild/sources/book_source.dart';
 import 'package:wild/src/rust/wenku8/models.dart';
 import 'package:wild/theme/weread_reader_theme.dart';
 import 'package:wild/widgets/weread/weread_auto_read_bar.dart';
+import 'package:wild/widgets/weread/weread_book_info_sheet.dart';
 import 'package:wild/widgets/weread/weread_bottom_bar.dart';
 import 'package:wild/widgets/weread/weread_catalog_drawer.dart';
 import 'package:wild/widgets/weread/weread_chrome_controller.dart';
@@ -1423,6 +1424,120 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('添加当前页书签'), findsOneWidget);
       expect(find.text('还没有书签'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'WeReadSearchSheet shows recent history, clears it, and marks current chapter hits; WeReadBookInfoSheet renders cleanly at SE 1.4x',
+    (tester) async {
+      final palette = WeReadChromePalette.resolve(
+        paperColor: const Color(0xFFFFFFFF),
+        textColor: const Color(0xFF262626),
+        isDark: false,
+      );
+      final recorded = <String>[];
+      var cleared = false;
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  key: const ValueKey('open-search-history-test'),
+                  onPressed:
+                      () => showWeReadSearchSheet(
+                        context,
+                        volumes: _sampleVolumes('1'),
+                        source: SourceId.localEpub,
+                        palette: palette,
+                        currentAid: '1',
+                        currentCid: 'c1',
+                        currentChapterText: '雪国列车穿过长长的隧道。',
+                        recentQueries: const ['隧道', '驹子'],
+                        onRecordQuery: recorded.add,
+                        onClearRecentQueries: () => cleared = true,
+                        loadChapterText: (_, _) async => null,
+                      ),
+                  child: const Text('search'),
+                ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('open-search-history-test')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('weread-search-recent-0')), findsOneWidget);
+      expect(find.text('最近搜索'), findsOneWidget);
+
+      // Tapping a recent query runs search and marks current-chapter hit
+      await tester.tap(find.byKey(const ValueKey('weread-search-recent-0')));
+      await tester.pumpAndSettle();
+      expect(recorded, contains('隧道'));
+      expect(find.text('当前章'), findsOneWidget);
+
+      // Close and reopen to verify clear button
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('open-search-history-test')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-search-clear-recent')));
+      await tester.pump();
+      expect(cleared, isTrue);
+      expect(find.text('最近搜索'), findsNothing);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      // WeReadBookInfoSheet at 320x568 @ 1.4x text scale
+      var addedToShelf = false;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 568),
+            textScaler: TextScaler.linear(1.4),
+          ),
+          child: _buildHost(
+            child: Builder(
+              builder:
+                  (context) => TextButton(
+                    key: const ValueKey('open-book-info-test'),
+                    onPressed:
+                        () => showWeReadBookInfoSheet(
+                          context,
+                          novelInfo: _sampleNovel(),
+                          source: SourceId.wenku8,
+                          bookProgress: WeReadBookProgress(
+                            volumes: _sampleVolumes('1'),
+                            currentAid: '1',
+                            currentCid: 'c1',
+                            chapterFraction: 0.25,
+                          ),
+                          palette: palette,
+                          readingTimeText: '已读 42 分钟',
+                          noteCount: 3,
+                          bookmarkCount: 2,
+                          showAddToShelf: true,
+                          onAddToShelf: () async => addedToShelf = true,
+                        ),
+                    child: const Text('info'),
+                  ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open-book-info-test')));
+      await tester.pumpAndSettle();
+      expect(find.text('已读 42 分钟'), findsOneWidget);
+      expect(find.text('3 / 2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const ValueKey('weread-book-info-add-shelf')));
+      await tester.pumpAndSettle();
+      expect(addedToShelf, isTrue);
+      expect(find.text('已在书架'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('weread-book-info-continue')));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),

@@ -608,6 +608,14 @@ void main() {
         findsOneWidget,
       );
 
+      // Hide controls -> scroll-mode corner bookmark ribbon appears in immersive reading
+      await tester.tapAt(const Offset(195, 422));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('weread-bookmark-corner-ribbon')),
+        findsOneWidget,
+      );
+
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);

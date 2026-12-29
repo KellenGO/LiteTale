@@ -23,6 +23,7 @@ import 'package:wild/widgets/weread/weread_eye_care_overlay.dart';
 import 'package:wild/widgets/weread/weread_font_panel.dart';
 import 'package:wild/widgets/weread/weread_more_sheet.dart';
 import 'package:wild/widgets/weread/weread_progress_panel.dart';
+import 'package:wild/widgets/weread/weread_pull_bookmark_host.dart';
 import 'package:wild/widgets/weread/weread_reader_footer.dart';
 import 'package:wild/widgets/weread/weread_reader_header.dart';
 import 'package:wild/widgets/weread/weread_search_sheet.dart';
@@ -736,6 +737,16 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
     }
   }
 
+  Future<void> _preserveScrollLayout(HtmlReaderCubit cubit) async {
+    if (!mounted) return;
+    final state = cubit.state;
+    if (state is! HtmlReaderLoaded) return;
+    final targetOffset =
+        _marks.visiblePosition(0, _topInset)?.offset ?? _lastVisibleOffset;
+    _saveVisiblePosition();
+    await _restoreOffset(state, targetOffset, ++_jumpRevision);
+  }
+
   Future<void> _openWeReadSearch(
     HtmlReaderCubit cubit,
     HtmlReaderLoaded loaded,
@@ -754,6 +765,12 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
               ? null
               : (loaded.markContent ?? loaded.rawContent),
       initialQuery: initialQuery,
+      recentQueries:
+          weReadSettingsOf(context, listen: false).recentSearchQueries,
+      onRecordQuery:
+          (q) => _updateWeReadSettings((c) => c.withSearchQuery(q)),
+      onClearRecentQueries:
+          () => _updateWeReadSettings((c) => c.clearSearchQueries()),
     );
     if (match == null || !mounted || cubit.isClosed) return;
     _captureScrollJumpAnchor(loaded);
@@ -1371,6 +1388,25 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                       state is HtmlReaderLoaded &&
                                       weReadPalette != null) ...[
                                     Positioned(
+                                      top: MediaQuery.paddingOf(context).top,
+                                      right: 24,
+                                      child: ListenableBuilder(
+                                        listenable: _marks.store,
+                                        builder:
+                                            (_, _) =>
+                                                WeReadBookmarkCornerRibbon(
+                                                  visible:
+                                                      isFullscreen &&
+                                                      !_selecting &&
+                                                      _isScrollBookmarked(
+                                                        state,
+                                                      ),
+                                                  color: weReadPalette.accent
+                                                      .withValues(alpha: 0.85),
+                                                ),
+                                      ),
+                                    ),
+                                    Positioned(
                                       top: 0,
                                       left: 0,
                                       right: 0,
@@ -1428,6 +1464,20 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                   state,
                                                   _scrollFraction.value,
                                                 );
+                                                final marks = _marks.store
+                                                    .marks(_marks.book);
+                                                final noteCount =
+                                                    marks
+                                                        .where(
+                                                          (m) => !m.isBookmark,
+                                                        )
+                                                        .length;
+                                                final bookmarkCount =
+                                                    marks
+                                                        .where(
+                                                          (m) => m.isBookmark,
+                                                        )
+                                                        .length;
                                                 unawaited(
                                                   showWeReadMoreSheet(
                                                     context,
@@ -1437,6 +1487,21 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                     ),
                                                     palette: weReadPalette,
                                                     bookProgress: bp,
+                                                    noteCount: noteCount,
+                                                    bookmarkCount:
+                                                        bookmarkCount,
+                                                    showAddToShelf:
+                                                        canAddToShelf,
+                                                    onAddToShelf:
+                                                        canAddToShelf
+                                                            ? () async {
+                                                              await bookshelfCubit
+                                                                  .addToBookshelf(
+                                                                    cubit
+                                                                        .initialAid,
+                                                                  );
+                                                            }
+                                                            : null,
                                                     readSettings:
                                                         () => weReadSettingsOf(
                                                           context,
@@ -1573,7 +1638,10 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                     onResetTypography:
                                                         _resetWeReadTypography,
                                                     onLayoutChanged:
-                                                        () async {},
+                                                        () =>
+                                                            _preserveScrollLayout(
+                                                              cubit,
+                                                            ),
                                                     readingTimeText:
                                                         _readingTimeText(
                                                           context,
@@ -1689,7 +1757,11 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                                   settings: weReadSettings,
                                                   onUpdateSettings:
                                                       _updateWeReadSettings,
-                                                  onLayoutChanged: () async {},
+                                                  onLayoutChanged:
+                                                      () =>
+                                                          _preserveScrollLayout(
+                                                            cubit,
+                                                          ),
                                                   onSwitchReaderType:
                                                       _switchReaderType,
                                                 ),

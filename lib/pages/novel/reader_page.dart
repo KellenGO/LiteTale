@@ -936,6 +936,12 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
       currentCid: loaded.cid,
       currentChapterText: currentText?.encoded == true ? null : currentText?.text,
       initialQuery: initialQuery,
+      recentQueries:
+          weReadSettingsOf(panelContext, listen: false).recentSearchQueries,
+      onRecordQuery:
+          (q) => _updateWeReadSettings((c) => c.withSearchQuery(q)),
+      onClearRecentQueries:
+          () => _updateWeReadSettings((c) => c.clearSearchQueries()),
     );
     if (match == null || !panelContext.mounted || cubit.isClosed) return;
     _captureJumpAnchor(loaded, cubit);
@@ -1632,6 +1638,11 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                 final speech = ReaderSpeechScope.actionOf(
                                   context,
                                 );
+                                final marks = _marks.store.marks(_marks.book);
+                                final noteCount =
+                                    marks.where((m) => !m.isBookmark).length;
+                                final bookmarkCount =
+                                    marks.where((m) => m.isBookmark).length;
                                 unawaited(
                                   showWeReadMoreSheet(
                                     widget.panelContext,
@@ -1639,6 +1650,18 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                     source: _bookSource,
                                     palette: weReadPalette,
                                     bookProgress: bookProgress,
+                                    noteCount: noteCount,
+                                    bookmarkCount: bookmarkCount,
+                                    showAddToShelf: canAddToShelf,
+                                    onAddToShelf:
+                                        canAddToShelf
+                                            ? () async {
+                                              await bookshelfCubit
+                                                  .addToBookshelf(
+                                                    loadedState.aid,
+                                                  );
+                                            }
+                                            : null,
                                     readSettings:
                                         () => weReadSettingsOf(
                                           widget.panelContext,
