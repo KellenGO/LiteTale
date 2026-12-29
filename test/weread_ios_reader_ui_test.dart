@@ -1740,4 +1740,115 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeReadBookmarksTab sorts by time and chapter and WeReadTopBar title triggers book info callback',
+    (tester) async {
+      final palette = WeReadChromePalette.resolve(
+        paperColor: const Color(0xFFFFFFFF),
+        textColor: const Color(0xFF262626),
+        isDark: false,
+      );
+      var titleTapped = 0;
+      await tester.pumpWidget(
+        _buildHost(
+          child: WeReadTopBar(
+            visible: true,
+            title: '雪国',
+            palette: palette,
+            isBookmarked: false,
+            onBack: () {},
+            onTapTitle: () => titleTapped++,
+            onToggleBookmark: () {},
+            onSearch: () {},
+            onMore: () {},
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('weread-top-title')));
+      await tester.pump();
+      expect(titleTapped, 1);
+
+      final memory = <String, String>{};
+      final store = ReaderMarkStore(
+        read: (k) async => memory[k] ?? '',
+        write: (k, v) async => memory[k] = v,
+      );
+      addTearDown(store.dispose);
+
+      await tester.runAsync(() async {
+        await store.addBookmark(
+          '1',
+          ReaderMarkLocation(
+            (aid: '1', cid: 'c1'),
+            '第一章',
+            ReaderMarkAxis.text,
+            0,
+          ),
+          quote: '第一处书签',
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await store.addBookmark(
+          '1',
+          ReaderMarkLocation(
+            (aid: '1', cid: 'c2'),
+            '第二章',
+            ReaderMarkAxis.text,
+            0,
+          ),
+          quote: '第二处书签',
+        );
+      });
+
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  key: const ValueKey('open-bm-sort-test'),
+                  onPressed:
+                      () => showWeReadCatalogDrawer(
+                        context,
+                        novelInfo: _sampleNovel(),
+                        source: SourceId.wenku8,
+                        volumes: _sampleVolumes('1'),
+                        currentAid: '1',
+                        currentCid: 'c1',
+                        bookProgress: WeReadBookProgress(
+                          volumes: _sampleVolumes('1'),
+                          currentAid: '1',
+                          currentCid: 'c1',
+                          chapterFraction: 0.2,
+                        ),
+                        palette: palette,
+                        markStore: store,
+                        bookId: '1',
+                        isCurrentBookmarked: true,
+                        onToggleCurrentBookmark: () async {},
+                        initialTab: 2,
+                      ),
+                  child: const Text('bm'),
+                ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open-bm-sort-test')));
+      await tester.pumpAndSettle();
+
+      // Default sort is recent (c2 newer -> 第二章 above 第一章)
+      expect(
+        tester.getTopLeft(find.text('第二章')).dy,
+        lessThan(tester.getTopLeft(find.text('第一章')).dy),
+      );
+      await tester.tap(find.byKey(const ValueKey('weread-bookmarks-sort')));
+      await tester.pumpAndSettle();
+      expect(find.text('按章节'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('第一章')).dy,
+        lessThan(tester.getTopLeft(find.text('第二章')).dy),
+      );
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

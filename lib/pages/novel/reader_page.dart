@@ -25,6 +25,7 @@ import 'package:wild/widgets/weread/weread_pull_bookmark_host.dart';
 import 'package:wild/widgets/weread/weread_reader_footer.dart';
 import 'package:wild/widgets/weread/weread_search_sheet.dart';
 import 'package:wild/widgets/weread/weread_theme_panel.dart';
+import 'package:wild/widgets/weread/weread_book_info_sheet.dart';
 import 'package:wild/widgets/weread/weread_top_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -1629,6 +1630,36 @@ class _ReaderViewState extends State<_ReaderView> with WidgetsBindingObserver {
                                 }
                               },
                               onBack: () => Navigator.pop(context),
+                              onTapTitle: () {
+                                final marks = _marks.store.marks(_marks.book);
+                                unawaited(
+                                  showWeReadBookInfoSheet(
+                                    widget.panelContext,
+                                    novelInfo: cubit.novelInfo,
+                                    source: _bookSource,
+                                    bookProgress: bookProgress,
+                                    palette: weReadPalette,
+                                    readingTimeText: _readingTimeText(
+                                      widget.panelContext,
+                                      loadedState.aid,
+                                    ),
+                                    noteCount:
+                                        marks.where((m) => !m.isBookmark).length,
+                                    bookmarkCount:
+                                        marks.where((m) => m.isBookmark).length,
+                                    showAddToShelf: canAddToShelf,
+                                    onAddToShelf:
+                                        canAddToShelf
+                                            ? () async {
+                                              await bookshelfCubit
+                                                  .addToBookshelf(
+                                                    loadedState.aid,
+                                                  );
+                                            }
+                                            : null,
+                                  ),
+                                );
+                              },
                               onToggleBookmark:
                                   () => _toggleBookmark(loadedState, cubit),
                               onSearch:

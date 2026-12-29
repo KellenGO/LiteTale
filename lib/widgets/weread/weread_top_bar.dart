@@ -20,6 +20,7 @@ class WeReadTopBar extends StatefulWidget {
     required this.onMore,
     this.showAddToShelf = false,
     this.onAddToShelf,
+    this.onTapTitle,
   });
 
   final bool visible;
@@ -32,6 +33,7 @@ class WeReadTopBar extends StatefulWidget {
   final VoidCallback onMore;
   final bool showAddToShelf;
   final VoidCallback? onAddToShelf;
+  final VoidCallback? onTapTitle;
 
   static const double barHeight = 48;
 
@@ -106,14 +108,22 @@ class _WeReadTopBarState extends State<WeReadTopBar>
                   ),
                   const SizedBox(width: 2),
                   Expanded(
-                    child: Text(
-                      widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: palette.ink,
+                    child: GestureDetector(
+                      key: const ValueKey('weread-top-title'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onTapTitle,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: palette.ink,
+                          ),
+                        ),
                       ),
                     ),
                   ),

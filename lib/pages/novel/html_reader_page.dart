@@ -28,6 +28,7 @@ import 'package:wild/widgets/weread/weread_reader_footer.dart';
 import 'package:wild/widgets/weread/weread_reader_header.dart';
 import 'package:wild/widgets/weread/weread_search_sheet.dart';
 import 'package:wild/widgets/weread/weread_theme_panel.dart';
+import 'package:wild/widgets/weread/weread_book_info_sheet.dart';
 import 'package:wild/widgets/weread/weread_top_bar.dart';
 import 'package:wild/widgets/platform_controls.dart';
 import 'package:flutter/material.dart';
@@ -1475,6 +1476,57 @@ class _HtmlReaderViewWrapperState extends State<_HtmlReaderViewWrapper>
                                               },
                                               onBack:
                                                   () => Navigator.pop(context),
+                                              onTapTitle: () {
+                                                final bp = _scrollBookProgress(
+                                                  cubit,
+                                                  state,
+                                                  _scrollFraction.value,
+                                                );
+                                                final marks = _marks.store
+                                                    .marks(_marks.book);
+                                                unawaited(
+                                                  showWeReadBookInfoSheet(
+                                                    context,
+                                                    novelInfo: cubit.novelInfo,
+                                                    source: sourceOf(
+                                                      cubit.initialAid,
+                                                    ),
+                                                    bookProgress: bp,
+                                                    palette: weReadPalette,
+                                                    readingTimeText:
+                                                        _readingTimeText(
+                                                          context,
+                                                          state.aid,
+                                                        ),
+                                                    noteCount:
+                                                        marks
+                                                            .where(
+                                                              (m) =>
+                                                                  !m.isBookmark,
+                                                            )
+                                                            .length,
+                                                    bookmarkCount:
+                                                        marks
+                                                            .where(
+                                                              (m) =>
+                                                                  m.isBookmark,
+                                                            )
+                                                            .length,
+                                                    showAddToShelf:
+                                                        canAddToShelf,
+                                                    onAddToShelf:
+                                                        canAddToShelf
+                                                            ? () async {
+                                                              await bookshelfCubit
+                                                                  .addToBookshelf(
+                                                                    cubit
+                                                                        .initialAid,
+                                                                  );
+                                                            }
+                                                            : null,
+                                                  ),
+                                                );
+                                              },
                                               onToggleBookmark:
                                                   () => _toggleScrollBookmark(
                                                     state,

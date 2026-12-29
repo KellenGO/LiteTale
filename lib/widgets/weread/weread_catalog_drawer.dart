@@ -391,6 +391,7 @@ class _WeReadCatalogDrawerState extends State<_WeReadCatalogDrawer> {
                     _ => _BookmarksTab(
                       store: widget.markStore,
                       bookId: widget.bookId,
+                      volumes: widget.volumes,
                       palette: palette,
                       isCurrentBookmarked: _bookmarked,
                       onToggleCurrent: () async {
@@ -1510,10 +1511,11 @@ class _NotesTabState extends State<_NotesTab> {
   }
 }
 
-class _BookmarksTab extends StatelessWidget {
+class _BookmarksTab extends StatefulWidget {
   const _BookmarksTab({
     required this.store,
     required this.bookId,
+    required this.volumes,
     required this.palette,
     required this.isCurrentBookmarked,
     required this.onToggleCurrent,
@@ -1524,12 +1526,30 @@ class _BookmarksTab extends StatelessWidget {
 
   final ReaderMarkStore store;
   final String bookId;
+  final List<Volume> volumes;
   final WeReadChromePalette palette;
   final bool isCurrentBookmarked;
   final Future<void> Function() onToggleCurrent;
   final ValueChanged<ReaderMark> onSelect;
   final int? Function(ReaderMark)? pageNumberForMark;
   final bool Function(ReaderMarkLocation)? isOnCurrentPage;
+
+  @override
+  State<_BookmarksTab> createState() => _BookmarksTabState();
+}
+
+class _BookmarksTabState extends State<_BookmarksTab> {
+  _NotesSortMode _sortMode = _NotesSortMode.recent;
+  late Map<ReaderMarkChapter, int> _chapterOrder =
+      _NotesTabState._buildChapterOrder(widget.volumes);
+
+  @override
+  void didUpdateWidget(covariant _BookmarksTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.volumes, widget.volumes)) {
+      _chapterOrder = _NotesTabState._buildChapterOrder(widget.volumes);
+    }
+  }
 
   String _formatDate(DateTime date) =>
       '${date.month}/${date.day} '
@@ -1538,48 +1558,128 @@ class _BookmarksTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = widget.palette;
     return ListenableBuilder(
-      listenable: store,
+      listenable: widget.store,
       builder: (context, _) {
         final items =
-            store.marks(bookId).where((mark) => mark.isBookmark).toList();
+            widget.store
+                .marks(widget.bookId)
+                .where((mark) => mark.isBookmark)
+                .toList();
+        if (_sortMode == _NotesSortMode.chapter) {
+          items.sort((a, b) {
+            final orderA = _chapterOrder[a.location.chapter] ?? 1 << 20;
+            final orderB = _chapterOrder[b.location.chapter] ?? 1 << 20;
+            final byChapter = orderA.compareTo(orderB);
+            if (byChapter != 0) return byChapter;
+            final byOffset = a.location.offset.compareTo(b.location.offset);
+            if (byOffset != 0) return byOffset;
+            return a.createdAt.compareTo(b.createdAt);
+          });
+        } else {
+          items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        }
         final currentBookmarked =
-            isOnCurrentPage != null
-                ? items.any((m) => isOnCurrentPage!(m.location))
-                : isCurrentBookmarked;
+            widget.isOnCurrentPage != null
+                ? items.any((m) => widget.isOnCurrentPage!(m.location))
+                : widget.isCurrentBookmarked;
         return Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  key: const ValueKey('weread-drawer-add-bookmark'),
-                  onPressed: onToggleCurrent,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: palette.accent,
-                    side: BorderSide(
-                      color:
-                          currentBookmarked
-                              ? palette.divider
-                              : palette.accent.withValues(alpha: 0.45),
+              padding: const EdgeInsets.fromLTRB(16, 10, 14, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('weread-drawer-add-bookmark'),
+                      onPressed: widget.onToggleCurrent,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: palette.accent,
+                        side: BorderSide(
+                          color:
+                              currentBookmarked
+                                  ? palette.divider
+                                  : palette.accent.withValues(alpha: 0.45),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                      ),
+                      icon: Icon(
+                        currentBookmarked
+                            ? CupertinoIcons.bookmark_fill
+                            : CupertinoIcons.bookmark,
+                        size: 15,
+                      ),
+                      label: Text(
+                        context.ui(currentBookmarked ? '移除当前页书签' : '添加当前页书签'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                  ),
+                  if (items.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      key: const ValueKey('weread-bookmarks-sort'),
+                      onTap:
+                          () => setState(
+                            () =>
+                                _sortMode =
+                                    _sortMode == _NotesSortMode.recent
+                                        ? _NotesSortMode.chapter
+                                        : _NotesSortMode.recent,
+                          ),
+                      child: Container(
+                        height: 36,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color:
+                              _sortMode == _NotesSortMode.chapter
+                                  ? palette.activeChipBg
+                                  : palette.chipBg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              CupertinoIcons.arrow_up_arrow_down,
+                              size: 12,
+                              color:
+                                  _sortMode == _NotesSortMode.chapter
+                                      ? palette.accent
+                                      : palette.secondaryInk,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              context.ui(
+                                _sortMode == _NotesSortMode.chapter
+                                    ? '按章节'
+                                    : '按时间',
+                              ),
+                              textScaler: MediaQuery.textScalerOf(
+                                context,
+                              ).clamp(maxScaleFactor: 1.2),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color:
+                                    _sortMode == _NotesSortMode.chapter
+                                        ? palette.accent
+                                        : palette.secondaryInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                  ),
-                  icon: Icon(
-                    currentBookmarked
-                        ? CupertinoIcons.bookmark_fill
-                        : CupertinoIcons.bookmark,
-                    size: 15,
-                  ),
-                  label: Text(
-                    context.ui(currentBookmarked ? '移除当前页书签' : '添加当前页书签'),
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
+                  ],
+                ],
               ),
             ),
             Expanded(
@@ -1601,13 +1701,15 @@ class _BookmarksTab extends StatelessWidget {
                         itemBuilder: (context, index) {
                           final mark = items[index];
                           final page =
-                              pageNumberForMark?.call(mark) ?? mark.pageNumber;
+                              widget.pageNumberForMark?.call(mark) ??
+                              mark.pageNumber;
                           final excerpt = readerMarkExcerpt(
                             mark.quote,
                             encoded: mark.encodedQuote,
                           );
                           final isCurrent =
-                              isOnCurrentPage?.call(mark.location) == true;
+                              widget.isOnCurrentPage?.call(mark.location) ==
+                              true;
                           return Dismissible(
                             key: ValueKey('weread-bookmark-${mark.id}'),
                             direction: DismissDirection.endToStart,
@@ -1626,10 +1728,12 @@ class _BookmarksTab extends StatelessWidget {
                                 color: Colors.white,
                               ),
                             ),
-                            onDismissed: (_) => store.remove(bookId, mark.id),
+                            onDismissed:
+                                (_) =>
+                                    widget.store.remove(widget.bookId, mark.id),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(10),
-                              onTap: () => onSelect(mark),
+                              onTap: () => widget.onSelect(mark),
                               child: Container(
                                 padding: const EdgeInsets.fromLTRB(
                                   12,
@@ -1729,7 +1833,10 @@ class _BookmarksTab extends StatelessWidget {
                                         color: palette.secondaryInk,
                                       ),
                                       onPressed:
-                                          () => store.remove(bookId, mark.id),
+                                          () => widget.store.remove(
+                                            widget.bookId,
+                                            mark.id,
+                                          ),
                                     ),
                                   ],
                                 ),
