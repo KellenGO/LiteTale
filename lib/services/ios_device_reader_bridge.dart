@@ -121,6 +121,7 @@ class WeReadBrightnessSession extends ChangeNotifier {
   }
 
   Future<void> restore({bool resetOriginal = true}) async {
+    _generation++;
     final original = _originalBrightness;
     final wasActive = _nativeActive;
     _nativeActive = false;

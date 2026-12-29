@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wild/services/ios_device_reader_bridge.dart';
 
@@ -55,6 +57,32 @@ void main() {
       await session.apply(followSystem: false, brightness: 0.2);
       expect(session.nativeActive, isFalse);
       expect(await bridge.getBatteryStatus(), isNull);
+      session.dispose();
+    },
+  );
+
+  test(
+    'WeReadBrightnessSession cancels an in-flight apply when restore runs',
+    () async {
+      final readGate = Completer<double?>();
+      final writes = <double>[];
+      final bridge = IosDeviceReaderBridge(
+        readBrightness: () => readGate.future,
+        writeBrightness: (value) async {
+          writes.add(value);
+          return true;
+        },
+        readBattery: () async => null,
+      );
+      final session = WeReadBrightnessSession(bridge: bridge);
+
+      final pendingApply = session.apply(followSystem: false, brightness: 0.2);
+      await session.restore(resetOriginal: false);
+      readGate.complete(0.75);
+      await pendingApply;
+
+      expect(session.nativeActive, isFalse);
+      expect(writes, isEmpty);
       session.dispose();
     },
   );
