@@ -71,7 +71,13 @@ class _WeReadThemePanelState extends State<WeReadThemePanel> {
         await cubit.updateLightBackground();
       }
     } catch (_) {
-      messenger?.showSnackBar(SnackBar(content: Text(failText)));
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(failText),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(milliseconds: 1600),
+        ),
+      );
     }
   }
 

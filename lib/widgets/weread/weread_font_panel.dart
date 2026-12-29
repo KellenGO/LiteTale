@@ -95,7 +95,11 @@ class _WeReadFontPanelState extends State<WeReadFontPanel> {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(context.uiField('无法导入字体', e))),
+          SnackBar(
+            content: Text(context.uiField('无法导入字体', e)),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(milliseconds: 1800),
+          ),
         );
       }
     }

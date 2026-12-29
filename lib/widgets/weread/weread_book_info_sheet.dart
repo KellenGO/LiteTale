@@ -76,10 +76,20 @@ class _WeReadBookInfoSheetState extends State<_WeReadBookInfoSheet> {
   Future<void> _handleAddToShelf() async {
     final callback = widget.onAddToShelf;
     if (callback == null || _addedToShelf || _addingShelf) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failText = context.ui('加入书架失败');
     setState(() => _addingShelf = true);
     try {
       await callback();
       if (mounted) setState(() => _addedToShelf = true);
+    } catch (_) {
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(failText),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(milliseconds: 1600),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _addingShelf = false);
     }

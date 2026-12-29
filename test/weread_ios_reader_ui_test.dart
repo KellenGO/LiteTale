@@ -1929,4 +1929,52 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  testWidgets(
+    'WeReadBookInfoSheet handles add-to-shelf failures gracefully without flipping state',
+    (tester) async {
+      final palette = WeReadChromePalette.resolve(
+        paperColor: const Color(0xFFFFFFFF),
+        textColor: const Color(0xFF262626),
+        isDark: false,
+      );
+      await tester.pumpWidget(
+        _buildHost(
+          child: Builder(
+            builder:
+                (context) => TextButton(
+                  key: const ValueKey('open-info-fail-test'),
+                  onPressed:
+                      () => showWeReadBookInfoSheet(
+                        context,
+                        novelInfo: _sampleNovel(),
+                        source: SourceId.wenku8,
+                        bookProgress: WeReadBookProgress(
+                          volumes: _sampleVolumes('1'),
+                          currentAid: '1',
+                          currentCid: 'c1',
+                          chapterFraction: 0.2,
+                        ),
+                        palette: palette,
+                        showAddToShelf: true,
+                        onAddToShelf: () async {
+                          throw StateError('db error');
+                        },
+                      ),
+                  child: const Text('info'),
+                ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open-info-fail-test')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('weread-book-info-add-shelf')));
+      await tester.pumpAndSettle();
+      expect(find.text('加入书架'), findsOneWidget);
+      expect(find.text('已在书架'), findsNothing);
+      expect(find.text('加入书架失败'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }
